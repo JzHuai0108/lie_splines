@@ -19,14 +19,16 @@ TEST(UnitQuaternionBSplineTestSuite, differentEvalMethodsEvalTheSame)
 
 	initMinimalSpline(spline);
 	initMinimalSpline(splineD);
-
+//        spline.print();
+//        splineD.print();
 	UQTestSpline::point_t p;
 	for(int i = 0, n = knot_arithmetics::getNumControlVerticesRequired(2, splineOrder) ; i < n; i ++){
 		spline.getManifold().randomizePoint(p);
 		spline.addControlVertex(i, p);
 		splineD.addControlVertex(i, p);
 	}
-
+//        spline.print();
+//        splineD.print();
 	UQTestSpline::full_jacobian_t jac1, jac2;
 	UQTestSplineD::full_jacobian_t jac3;
 
@@ -47,8 +49,8 @@ TEST(UnitQuaternionBSplineTestSuite, differentEvalMethodsEvalTheSame)
 			eval.evalJacobianDRecursive(i, jac1);
 			eval.evalJacobian(i, jac2);
 			eval2.evalJacobian(i, jac3);
-			sm::eigen::assertNear(jac1, jac2, 0, SM_SOURCE_FILE_POS);
-			sm::eigen::assertNear(jac2, jac3, 0, SM_SOURCE_FILE_POS);
+                        sm::eigen::assertNear(jac1, jac2, std::numeric_limits<double>::epsilon(), SM_SOURCE_FILE_POS);
+                        sm::eigen::assertNear(jac2, jac3, std::numeric_limits<double>::epsilon(), SM_SOURCE_FILE_POS);
 		}
 	}
 }

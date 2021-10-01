@@ -212,7 +212,13 @@ namespace bsplines {
 
 		inline void addKnot(const time_t & time);
 
-		void addControlVertex(const time_t & time, const point_t & point);
+		/**
+		 * @brief addControlVertex
+		 * @param time
+		 * @param point
+		 * @param reset if true, reset the control vertex corresponding to knot at time if it exists.
+		 */
+		void addControlVertex(const time_t & time, const point_t & point, bool reset = true);
 
 		void init();
 
@@ -237,6 +243,8 @@ namespace bsplines {
 		 * @param offset
 		 */
 		void manipulateControlVertices(std::function<void (int index, point_t & controlVertex)> controlVertexManipulator, int manipulateTheFirstNControlVertices, const time_t startingAtFirstRelevantControlVertexForThisTime, int offset = 0);
+
+		void print();
 
 		/**
 		 * Sets as much control vertices of the spline as contained in the controlVertices matrix. Starting at the first relevant control vertex.

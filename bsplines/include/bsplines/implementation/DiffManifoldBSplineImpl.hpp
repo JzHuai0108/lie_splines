@@ -79,9 +79,14 @@ namespace bsplines {
 	}
 
 	_TEMPLATE
-	void _CLASS::addControlVertex(const time_t & time, const point_t & point){
+	void _CLASS::addControlVertex(const time_t & time, const point_t & point, bool reset){
 		SM_ASSERT_TRUE(Exception, getManifold().isInManifold(point), "All control points must lay in the manifold but at least control point "<< point << " does not!");
-		_segments->insert(typename segment_map_t::value_type(time, createSegmentData(time, point)));
+		SegmentMapIterator it = _segments->find(time);
+		if (it == _segments->end()) {
+			_segments->insert(typename segment_map_t::value_type(time, createSegmentData(time, point)));
+		} else if (reset) {
+			it->second.setControlVertex(point);
+		}
 	}
 
 	_TEMPLATE
@@ -168,6 +173,18 @@ namespace bsplines {
 			addKnot(knotTimes[i]);
 		}
 		init();
+	}
+
+	_TEMPLATE
+	void _CLASS::print() {
+		std::cout << "Knot index, knot, control vertex\n";
+		int i = 0;
+		for (SegmentMapIterator it = _segments->begin(); it != _segments->end(); ++it) {
+			const auto & p = it->second.getControlVertex();
+			time_t t = it->second.getKnot();
+			std::cout << i << " " << t << " " << p.transpose() << "\n";
+			++i;
+		}
 	}
 
 	_TEMPLATE

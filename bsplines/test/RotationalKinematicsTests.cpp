@@ -3,6 +3,7 @@
 #include <sm/kinematics/EulerAnglesZYX.hpp>
 #include <sm/kinematics/EulerRodriguez.hpp>
 #include <sm/kinematics/EulerAnglesYawPitchRoll.hpp>
+#include <sm/kinematics/quaternion_algebra.hpp>
 #include <sm/kinematics/RotationVector.hpp>
 
 // Bring in gtest
@@ -282,3 +283,13 @@ TEST(RotationalKinematicsTestSuite, testYpr)
    RotationalKinematicsTestHarness<EulerAnglesYawPitchRoll> rotationvector;
    rotationvector.testAll();
  }
+
+TEST(RotationalKinematicsTestSuite, qoplus) {
+  Eigen::Vector4d q, p;
+  q.setRandom();
+  p.setRandom();
+  q.normalize();
+  p.normalize();
+  sm::eigen::assertNear(sm::kinematics::qplus(q, p), sm::kinematics::qoplus(p, q), 1e-8, 
+                        SM_SOURCE_FILE_POS, "qoplus and qplus not convertible");
+}
