@@ -5,6 +5,45 @@ aslam_splines
 
 B-spline implementations usable as design variables and expression sources for aslam_optimizer (https://github.com/ethz-asl/aslam_optimizer)
 
+## Build from source
+
+### Workspace - OSX / Ubuntu 16.04 / Ubuntu 14.04
+```bash
+# Create catkin workspace.
+export CATKIN_WS=~/catkin_ws
+mkdir -p $CATKIN_WS/src
+cd $CATKIN_WS
+catkin init
+catkin config --merge-devel
+catkin config --extend /opt/ros/<YOUR_ROS_DISTRO>
+catkin config --cmake-args -DCMAKE_BUILD_TYPE=Release
+
+# Clone the repositories and its dependencies.
+cd src
+git clone https://jhuai-whu@bitbucket.org/jhuai-whu/aslam_splines.git
+wstool init
+wstool merge aslam_splines/dependencies.rosinstall
+wstool update -j 8
+
+catkin build bsplines bsplines_python
+
+# Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
+catkin build --make-args tests -- bsplines # Build tests
+catkin build --make-args test -- bsplines # Run tests
+
+rosrun bsplines bsplines_tests --gtest_filter="*EuclideanBSplineTestSuite.testDiffManifoldBSplineFitting*"
+
+```
+
+## Debug in QtCreator
+```
+source $CATKIN_WS/devel/setup.bash
+./qtcreator
+
+```
+Open the CMakeLists.txt, and set the build directory to $CATKIN_WS/build/bsplines
+Then build and debug the program bsplines in QtCreator as usual.
+
 ## License
 3-Clause BSD; see LICENSE
 

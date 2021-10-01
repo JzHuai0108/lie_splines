@@ -19,3 +19,6 @@
 - git:
     local-name: suitesparse
     uri: 'https://github.com/ethz-asl/suitesparse.git'
+- git:
+    local-name: numpy_eigen
+    uri: https://github.com/ethz-asl/numpy_eigen.git

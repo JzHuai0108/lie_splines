@@ -9,8 +9,8 @@
   <buildtool_depend>catkin</buildtool_depend>
   <buildtool_depend>catkin_simple</buildtool_depend>
 
-  <build_depend>bsplines</build_depend>
   <build_depend>numpy_eigen</build_depend>
+  <build_depend>bsplines</build_depend>
   <build_depend>catkin_boost_python_buildtool</build_depend>
   <build_depend>eigen_catkin</build_depend>
   <build_depend>sparse_block_matrix</build_depend>
