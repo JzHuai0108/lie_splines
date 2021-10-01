@@ -67,37 +67,90 @@ namespace bsplines {
 		public :
 			Evaluator(const spline_t & spline, const time_t & t);
 
+			/**
+			 * \brief compute time derivative for \f$q(t)\f$ which is expressed by cumulative B-splines.
+			 */
 			point_t evalD(int derivativeOrder) const;
 
+			/**
+			 * \brief compute first order time derivative for \f$q(t)\f$.
+			 */
 			point_t evalD1Special() const;
 
+			/**
+			 * \brief compute time derivative for \f$q(t)\f$ in a naive recursive manner.
+			 */
 			point_t evalDRecursive(int derivativeOrder) const;
 
 			tangent_vector_t evalAngularVelocity() const;
 
 			tangent_vector_t evalAngularAcceleration() const;
 
+			/**
+			 * @brief evaluate Jacobian of \f$q(t)\f$ relative to control vertices.
+			 * @param derivativeOrder
+			 * @param jacobian 4 X (3O) matrix for spline order O.
+			 */
 			void evalJacobian(int derivativeOrder, full_jacobian_t & jacobian) const;
 
+			/**
+			 * @brief evaluate Jacobian of \f$q(t)\f$ relative to control vertices in a naive recursive manner.
+			 * @param derivativeOrder
+			 * @param jacobian
+			 */
 			void evalJacobianDRecursive(int derivativeOrder, full_jacobian_t & jacobian) const;
 
+			/**
+			 * @brief evaluate first order derivative of \f$q(t)\f$ relative to control vertices.
+			 * @param jacobian 4 X (3O) matrix for spline order O.
+			 */
 			void evalJacobian(full_jacobian_t & jacobian) const;
 
+			/**
+			 * @brief evaluate Jacobians of angular velocity relative to the control vertices.
+			 * @param[out] jacobian
+			 */
 			void evalAngularVelocityJacobian(angular_jacobian_t & jacobian) const;
 
+			/**
+			 * @brief evaluate Jacobians of angular acceleration relative to the control vertices.
+			 * @param[out] jacobian
+			 */
 			void evalAngularAccelerationJacobian(angular_jacobian_t & jacobian) const;
 
+			/**
+			 * \brief evaluate angular derivative which is determined by IDerivativeOrder.
+			 * Angular velocity (IDerivativeOrder==1), angular acceleration (IDerivativeOrder==2),
+			 * angular jerk (IDerivativeOrder==3).
+			 */
 			template <int IDerivativeOrder>
 			tangent_vector_t evalAngularDerivative() const;
 
+			/**
+			 * \brief evaluate Jacobians of an angular derivative relative to the control vertices.
+			 * The angular derivative is determined by IDerivativeOrder.
+			 * @param jacobian 3 X (3O) matrix for spline order O.
+			 */
 			template <int IDerivativeOrder>
 			void evalAngularDerivativeJacobian(angular_jacobian_t & jacobian) const;
 		private:
 			struct CalculationCache;
 			inline int getNumVectors() const;
 
+			/**
+				\brief compute time derivative of \f$\exp(\phi_j \lambda_j), j \in [0, k-2] \f$
+			 * @param i \f$i \in [1, k-1]\f$
+			 */
 			point_t evalRiD(const CalculationCache & cache, int derivativeOrder, int i) const;
 
+			/**
+			 * @brief the workhorse of evalDRecursive
+			 * @param cache
+			 * @param derivativeOrder
+			 * @param i
+			 * @param kombinatorialFactor
+			 * @return
+			 */
 			point_t evalDRecursiveProductRest(const CalculationCache & cache, int derivativeOrder, int i, const int kombinatorialFactor) const;
 
 			point_t getRiQuaternionProduct(const CalculationCache & cache, int from, int to) const;
@@ -111,6 +164,16 @@ namespace bsplines {
 			dmatrix_t getRiDJacobian(const CalculationCache & cache, int derivativeOrder, int i, int j) const;
 
 			dmatrix_t getRiDJacobian(const CalculationCache & cache, int derivativeOrder, int i) const;
+
+			/**
+			 * @brief the workhorse of evalJacobianDRecursive()
+			 * @param cache
+			 * @param derivativeOrder
+			 * @param i
+			 * @param kombinatorialFactor
+			 * @param j
+			 * @return
+			 */
 			dmatrix_t evalJacobianDRecursiveProductRest(const CalculationCache & cache, int derivativeOrder, int i, const int kombinatorialFactor, int j) const;
 		};
 

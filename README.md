@@ -44,6 +44,13 @@ source $CATKIN_WS/devel/setup.bash
 Open the CMakeLists.txt, and set the build directory to $CATKIN_WS/build/bsplines
 Then build and debug the program bsplines in QtCreator as usual.
 
+After opening the project in QtCreator, sometimes, the workspace will give errors in subsequent builds.
+To solve these errors, try
+```
+catkin clean -y
+# Then repeat the above build steps.
+```
+
 ## License
 3-Clause BSD; see LICENSE
 

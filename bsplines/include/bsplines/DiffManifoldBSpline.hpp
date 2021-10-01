@@ -346,6 +346,11 @@ namespace bsplines {
 
 		time_t getMinimalDistanceToNeighborKnots(const time_t & t) const;
 
+		/**
+		 * @brief get the first knot / control vertex which contributes to the given time segment.
+		 * @param first is the valid time segment
+		 * @return
+		 */
 		inline SegmentConstIterator getFirstRelevantSegmentByLast(const SegmentConstIterator & first) const;
 		inline SegmentIterator getFirstRelevantSegmentByLast(const SegmentIterator & first);
 
@@ -384,6 +389,10 @@ namespace bsplines {
 
 			inline point_t evalD(int derivativeOrder) const;
 
+			/**
+			 * @brief evaluate the cumulative B spline.
+			 * @return
+			 */
 			inline point_t evalGeneric() const;
 
 			inline point_t evalDGeneric(int derivativeOrder) const;
@@ -405,20 +414,71 @@ namespace bsplines {
 			const spline_t & _spline;
 			const time_t _t;
 			const SegmentConstIterator _ti, _firstRelevantControlVertexIt, _end;
-			const duration_t _segmentLength;
-			const duration_t _positionInSegment;
-			const double _relativePositionInSegment;
+			const duration_t _segmentLength; //! \f$ t_{i+1} - t_i \f$
+			const duration_t _positionInSegment; //! \f$ t - t_i \f$
+			const double _relativePositionInSegment;  //! \f$ (t - t_i) / (t_{i+1} - t_i) \f$
 
+			/**
+			 * @brief compute Vi, the Bi vector integrated in time,
+			 * \f$V_i = M^T \int(U^T) \f$
+			 * where U is \f$ U = [1, r, r^2, ..., r^{k-1}] \f$ and \f$ r = (t - t_i) / (t_{i+1} - t_i) \f$.
+			 * @param localVi
+			 */
 			inline void computeLocalViInto(SplineOrderVector & localVi) const;
 			inline const SplineOrderVector getLocalBi(int derivativeOrder = 0) const;
 			inline const SplineOrderVector getLocalCumulativeBi(int derivativeOrder = 0) const;
+			/**
+			 * @brief compute the local Bi vector \f$B = M^T \frac{d^v}{dt^v}(U^T) \f$
+			 * where U is \f$ U = [1, r, r^2, ..., r^{k-1}] \f$ and \f$ r = (t - t_i) / (t_{i+1} - t_i) \f$,
+			 * M is the basis matrix following Qin General matrix representation....
+			 * @param[out] ret
+			 * @param derivativeOrder v
+			 */
 			inline void computeLocalBiInto(SplineOrderVector & ret, int derivativeOrder = 0) const;
+			/**
+			 * @brief compute the cumulative Bi vector \f$\widetilde{B} = C M^T \frac{d^v}{dt^v}(U^T) \f$
+			 * \f$ \begin{bmatrix}
+			 * 1 & 1 & \cdots & 1\\
+			 * 0 & 1 & \cdots & 1\\
+			 * 0 & 0 & \cdots & 1 \\
+			 * 0 & 0 & 0 & 1
+			 * \end{bmatrix} \f$
+			 * \f$C M^T \f$ is also called the blending matrix.
+			 * @param ret
+			 * @param derivativeOrder
+			 */
 			inline void computeLocalCumulativeBiInto(SplineOrderVector & ret, int derivativeOrder = 0) const;
+
+			/**
+			 * @brief the workhorse for computeLocalBiInto() two parameters variant.
+			 * @param localBi the Bi vector computed by computeLocalBiInto().
+			 * @param ret
+			 * @param derivativeOrder
+			 * @param argumentsAreTheSame save the cumulative Bi into localBi?
+			 */
 			inline void computeLocalCumulativeBiInto(const SplineOrderVector & localBi, SplineOrderVector & ret, int derivativeOrder = 0, bool argumentsAreTheSame = false) const;
 			inline int dmul(int i, int derivativeOrder) const;
+
+			/**
+			 * @brief compute the time derivative of the time vector \f$ U = [1, r, r^2, ..., r^{k-1}] \f$
+			 * where \f$ r = (t - t_i) / (t_{i+1} - t_i) \f$
+			 * @param derivativeOrder
+			 * @param[out] u
+			 */
 			inline void computeUInto(int derivativeOrder, SplineOrderVector & u) const;
+			/**
+			 * @brief compute the integral of the time vector \f$ U = [1, r, r^2, ..., r^{k-1}] \f$
+			 * where \f$ r = (t - t_i) / (t_{i+1} - t_i) \f$.
+			 * @param[out] v
+			 */
 			inline void computeVInto(SplineOrderVector & v) const;
 
+			/**
+			 * @brief compute the time derivative of the local Bi vector and save into ret, T means template.
+			 * If BCumulative is true, then the time derivatives of the cumulative Bi vector will be computed.
+			 * Otherwise, the time derivatives of the ordinary Bi vector will be computed.
+			 * @param[out] ret
+			 */
 			template<bool BCumulative> inline void computeLocalBiIntoT(SplineOrderVector& ret, int derivativeOrder) const;
 			template<bool BCumulative> inline const SplineOrderVector getLocalBiT(int derivativeOrder = 0) const;
 

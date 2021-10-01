@@ -88,10 +88,6 @@ namespace bsplines{
 		return this->_spline.getSplineOrder() - 1;
 	}
 
-	/**
-		\brief compute time derivative of \f$\exp(\phi_j \lambda_j), j \in [0, k-2] \f$
-	 * @param i \f$i \in [1, k-1]\f$
-	 */
 	_TEMPLATE
 	template<int IMaximalDerivativeOrder>
 	typename _CLASS::point_t _CLASS::Evaluator<IMaximalDerivativeOrder>::evalRiD(const CalculationCache & cache, int derivativeOrder, int i) const{
@@ -138,9 +134,6 @@ namespace bsplines{
 	{
 	}
 
-	/**
-	 * \brief compute time derivative for \f$q(t)\f$ which is expressed by cumulative B-splines.
-	 */
 	_TEMPLATE
 	template<int IMaximalDerivativeOrder>
 	typename _CLASS::point_t _CLASS::Evaluator<IMaximalDerivativeOrder>::evalD(int derivativeOrder) const {
@@ -159,9 +152,6 @@ namespace bsplines{
 		}
 	}
 
-	/**
-	 * \brief compute first order time derivative for \f$q(t)\f$.
-	 */
 	_TEMPLATE
 	template<int IMaximalDerivativeOrder>
 	typename _CLASS::point_t _CLASS::Evaluator<IMaximalDerivativeOrder>::evalD1Special() const{
