@@ -312,7 +312,15 @@ namespace bsplines {
 
 		inline bool isInitialized() const { return _state == internal::state::SplineState::EVALUABLE; }
 
+		/**
+		 * @brief get the minimum valid time
+		 * @return
+		 */
 		inline time_t getMinTime() const;
+		/**
+		 * @brief get the maximum valid time
+		 * @return
+		 */
 		inline time_t getMaxTime() const;
 
 		inline std::pair<time_t, time_t> getTimeInterval() const { return std::pair<time_t, time_t> (getMinTime(), getMaxTime()); };
@@ -431,8 +439,10 @@ namespace bsplines {
 		TConfigurationDerived _configuration;
 		enum internal::state::SplineState _state;
 		manifold_t _manifold;
-		std::shared_ptr<segment_map_t> _segments;
-		SegmentIterator _begin, _end, _firstRelevantSegment;
+		std::shared_ptr<segment_map_t> _segments; //! Time segments, i.e., an ordered sequence of knots with attributes like basis matrices.
+		SegmentIterator _begin; //! The left knot of the first valid time segment
+		SegmentIterator _end;  //! The right knot of the last valid time segment
+		SegmentIterator _firstRelevantSegment; //! The first time segment
 
 		inline const spline_t & getDerived() const { return *static_cast<const spline_t *>(this); }
 		inline spline_t & getDerived() { return *static_cast<spline_t *>(this); }

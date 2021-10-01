@@ -406,6 +406,13 @@ namespace bsplines {
 	}
 
 
+	/**
+	 * \brief M() is the same as BSpline::M() except that knots are provided so that
+	 * the starting index of the valid time segment i is always O - 1 where O is spline order.
+	 * @param k parameter for M matrix, is essentially the spline order.
+	 * @param knots relevant knots for one time segment, should has size 2*O.
+	 * @return the basis matrix M.
+	 */
 	_TEMPLATE
 	Eigen::MatrixXd _CLASS::M(int k, const std::deque<time_t> & knots)
 	{
