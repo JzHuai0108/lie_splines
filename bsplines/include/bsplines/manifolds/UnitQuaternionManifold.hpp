@@ -52,10 +52,20 @@ namespace manifolds {
 		inline dmatrix_point2point_t dMultL(const point_t & mult, bool oppositeMult) const;
 		inline void invertInto(const point_t & p, point_t & result) const;
 
+		/**
+		 * @brief expAtIdInto
+		 * @param vec a rotation represented by the AxisAngle expression, i.e., rotation vector.
+		 * @param result the quaternion for the rotation.
+		 */
 		static void expAtIdInto(const tangent_vector_t & vec, point_t & result);
 		static point_t expAtId(const tangent_vector_t & vec);
 		void dexpAtIdInto(const tangent_vector_t & vec, dmatrix_t & result) const;
 
+		/**
+		 * @brief logAtIdInto
+		 * @param to the rotation represented by a quaternion
+		 * @param result the AxisAngle expression for the rotation.
+		 */
 		static void logAtIdInto(const point_t & to, tangent_vector_t & result);
 		void dlogAtIdInto(const point_t & to, dmatrix_transposed_t & result) const;
 	};

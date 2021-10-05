@@ -96,6 +96,7 @@ namespace bsplines{
 		case 0:
 			return cache.getLocalRiPoint(i);
 		case 1:
+			// JPL notation, equation (106) in Trawny Indirect Kalman filter...
 			return qplus((this->_spline.getManifold().V() * (cache.getLocalPhiVector(i) * this->getLocalCumulativeBi(1)[i])), cache.getLocalRiPoint(i));
 		case 2:
 			{
@@ -306,6 +307,12 @@ namespace bsplines{
 		return result;
 	}
 
+	/**
+	 * According to Trawny Indirect Kalman filter...,
+	 * \f$ _{L}^{G}\dot{\textrm{q}} = \frac{1}{2}\begin{bmatrix}
+	 *    \omega^G \\ 0 \end{bmatrix}\otimes
+	 *    _{L}^{G}\textrm{q}\f$, so the angular rate and angular acceleration can be computed by multiplications.
+	 */
 	_TEMPLATE
 	template<int IMaximalDerivativeOrder>
 	template <int IDerivativeOrder>

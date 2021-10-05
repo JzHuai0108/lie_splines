@@ -25,12 +25,15 @@ wstool init
 wstool merge aslam_splines/dependencies.rosinstall
 wstool update -j 8
 
+cd ..
 catkin build bsplines bsplines_python
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
-catkin build --make-args tests -- bsplines # Build tests
-catkin build --make-args test -- bsplines # Run tests
+catkin build --make-args tests -- bsplines bsplines_python # Build tests
+catkin build --make-args test -- bsplines bsplines_python # Run tests
 
+### run one gtest.
+source devel/setup.bash
 rosrun bsplines bsplines_tests --gtest_filter="*EuclideanBSplineTestSuite.testDiffManifoldBSplineFitting*"
 
 ```

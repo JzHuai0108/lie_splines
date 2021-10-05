@@ -28,7 +28,8 @@ namespace bsplines {
 	};
 
 	template <typename TDiffManifoldConfiguration, int ISplineOrder, typename TTimePolicy, typename TConfigurationDerived>
-	class DiffManifoldBSpline<EuclideanBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>, TConfigurationDerived> : public DiffManifoldBSpline<typename EuclideanBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>::ParentConf, TConfigurationDerived> {
+	class DiffManifoldBSpline<EuclideanBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>, TConfigurationDerived> :
+			public DiffManifoldBSpline<typename EuclideanBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>::ParentConf, TConfigurationDerived> {
 	public:
 		typedef DiffManifoldBSpline<EuclideanBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>, TConfigurationDerived> this_t;
 		typedef DiffManifoldBSpline<typename EuclideanBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>::ParentConf, TConfigurationDerived> parent_t;

@@ -31,8 +31,13 @@ namespace bsplines {
 		};
 	}
 
+	/**
+	 * cumulative B spline with underlying JPL unit quaternion represents rotations from a local frame L to a global frame G,
+	 * i.e., q(t) represent q_GL, a point in G \f$ p_G = q_GL.rotate(p_L) \f$.
+	 */
 	template <typename TDiffManifoldConfiguration, int ISplineOrder, typename TTimePolicy, typename TConfigurationDerived>
-	class DiffManifoldBSpline<UnitQuaternionBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>, TConfigurationDerived> : public DiffManifoldBSpline<typename UnitQuaternionBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>::ParentConf, TConfigurationDerived> {
+	class DiffManifoldBSpline<UnitQuaternionBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>, TConfigurationDerived> :
+			public DiffManifoldBSpline<typename UnitQuaternionBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>::ParentConf, TConfigurationDerived> {
 		typedef DiffManifoldBSpline<typename UnitQuaternionBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder, TTimePolicy>::ParentConf, TConfigurationDerived> parent_t;
 	public:
 		typedef typename parent_t::configuration_t configuration_t;
@@ -82,8 +87,16 @@ namespace bsplines {
 			 */
 			point_t evalDRecursive(int derivativeOrder) const;
 
+			/**
+			 * @brief evaluate angular velocity in the global frame.
+			 * @return
+			 */
 			tangent_vector_t evalAngularVelocity() const;
 
+			/**
+			 * @brief evaluate angular acceleration in the global frame.
+			 * @return
+			 */
 			tangent_vector_t evalAngularAcceleration() const;
 
 			/**
