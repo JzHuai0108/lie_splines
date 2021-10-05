@@ -9,9 +9,15 @@
 #define SO3_MANIFOLD_HPP_
 
 #include "LieGroup.hpp"
+#include <sophus/so3.hpp>
 #include <limits>
 
 namespace manifolds {
+/**
+ * SO3 Manifold configuration.
+ * dimension 3 is the tangent space dimension.
+ * pointsize 4 since a SO3 element is represented by a 4-element unit quaternion wrapped in Sophus::SO3.
+ */
 template <typename TScalar = double>
 struct SO3ManifoldConf : public LieGroupConf<3, 4, TScalar> {
   typedef LieGroupConf<3, 4, TScalar> ParentConf;

@@ -380,7 +380,7 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobianDRecursiveProductRest(
  * \f$ _{L}^{G}\dot{\textrm{q}} = \frac{1}{2}\begin{bmatrix}
  *    \omega^G \\ 0 \end{bmatrix}\otimes
  *    _{L}^{G}\textrm{q}\f$, so the angular rate and angular acceleration can be
- * computed by multiplications.
+ * computed by quaternion multiplications.
  */
 _TEMPLATE
 template <int IMaximalDerivativeOrder>

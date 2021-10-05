@@ -18,8 +18,7 @@ TEST(SO3BSplineTestSuite, differentEvalMethodsEvalTheSame) {
 
   initMinimalSpline(spline);
   initMinimalSpline(splineD);
-  //        spline.print();
-  //        splineD.print();
+  spline.print();
   SO3TestSpline::point_t p;
   for (int i = 0,
            n = knot_arithmetics::getNumControlVerticesRequired(2, splineOrder);
@@ -28,6 +27,7 @@ TEST(SO3BSplineTestSuite, differentEvalMethodsEvalTheSame) {
     spline.addControlVertex(i, p);
     splineD.addControlVertex(i, p);
   }
+  spline.print();
   SO3TestSpline::full_jacobian_t jac1, jac2;
   SO3TestSplineD::full_jacobian_t jac3;
 

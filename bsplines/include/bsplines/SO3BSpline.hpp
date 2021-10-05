@@ -46,9 +46,16 @@ struct DiffManifoldBSplineTraits<SO3BSplineConfiguration<
 } // namespace internal
 
 /**
- * cumulative B spline with underlying Hamilton unit quaternion represents
- * rotations from a local frame L to a global frame G, i.e., q(t) represent
- * q_GL, a point in G \f$ p_G = q_GL.rotate(p_L) \f$.
+ * cumulative (nonuniform) B spline with SO3 elements representing
+ * rotations from a local frame L to a global frame G, i.e., R(t) represent
+ * R_GL, a point in G \f$ p_G = R_{GL} \cdot p_L \f$.
+ * Each SO3 element is represented by a Hamilton quaternion.
+ *
+ * The derivatives are computed recursively largely following C. Sommer
+ * Efficient derivative computation... The derivatives for a function of a Lie
+ * group member \f$ X(t) \f$ is defined to be \f$ \frac{df(X(t)))}{dt} =
+ * \frac{df(Exp(\delta) X(t))}{dt}\Bigg|_{\delta = 0} \f$ \f$ \frac{df(X(t)))}{d
+ * X(t)} = \frac{df(Exp(\delta) X(t))}{d\delta}\Bigg|_{\delta = 0} \f$
  */
 template <typename TDiffManifoldConfiguration, int ISplineOrder,
           typename TTimePolicy, typename TConfigurationDerived>
@@ -109,17 +116,20 @@ public:
     Evaluator(const spline_t &spline, const time_t &t);
 
     /**
+     * \deprecated{Not used anymore.}
      * \brief compute time derivative for \f$q(t)\f$ which is expressed by
      * cumulative B-splines.
      */
     point_t evalD(int derivativeOrder) const;
 
     /**
+     * \deprecated{Not used anymore.}
      * \brief compute first order time derivative for \f$q(t)\f$.
      */
     point_t evalD1Special() const;
 
     /**
+     * \deprecated{Not used anymore.}
      * \brief compute time derivative for \f$q(t)\f$ in a naive recursive
      * manner.
      */
@@ -132,21 +142,41 @@ public:
     tangent_vector_t evalAngularVelocity() const;
 
     /**
+     * @brief evaluate angular velocity in the local frame.
+     * @return
+     */
+    tangent_vector_t evalAngularVelocityLocal() const;
+
+    /**
      * @brief evaluate angular acceleration in the global frame.
      * @return
      */
     tangent_vector_t evalAngularAcceleration() const;
 
     /**
-     * @brief evaluate Jacobian of \f$q(t)\f$ relative to control vertices.
+     * @brief evaluate angular acceleration in the local frame.
+     * @return
+     */
+    tangent_vector_t evalAngularAccelerationLocal() const;
+
+    /**
+     * @brief evaluate jerk, third time derivative of R(t), in the local frame.
+     * @return
+     */
+    tangent_vector_t evalJerkLocal() const;
+
+    /**
+     * \deprecated{Not used anymore.}
+     * @brief evaluate Jacobian of \f$ R(t)\f$ relative to control vertices.
      * @param derivativeOrder
      * @param jacobian 4 X (3O) matrix for spline order O.
      */
     void evalJacobian(int derivativeOrder, full_jacobian_t &jacobian) const;
 
     /**
-     * @brief evaluate Jacobian of \f$q(t)\f$ relative to control vertices in a
-     * naive recursive manner.
+     * \deprecated{Not used anymore.}
+     * @brief evaluate Jacobian of \f$ R(t) \f$ relative to control vertices in
+     * a naive recursive manner.
      * @param derivativeOrder
      * @param jacobian
      */
@@ -154,27 +184,45 @@ public:
                                 full_jacobian_t &jacobian) const;
 
     /**
-     * @brief evaluate first order derivative of \f$q(t)\f$ relative to control
+     * @brief evaluate first order derivative of \f$ R(t)\f$ relative to control
      * vertices.
-     * @param jacobian 4 X (3O) matrix for spline order O.
+     * @param jacobian 3 X (3O) matrix for spline order O.
      */
     void evalJacobian(full_jacobian_t &jacobian) const;
 
     /**
-     * @brief evaluate Jacobians of angular velocity relative to the control
-     * vertices.
+     * @brief evaluate Jacobians of angular velocity in the local frame relative
+     * to the control vertices.
+     * @param[out] jacobian
+     */
+    void evalAngularVelocityLocalJacobian(angular_jacobian_t &jacobian) const;
+
+    /**
+     * @brief evaluate Jacobians of angular acceleration in the local frame
+     * relative to the control vertices.
+     * @param[out] jacobian
+     */
+    void
+    evalAngularAccelerationLocalJacobian(angular_jacobian_t &jacobian) const;
+
+    /**
+     * @deprecated{Not used anymore.}
+     * @brief evaluate Jacobians of angular velocity in the global frame
+     * relative to the control vertices.
      * @param[out] jacobian
      */
     void evalAngularVelocityJacobian(angular_jacobian_t &jacobian) const;
 
     /**
-     * @brief evaluate Jacobians of angular acceleration relative to the control
-     * vertices.
+     * @deprecated{Not used anymore.}
+     * @brief evaluate Jacobians of angular acceleration in the global frame
+     * relative to the control vertices.
      * @param[out] jacobian
      */
     void evalAngularAccelerationJacobian(angular_jacobian_t &jacobian) const;
 
     /**
+     * @deprecated{Not used anymore.}
      * \brief evaluate angular derivative which is determined by
      * IDerivativeOrder. Angular velocity (IDerivativeOrder==1), angular
      * acceleration (IDerivativeOrder==2), angular jerk (IDerivativeOrder==3).
@@ -183,6 +231,7 @@ public:
     tangent_vector_t evalAngularDerivative() const;
 
     /**
+     * @deprecated{Not used anymore.}
      * \brief evaluate Jacobians of an angular derivative relative to the
      * control vertices. The angular derivative is determined by
      * IDerivativeOrder.
