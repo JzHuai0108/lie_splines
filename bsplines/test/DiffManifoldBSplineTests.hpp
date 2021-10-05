@@ -6,6 +6,8 @@
 #include <bsplines/DiffManifoldBSpline.hpp>
 #include <bsplines/EuclideanBSpline.hpp>
 #include <bsplines/UnitQuaternionBSpline.hpp>
+#include <bsplines/SO3BSpline.hpp>
+
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines/NsecTimePolicy.hpp>
 
@@ -42,6 +44,9 @@ typedef EuclideanBSpline<splineOrder, rows, NsecTimePolicy>::TYPE TestSplineNsec
 
 typedef UnitQuaternionBSpline<>::TYPE UQTestSplineD;
 typedef UnitQuaternionBSpline<splineOrder>::TYPE UQTestSpline;
+
+typedef SO3BSpline<>::TYPE SO3TestSplineD;
+typedef SO3BSpline<splineOrder>::TYPE SO3TestSpline;
 
 struct LongDuration {
 	long v;

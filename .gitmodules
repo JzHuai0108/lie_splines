@@ -1,3 +1,3 @@
-[submodule "thirdparty/Sophus"]
-	path = thirdparty/Sophus
+[submodule "bsplines/thirdparty/Sophus"]
+	path = bsplines/thirdparty/Sophus
 	url = https://github.com/strasdat/Sophus.git

@@ -54,6 +54,12 @@ catkin clean -y
 # Then repeat the above build steps.
 ```
 
+If a dialog warning "the CMakeCache.txt file or the project configuration has changed",
+comes up with two buttons, "Overwrite Changes in CMake" and 
+"Apply Changes to Project" with the former being the default one. 
+To avoid adding CMAKE_PREFIX_PATH in future builds with catkin in a terminal,
+the "Apply Changes to Project" option is recommended.
+
 ## License
 3-Clause BSD; see LICENSE
 

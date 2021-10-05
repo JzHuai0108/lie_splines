@@ -1,5 +1,7 @@
 #include "bsplines/manifolds/EuclideanSpace.hpp"
 #include "bsplines/manifolds/UnitQuaternionManifold.hpp"
+#include "bsplines/manifolds/SO3Manifold.hpp"
+
 #include "gtest/gtest.h"
 #include <sm/eigen/gtest.hpp>
 
@@ -30,6 +32,13 @@ namespace bsplines {
 		sm::eigen::assertNear(u.exp(uqId, Eigen::Vector3d::Zero()), uqId, 1E-9, SM_SOURCE_FILE_POS);
 		Eigen::Vector3d randDouble = Eigen::Vector3d::Random();
 		sm::eigen::assertNear(u.exp(uqId, randDouble), u.expAtId(randDouble), 1E-9, SM_SOURCE_FILE_POS);
+
+		SO3ManifoldConf<>::Manifold s;
+		Eigen::Vector4d sqId = Eigen::Vector4d::Zero();
+		sqId[3] = 1;
+		sm::eigen::assertNear(s.getIdentity(), sqId, 1E-9, SM_SOURCE_FILE_POS);
+		sm::eigen::assertNear(s.exp(sqId, Eigen::Vector3d::Zero()), sqId, 1E-9, SM_SOURCE_FILE_POS);
+		sm::eigen::assertNear(s.exp(sqId, randDouble), s.expAtId(randDouble), 1E-9, SM_SOURCE_FILE_POS);
 	}
 
 	TEST(DiffManifoldBSplineTestSuite, testManifolds)
@@ -277,6 +286,7 @@ TEST(DiffManifoldBSplineTestSuite, testLongTimeBSplineCompilation)
 } //namespace bsplines
 
 #include "UnitQuaternionBSplineTests.cpp"
+#include "SO3BSplineTests.cpp"
 #include "EuclideanBSplineTests.cpp"
 
 #ifdef SPEEDMEASURE

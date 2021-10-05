@@ -9,8 +9,6 @@
 #include <sm/kinematics/quaternion_algebra.hpp>
 #include <sm/kinematics/rotations.hpp>
 
-#include "bsplines/manifolds/UnitQuaternionManifold.hpp"
-
 
 namespace manifolds {
 
