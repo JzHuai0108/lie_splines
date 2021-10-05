@@ -8,17 +8,17 @@
 #ifndef NSECTIMEPOLICY_HPP_
 #define NSECTIMEPOLICY_HPP_
 
-#include <sm/timing/NsecTimeUtilities.hpp>
 #include "SimpleTypeTimePolicy.hpp"
+#include <sm/timing/NsecTimeUtilities.hpp>
 
 namespace bsplines {
 
 struct NsecTimePolicy : public SimpleTypeTimePolicy<sm::timing::NsecTime> {
-	constexpr inline static sm::timing::NsecTime getOne() {
-		return sm::timing::NsecTime(1E9);
-	}
+  constexpr inline static sm::timing::NsecTime getOne() {
+    return sm::timing::NsecTime(1E9);
+  }
 };
 
-}  // namespace bsplines
+} // namespace bsplines
 
 #endif /* NSECTIMEPOLICY_HPP_ */
