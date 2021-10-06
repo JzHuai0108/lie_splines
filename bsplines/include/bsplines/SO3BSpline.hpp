@@ -49,7 +49,8 @@ struct DiffManifoldBSplineTraits<SO3BSplineConfiguration<
  * cumulative (nonuniform) B spline with SO3 elements representing
  * rotations from a local frame L to a global frame G, i.e., R(t) represent
  * R_GL, a point in G \f$ p_G = R_{GL} \cdot p_L \f$.
- * Each SO3 element is represented by a Hamilton quaternion.
+ * Each SO3 element is represented by a Hamilton quaternion which is described in
+ * Sola Quaternion kinematics ...
  *
  * The derivatives are computed recursively largely following C. Sommer
  * Efficient derivative computation... The derivatives for a function of a Lie
@@ -102,6 +103,9 @@ public:
   DiffManifoldBSpline(const configuration_t &conf) : parent_t(conf) {}
 
 public:
+  /**
+   * IMaximalDerivativeOrder: maximum allowed order of derivatives
+   */
   template <int IMaximalDerivativeOrder>
   class Evaluator
       : public parent_t::template Evaluator<IMaximalDerivativeOrder> {
@@ -245,8 +249,8 @@ public:
     inline int getNumVectors() const;
 
     /**
-            \brief compute time derivative of \f$\exp(\phi_j \lambda_j), j \in
-     [0, k-2] \f$
+     * @brief compute time derivative of \f$\exp(\phi_j \lambda_j), j \in [0,
+     * k-2] \f$
      * @param i \f$i \in [1, k-1]\f$
      */
     point_t evalRiD(const CalculationCache &cache, int derivativeOrder,

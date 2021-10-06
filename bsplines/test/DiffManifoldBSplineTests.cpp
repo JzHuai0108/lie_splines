@@ -374,7 +374,6 @@ TEST(DiffManifoldBSplineTestSuite, testLongTimeBSplineCompilation) {
 } // namespace bsplines
 
 #include "EuclideanBSplineTests.cpp"
-#include "SO3BSplineTests.cpp"
 #include "UnitQuaternionBSplineTests.cpp"
 
 #ifdef SPEEDMEASURE

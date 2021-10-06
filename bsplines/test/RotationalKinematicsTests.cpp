@@ -5,7 +5,7 @@
 #include <sm/kinematics/RotationVector.hpp>
 #include <sm/kinematics/RotationalKinematics.hpp>
 #include <sm/kinematics/quaternion_algebra.hpp>
-
+#include <bsplines/hamilton_quaternion.h>
 // Bring in gtest
 #include <boost/cstdint.hpp>
 #include <gtest/gtest.h>
@@ -252,3 +252,97 @@ TEST(RotationalKinematicsTestSuite, qoplus) {
                         sm::kinematics::qoplus(p, q), 1e-8, SM_SOURCE_FILE_POS,
                         "qoplus and qplus not convertible");
 }
+
+TEST(RotationalKinematicsTestSuite, hamiltonQplus) {
+  Eigen::Vector4d q, p;
+  q.setRandom();
+  p.setRandom();
+  q.normalize();
+  p.normalize();
+  Eigen::Vector4d qp1 = hamilton::quatPlus(q) * p;
+  Eigen::Vector4d qp2 = hamilton::qplus(q, p);
+  Eigen::Vector4d qp3 = hamilton::qplus2(q, p);
+  sm::eigen::assertNear(qp1,
+                        qp2, 1e-8, SM_SOURCE_FILE_POS,
+                        "quatPlus and qplus not convertible");
+  sm::eigen::assertNear(qp2,
+                        qp3, 1e-8, SM_SOURCE_FILE_POS,
+                        "qplus and qplus2 not convertible");
+}
+
+struct QuatLogFunctor {
+  // Necessary for eigen fixed sized type member variables.
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  typedef Eigen::Matrix<double, 3, 1> input_t;
+  typedef Eigen::Matrix<double, 3, 3> jacobian_t;
+  typedef Eigen::Vector3d value_t;
+  typedef double scalar_t;
+
+  QuatLogFunctor() {}
+
+  input_t update(const input_t &x, int c, double delta) {
+    Eigen::Vector3d d = Eigen::Vector3d::Zero();
+    d[c] = delta;
+    // This follows right invariant error definition as used in DiffManifoldPointUpdateTraits::update().
+    return sm::kinematics::quat2AxisAngle(
+          sm::kinematics::qplus(sm::kinematics::axisAngle2quat(d), sm::kinematics::axisAngle2quat(x)));
+  }
+
+  Eigen::Vector3d operator()(const Eigen::Matrix<double, 3, 1> &phi) {
+    return phi;
+  }
+};
+
+TEST(RotationalKinematicsTestSuite, logDiffMat) {
+  Eigen::Vector4d q;
+  q.setRandom();
+  q.normalize();
+  Eigen::Vector3d phi = sm::kinematics::quat2AxisAngle(q);
+
+  QuatLogFunctor qlf;
+  sm::eigen::NumericalDiff<QuatLogFunctor> nd(qlf);
+  Eigen::Matrix<double, 3, 3> estinvJl_JPL = nd.estimateJacobian(phi);
+  Eigen::Matrix<double, 3, 3> estinvJl_JPL2;
+
+  for (int c = 0; c < 3; ++c) {
+    double h = 1e-6;
+    Eigen::Vector3d d = Eigen::Vector3d::Zero();
+    d[c] = h;
+    Eigen::Vector3d aa = sm::kinematics::quat2AxisAngle(
+        sm::kinematics::qplus(sm::kinematics::axisAngle2quat(d), q));
+    estinvJl_JPL2.col(c) = (aa - phi) / h;
+  }
+
+  Eigen::Matrix3d invJl_JPL = sm::kinematics::logDiffMat(phi);
+  sm::eigen::assertNear(estinvJl_JPL,
+                        invJl_JPL, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and logDiffMat not convertible");
+  sm::eigen::assertNear(estinvJl_JPL2,
+                        invJl_JPL, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and logDiffMat not convertible");
+}
+
+TEST(RotationalKinematicsTestSuite, expDiffMat) {
+  Eigen::Vector4d q;
+  q.setRandom();
+  q.normalize();
+  Eigen::Vector3d phi = sm::kinematics::quat2AxisAngle(q);
+
+  Eigen::Matrix<double, 3, 3> estJl_JPL;
+  Eigen::Vector4d qRefInv = sm::kinematics::quatInv(q);
+  for (int c = 0; c < 3; ++c) {
+    double h = 1e-6;
+    Eigen::Vector3d newphi = phi;
+    newphi[c] += h;
+    Eigen::Vector3d aa = sm::kinematics::quat2AxisAngle(
+              sm::kinematics::qplus(sm::kinematics::axisAngle2quat(newphi), qRefInv));
+    estJl_JPL.col(c) = aa / h;
+  }
+
+  Eigen::Matrix3d Jl_JPL = sm::kinematics::expDiffMat(phi);
+  sm::eigen::assertNear(estJl_JPL,
+                        Jl_JPL, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and expDiffMat not convertible");
+
+}
+

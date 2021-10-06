@@ -1,0 +1,69 @@
+#include "basalt/utils/sophus_utils.hpp"
+#include <bsplines/hamilton_quaternion.h>
+#include <sm/eigen/NumericalDiff.hpp>
+#include <sm/eigen/gtest.hpp>
+
+#include <gtest/gtest.h>
+
+
+TEST(SO3TestSuite, logDiffMat) {
+  Eigen::Vector4d q;
+  q.setRandom();
+  q.normalize();
+  Eigen::Quaterniond eq(q);
+  Eigen::AngleAxisd aa(eq);
+  Eigen::Vector3d phi = aa.angle() * aa.axis();
+
+  Eigen::Matrix<double, 3, 3> estinvJl;
+  for (int c = 0; c < 3; ++c) {
+    double h = 1e-6;
+    Eigen::Vector3d d = Eigen::Vector3d::Zero();
+    d[c] = h;
+    Eigen::AngleAxisd v =
+        Eigen::AngleAxisd(Eigen::AngleAxisd(d.norm(), d.normalized()) *
+                          Eigen::AngleAxisd(phi.norm(), phi.normalized()));
+    estinvJl.col(c) = (v.angle() * v.axis() - phi) / h;
+  }
+
+  Eigen::Matrix3d invJl;
+  Sophus::leftJacobianInvSO3(phi, invJl);
+  sm::eigen::assertNear(estinvJl, invJl, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and leftJacobianInvSO3 not convertible");
+
+  Eigen::Matrix3d invJl2;
+  invJl2 = hamilton::logDiffMat(phi);
+  sm::eigen::assertNear(estinvJl, invJl2, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and logDiffMat not convertible");
+}
+
+TEST(SO3TestSuite, expDiffMat) {
+  Eigen::Vector4d q;
+  q.setRandom();
+  q.normalize();
+  Eigen::Quaterniond eq(q);
+  Eigen::AngleAxisd aa(eq);
+  Eigen::Vector3d phi = aa.axis() * aa.angle();
+
+  Eigen::Quaterniond qRefInv =
+      Eigen::Quaterniond(Eigen::AngleAxisd(phi.norm(), phi.normalized()))
+          .inverse();
+  Eigen::Matrix<double, 3, 3> estJl;
+  for (int c = 0; c < 3; ++c) {
+    double h = 1e-6;
+    Eigen::Vector3d newphi = phi;
+    newphi[c] += h;
+    Eigen::AngleAxisd aa(Eigen::Quaterniond(
+        Eigen::AngleAxisd(newphi.norm(), newphi.normalized()) * qRefInv));
+    estJl.col(c) = aa.angle() * aa.axis() / h;
+  }
+
+  Eigen::Matrix3d Jl;
+  Sophus::leftJacobianSO3(phi, Jl);
+  sm::eigen::assertNear(estJl, Jl, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and leftJacobianSO3 not convertible");
+
+  Eigen::Matrix3d Jl2;
+  Jl2 = hamilton::expDiffMat(phi);
+  sm::eigen::assertNear(estJl, Jl2, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and expDiffMat not convertible");
+}

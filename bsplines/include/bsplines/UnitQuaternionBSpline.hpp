@@ -199,8 +199,7 @@ public:
     inline int getNumVectors() const;
 
     /**
-            \brief compute time derivative of \f$\exp(\phi_j \lambda_j), j \in
-     [0, k-2] \f$
+     * @brief compute time derivative of \f$\exp(\phi_j \lambda_j), j \in [0, k-2] \f$
      * @param i \f$i \in [1, k-1]\f$
      */
     point_t evalRiD(const CalculationCache &cache, int derivativeOrder,
@@ -228,6 +227,14 @@ public:
 
     static double getJacobianSignum(int i, int j);
 
+    /**
+     * @brief compute Jacobian of \f$\exp(\phi_j \lambda_j), j \in [0, k-2] \f$ relative to perturbation in a control point.
+     * @param cache
+     * @param derivativeOrder
+     * @param i
+     * @param j
+     * @return
+     */
     dmatrix_t getRiDJacobian(const CalculationCache &cache, int derivativeOrder,
                              int i, int j) const;
 

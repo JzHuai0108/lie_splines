@@ -6,6 +6,9 @@
  */
 
 #include "bsplines//DiffManifoldBSpline.hpp"
+#include <bsplines/hamilton_quaternion.h>
+#include <sm/kinematics/rotations.hpp>
+
 #include <sophus/so3.hpp>
 
 namespace bsplines {
@@ -18,7 +21,6 @@ namespace bsplines {
                                               ISplineOrder, TTimePolicy>,      \
                       TConfigurationDerived>
 
-using namespace sm::kinematics;
 using namespace eigenTools;
 using namespace manifolds;
 
@@ -92,16 +94,13 @@ _TEMPLATE
 template <int IMaximalDerivativeOrder>
 typename _CLASS::point_t _CLASS::Evaluator<IMaximalDerivativeOrder>::evalRiD(
     const CalculationCache &cache, int derivativeOrder, int i) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-
-  //				std::cout << "d = "<< derivativeOrder << " i =" << i <<
-  //std::endl;
+  //				std::cout << "d = "<< derivativeOrder << " i =" << i
+  //<< std::endl;
   switch (derivativeOrder) {
   case 0:
     return cache.getLocalRiPoint(i);
   case 1:
-    // JPL notation, equation (106) in Trawny Indirect Kalman filter...
-    return qplus(
+    return hamilton::qplus(
         (this->_spline.getManifold().V() *
          (cache.getLocalPhiVector(i) * this->getLocalCumulativeBi(1)[i])),
         cache.getLocalRiPoint(i));
@@ -113,8 +112,7 @@ typename _CLASS::point_t _CLASS::Evaluator<IMaximalDerivativeOrder>::evalRiD(
     double cumBiPrime = this->getLocalCumulativeBi(1)[i];
     point_t tmp2 = phiQuad * (cumBiPrime * cumBiPrime);
     tmp2[3] += this->getLocalCumulativeBi(2)[i];
-
-    return qplus(phiQuad, qplus(tmp, tmp2));
+    return hamilton::qplus(phiQuad, hamilton::qplus(tmp, tmp2));
   }
   case 3: {
     point_t phiQuad =
@@ -130,7 +128,9 @@ typename _CLASS::point_t _CLASS::Evaluator<IMaximalDerivativeOrder>::evalRiD(
     point_t tmp3 = phiQuad * (2 * cumBiPrime * cummBiDoublePrime);
     tmp3[3] += this->getLocalCumulativeBi(3)[i];
 
-    return qplus(phiQuad, qplus(tmp, qplus(cumBiPrime * phiQuad, tmp2) + tmp3));
+    return hamilton::qplus(
+        phiQuad, hamilton::qplus(
+                     tmp, hamilton::qplus(cumBiPrime * phiQuad, tmp2) + tmp3));
   }
   default:
     throw Exception("only derivatives up to order 3 are supported yet");
@@ -147,32 +147,28 @@ _TEMPLATE
 template <int IMaximalDerivativeOrder>
 typename _CLASS::point_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalD(int derivativeOrder) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
+  SM_ASSERT_GE_LT_DBG(Exception, derivativeOrder, 0, 4,
+                      "only derivatives up to 3 are supported yet");
+  if (IMaximalDerivativeOrder != Eigen::Dynamic) {
+      SM_ASSERT_LT_DBG(Exception, derivativeOrder, IMaximalDerivativeOrder + 1,
+                       "only derivatives up to the evaluator's template argument "
+                       "IMaximalDerivativeOrder are allowed");
+  }
 
-//  SM_ASSERT_GE_LT_DBG(Exception, derivativeOrder, 0, 4,
-//                      "only derivatives up to 3 are supported yet");
-//  if (IMaximalDerivativeOrder != Eigen::Dynamic) {
-//    SM_ASSERT_LT_DBG(Exception, derivativeOrder, IMaximalDerivativeOrder + 1,
-//                     "only derivatives up to the evaluator's template argument "
-//                     "IMaximalDerivativeOrder are allowed");
-//  }
-
-//  switch (derivativeOrder) {
-//  case 0:
-//    return this->evalGeneric();
-//  case 1:
-//    return this->evalD1Special();
-//  default:
-//    return this->evalDRecursive(derivativeOrder);
-//  }
+  switch (derivativeOrder) {
+  case 0:
+    return this->evalGeneric();
+  case 1:
+    return this->evalD1Special();
+  default:
+    return this->evalDRecursive(derivativeOrder);
+  }
 }
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
 typename _CLASS::point_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalD1Special() const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-
   /*
    * we have to calculate the product rule here :
    * the usual pattern of
@@ -193,16 +189,16 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalD1Special() const {
    * the same time as long as ^-1 is cheap - as it is for unit quaternions!
    */
 
-//  CalculationCache cache(this);
-//  point_t A, sum, B;
-//  A = this->_spline.getManifold().getIdentity();
-//  sum.setZero();
-//  for (int i = 1, n = this->_spline.getSplineOrder(); i < n; i++) {
-//    B = qplus(A, evalRiD(cache, 1, i));
-//    A = qplus(A, evalRiD(cache, 0, i));
-//    sum += qplus(B, quatInv(A));
-//  }
-//  return qplus(cache.getLocalStartPoint(), qplus(sum, A));
+  CalculationCache cache(this);
+  point_t A, sum, B;
+  A = this->_spline.getManifold().getIdentity();
+  sum.setZero();
+  for (int i = 1, n = this->_spline.getSplineOrder(); i < n; i++) {
+    B = hamilton::qplus(A, evalRiD(cache, 1, i));
+    A = hamilton::qplus(A, evalRiD(cache, 0, i));
+    sum += hamilton::qplus(B, hamilton::quatInv(A));
+  }
+  return hamilton::qplus(cache.getLocalStartPoint(), hamilton::qplus(sum, A));
 }
 
 _TEMPLATE
@@ -211,28 +207,27 @@ typename _CLASS::point_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalDRecursiveProductRest(
     const CalculationCache &cache, int derivativeOrder, int i,
     const int kombinatorialFactor) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-
-//  if (i == getNumVectors()) {
-//    //					std::cout << "r_"<< i << " = " <<
-//    //evalRiD(phi_vectors[vectorPos], 0, vectorPos + 1) << ", phi_"<< vectorPos
-//    //<< " = " << phi_vectors[vectorPos] << std::endl;
-//    return evalRiD(cache, derivativeOrder, i) *
-//           (kombinatorialFactor / factorial(derivativeOrder));
-//  }
-//  //				std::cout << "r_"<< i << " = " <<
-//  //evalRiD(phi_vectors[vectorPos], 0, vectorPos + 1) << ", phi_"<< vectorPos <<
-//  //" = " << phi_vectors[vectorPos] << std::endl;
-//  point_t result = qplus(evalRiD(cache, 0, i),
-//                         evalDRecursiveProductRest(cache, derivativeOrder,
-//                                                   i + 1, kombinatorialFactor));
-//  for (int d = 1; d <= derivativeOrder; d++) {
-//    result +=
-//        qplus(evalRiD(cache, d, i),
-//              evalDRecursiveProductRest(cache, derivativeOrder - d, i + 1,
-//                                        kombinatorialFactor / factorial(d)));
-//  }
-//  return result;
+  if (i == getNumVectors()) {
+    // std::cout << "r_"<< i << " = " <<
+    // evalRiD(phi_vectors[vectorPos], 0, vectorPos + 1) << ", phi_"<< vectorPos
+    // << " = " << phi_vectors[vectorPos] << std::endl;
+    return evalRiD(cache, derivativeOrder, i) *
+           (kombinatorialFactor / factorial(derivativeOrder));
+  }
+  // std::cout << "r_"<< i << " = " <<
+  // evalRiD(phi_vectors[vectorPos], 0, vectorPos + 1) << ", phi_"<< vectorPos
+  // << " = " << phi_vectors[vectorPos] << std::endl;
+  point_t result =
+      hamilton::qplus(evalRiD(cache, 0, i),
+                      evalDRecursiveProductRest(cache, derivativeOrder, i + 1,
+                                                kombinatorialFactor));
+  for (int d = 1; d <= derivativeOrder; d++) {
+    result += hamilton::qplus(
+        evalRiD(cache, d, i),
+        evalDRecursiveProductRest(cache, derivativeOrder - d, i + 1,
+                                  kombinatorialFactor / factorial(d)));
+  }
+  return result;
 }
 
 _TEMPLATE
@@ -240,18 +235,16 @@ template <int IMaximalDerivativeOrder>
 typename _CLASS::point_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::getRiQuaternionProduct(
     const CalculationCache &cache, int from, int to) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-
-//  point_t ret;
-//  if (from == to)
-//    ret = this->_spline.getManifold().getIdentity();
-//  else {
-//    ret = cache.getLocalRiPoint(from);
-//    for (int i = from + 1; i < to; i++) {
-//      ret = qplus(ret, cache.getLocalRiPoint(i));
-//    }
-//  }
-//  return ret;
+  point_t ret;
+  if (from == to)
+    ret = this->_spline.getManifold().getIdentity();
+  else {
+    ret = cache.getLocalRiPoint(from);
+    for (int i = from + 1; i < to; i++) {
+      ret = hamilton::qplus(ret, cache.getLocalRiPoint(i));
+    }
+  }
+  return ret;
 }
 
 _TEMPLATE
@@ -261,7 +254,7 @@ inline Eigen::Matrix<double, _CLASS::spline_t::Dimension,
 _CLASS::Evaluator<IMaximalDerivativeOrder>::getPhiVectorJacobian(
     const CalculationCache &cache, int i) const {
   return this->_spline.getManifold().LByVec(cache.getLocalPhiVector(i)) *
-         quat2r(quatInv(cache.getLocalControlVertex(i - 1)));
+         hamilton::quat2r(hamilton::quatInv(cache.getLocalControlVertex(i - 1)));
 }
 
 _TEMPLATE
@@ -294,12 +287,15 @@ typename _CLASS::dmatrix_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::getRiDJacobian(
     const CalculationCache &cache, int derivativeOrder, int i) const {
   if (derivativeOrder == 0) {
-    //					std::cout << "r_i=\n" << cache.getLocalRiPoint(i) << "\n,
-    //q_i-1=\n" << cache.getLocalControlVertex(i - 1) << "\n, C_i-1=\n" <<
-    //quat2r(quatInv(cache.getLocalControlVertex(i-1))) << ", ret = " << ret <<
-    //"\n, oplus_i = \n"<< quatOPlus(cache.getLocalRiPoint(i))<< "\n, beta_i =
-    //\n" << this->getLocalCumulativeBi(0)[i]<< std::endl;
-    return quatOPlus(cache.getLocalRiPoint(i)) *
+//    std::cout << "OPlus\n" << hamilton::quatOPlus(cache.getLocalRiPoint(i)).transpose()
+//              << " V\n" << this->_spline.getManifold().V() << " S\n"
+//              << this->_spline.getManifold().S(this->getLocalCumulativeBi(0)[i] *
+//                                               cache.getLocalPhiVector(i))
+//              << "\nBi(0)[i] " << this->getLocalCumulativeBi(0)[i] << " Phi(i) "
+//              << cache.getLocalPhiVector(i).transpose() << " PhiJac\n"
+//              << getPhiVectorJacobian(cache, i) << std::endl;
+
+    return hamilton::quatOPlus(cache.getLocalRiPoint(i)) *
            this->_spline.getManifold().V() *
            (this->_spline.getManifold().S(this->getLocalCumulativeBi(0)[i] *
                                           cache.getLocalPhiVector(i)) *
@@ -310,8 +306,8 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::getRiDJacobian(
       this->_spline.getManifold().V() * getPhiVectorJacobian(cache, i);
   point_t phiQuad =
       this->_spline.getManifold().V() * cache.getLocalPhiVector(i);
-  dmatrix_t PhiRiJac = quatOPlus(cache.getLocalRiPoint(i)) * VPhiJac +
-                       quatPlus(phiQuad) * getRiDJacobian(cache, 0, i);
+  dmatrix_t PhiRiJac = hamilton::quatOPlus(cache.getLocalRiPoint(i)) * VPhiJac +
+                       hamilton::quatPlus(phiQuad) * getRiDJacobian(cache, 0, i);
   switch (derivativeOrder) {
   case 1:
     return this->getLocalCumulativeBi(derivativeOrder)[i] * PhiRiJac;
@@ -320,28 +316,30 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::getRiDJacobian(
     point_t tmp = phiQuad * (cumBiPrime * cumBiPrime);
     tmp[3] += this->getLocalCumulativeBi(2)[i];
 
-    return quatPlus(tmp) * PhiRiJac +
-           quatOPlus(qplus(phiQuad, cache.getLocalRiPoint(i))) *
+    return hamilton::quatPlus(tmp) * PhiRiJac +
+           hamilton::quatOPlus(hamilton::qplus(phiQuad, cache.getLocalRiPoint(i))) *
                (cumBiPrime * cumBiPrime) * VPhiJac;
   }
-    //				case 3: //TODO implement: Jacobian of third order time
-    //derivative
-    //					{
-    //						point_t phiQuad = this->_spline.getManifold().V() *
-    //cache.getLocalPhiVector(i); 						point_t tmp = cache.getLocalRiPoint(i);
-    //
-    //						double cummBiPrime = this->getLocalCumulativeBi(1)[i],
-    //cummBiDoublePrime = this->getLocalCumulativeBi(2)[i];
-    //
-    //						point_t tmp2 = phiQuad * (cummBiPrime *
-    //cummBiPrime); 						tmp2[3] += cummBiDoublePrime;
-    //
-    //						point_t tmp3 = phiQuad * (2 * cummBiPrime *
-    //cummBiDoublePrime); 						tmp3[3] += this->getLocalCumulativeBi(3)[i];
-    //
-    //						return qplus(phiQuad, qplus(tmp, qplus(cummBiPrime *phiQuad,
-    //tmp2) + tmp3));
-    //					}
+//  case 3: // TODO implement: Jacobian of third order
+//    time derivative {
+//      point_t phiQuad =
+//          this->_spline.getManifold().V() * cache.getLocalPhiVector(i);
+//      point_t tmp = cache.getLocalRiPoint(i);
+
+//      double cummBiPrime = this->getLocalCumulativeBi(1)[i],
+//             cummBiDoublePrime = this->getLocalCumulativeBi(2)[i];
+
+//      point_t tmp2 = phiQuad * (cummBiPrime * cummBiPrime);
+//      tmp2[3] += cummBiDoublePrime;
+
+//      point_t tmp3 = phiQuad * (2 * cummBiPrime * cummBiDoublePrime);
+//      tmp3[3] += this->getLocalCumulativeBi(3)[i];
+
+//      return hamilton::qplus(
+//          phiQuad,
+//          hamilton::qplus(tmp,
+//                          hamilton::qplus(cummBiPrime * phiQuad, tmp2) + tmp3));
+//    }
   default:
     throw Exception("only derivatives up to order 2 are supported yet");
   }
@@ -353,65 +351,61 @@ typename _CLASS::dmatrix_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobianDRecursiveProductRest(
     const CalculationCache &cache, int derivativeOrder, int i,
     const int kombinatorialFactor, int j) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-
-//  if (i == getNumVectors()) {
-//    if (!isJacobianZero(i, j))
-//      return getRiDJacobian(cache, derivativeOrder, i, j) *
-//             (kombinatorialFactor / factorial(derivativeOrder));
-//    else
-//      return dmatrix_t::Zero();
-//  }
-//  dmatrix_t result = quatPlus(evalRiD(cache, 0, i)) *
-//                     evalJacobianDRecursiveProductRest(
-//                         cache, derivativeOrder, i + 1, kombinatorialFactor, j);
-//  if (!isJacobianZero(i, j)) {
-//    result += quatOPlus(evalDRecursiveProductRest(cache, derivativeOrder, i + 1,
-//                                                  kombinatorialFactor)) *
-//              getRiDJacobian(cache, 0, i, j);
-//  }
-//  for (int d = 1; d <= derivativeOrder; d++) {
-//    if (!isJacobianZero(i, j)) {
-//      result += quatOPlus(evalDRecursiveProductRest(
-//                    cache, derivativeOrder - d, i + 1,
-//                    kombinatorialFactor / factorial(d))) *
-//                getRiDJacobian(cache, d, i, j);
-//    }
-//    result += quatPlus(evalRiD(cache, d, i)) *
-//              evalJacobianDRecursiveProductRest(
-//                  cache, derivativeOrder - d, i + 1,
-//                  kombinatorialFactor / factorial(d), j);
-//  }
-//  return result;
+  if (i == getNumVectors()) {
+    if (!isJacobianZero(i, j))
+      return getRiDJacobian(cache, derivativeOrder, i, j) *
+             (kombinatorialFactor / factorial(derivativeOrder));
+    else
+      return dmatrix_t::Zero();
+  }
+  dmatrix_t result = hamilton::quatPlus(evalRiD(cache, 0, i)) *
+                     evalJacobianDRecursiveProductRest(
+                         cache, derivativeOrder, i + 1, kombinatorialFactor, j);
+  if (!isJacobianZero(i, j)) {
+    result += hamilton::quatOPlus(evalDRecursiveProductRest(
+                  cache, derivativeOrder, i + 1, kombinatorialFactor)) *
+              getRiDJacobian(cache, 0, i, j);
+  }
+  for (int d = 1; d <= derivativeOrder; d++) {
+    if (!isJacobianZero(i, j)) {
+      result += hamilton::quatOPlus(evalDRecursiveProductRest(
+                    cache, derivativeOrder - d, i + 1,
+                    kombinatorialFactor / factorial(d))) *
+                getRiDJacobian(cache, d, i, j);
+    }
+    result += hamilton::quatPlus(evalRiD(cache, d, i)) *
+              evalJacobianDRecursiveProductRest(
+                  cache, derivativeOrder - d, i + 1,
+                  kombinatorialFactor / factorial(d), j);
+  }
+  return result;
 }
-
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
 template <int IDerivativeOrder>
 typename _CLASS::tangent_vector_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularDerivative() const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-//  static_assert(IDerivativeOrder <= 3 && IDerivativeOrder >= 1,
-//                "Only angular derivatives of order 1, 2, 3 are supported.");
+  static_assert(IDerivativeOrder <= 3 && IDerivativeOrder >= 1,
+                "Only angular derivatives of order 1, 2, 3 are supported.");
 
-//  point_t d = evalD(IDerivativeOrder);
-//  Eigen::Vector3d deps = qeps(d);
-//  point_t v = this->eval();
-//  Eigen::Vector3d veps = qeps(v);
-//  Eigen::Vector3d tmp = (qeta(v) * deps - qeta(d) * veps - veps.cross(deps));
+  point_t d = evalD(IDerivativeOrder);
+  Eigen::Vector3d deps = hamilton::qeps(d);
+  point_t v = this->eval();
+  Eigen::Vector3d veps = hamilton::qeps(v);
+  Eigen::Vector3d tmp = (hamilton::qeta(v) * deps - hamilton::qeta(d) * veps - veps.cross(deps));
 
-//  switch (IDerivativeOrder) {
-//  case 1:
-//  case 2:
-//    return 2 * tmp;
-//  case 3: {
-//    point_t d1 = evalD(1);
-//    point_t d2 = evalD(2);
-//    return 2 * (tmp + qeta(d1) * qeps(d2) - qeta(d2) * qeps(d1) -
-//                qeps(d1).cross(qeps(d2)));
-//  }
-//  }
+  switch (IDerivativeOrder) {
+  case 1:
+  case 2:
+    return 2 * tmp;
+  case 3: {
+    point_t d1 = evalD(1);
+    point_t d2 = evalD(2);
+    return 2 * (tmp + hamilton::qeta(d1) * hamilton::qeps(d2) - hamilton::qeta(d2) * hamilton::qeps(d1) -
+                hamilton::qeps(d1).cross(hamilton::qeps(d2)));
+  }
+  }
 }
 
 _TEMPLATE
@@ -419,13 +413,11 @@ template <int IMaximalDerivativeOrder>
 typename _CLASS::point_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalDRecursive(
     int derivativeOrder) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-
   //				std::cout << "p_0 = " << *pStart << std::endl;
-//  CalculationCache cache(this);
-//  point_t riProduct = evalDRecursiveProductRest(cache, derivativeOrder, 1,
-//                                                factorial(derivativeOrder));
-//  return qplus(cache.getLocalStartPoint(), riProduct);
+  CalculationCache cache(this);
+  point_t riProduct = evalDRecursiveProductRest(cache, derivativeOrder, 1,
+                                                factorial(derivativeOrder));
+  return hamilton::qplus(cache.getLocalStartPoint(), riProduct);
 }
 
 _TEMPLATE
@@ -466,36 +458,35 @@ _TEMPLATE
 template <int IMaximalDerivativeOrder>
 void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobianDRecursive(
     int derivativeOrder, full_jacobian_t &jacobian) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-//  SM_ASSERT_GE(Exception, derivativeOrder, 0,
-//               "To integrate, use the integral function");
-//  const int D = this->_spline.getPointSize(),
-//            splineOrder = this->_spline.getSplineOrder(),
-//            dim = this->_spline.getManifold().getDimension();
-//  const int n = this->_spline.getSplineOrder();
-//  if (jacobian.rows() != D || jacobian.cols() != dim * splineOrder)
-//    jacobian.resize(D, dim * splineOrder);
+  SM_ASSERT_GE(Exception, derivativeOrder, 0,
+               "To integrate, use the integral function");
+  const int D = this->_spline.getPointSize(),
+            splineOrder = this->_spline.getSplineOrder(),
+            dim = this->_spline.getManifold().getDimension();
+  const int n = this->_spline.getSplineOrder();
+  if (jacobian.rows() != D || jacobian.cols() != dim * splineOrder)
+    jacobian.resize(D, dim * splineOrder);
 
-//  CalculationCache cache(this);
-//  const auto &geo = this->_spline.getManifold();
-//  dmatrix_t riQuaternionJacobian;
-//  Eigen::Matrix<double, spline_t::PointSize, spline_t::PointSize> riProduct;
+  CalculationCache cache(this);
+  const auto &geo = this->_spline.getManifold();
+  dmatrix_t riQuaternionJacobian;
+  Eigen::Matrix<double, spline_t::PointSize, spline_t::PointSize> riProduct;
 
-//  for (int j = 0; j < n; j++) {
-//    auto block = jacobian.block(0, j * dim, D, dim);
-//    if (j == 0)
-//      block = quatOPlus(qplus(
-//                  cache.getLocalStartPoint(),
-//                  evalDRecursiveProductRest(cache, derivativeOrder, 1,
-//                                            factorial(derivativeOrder)))) *
-//              geo.V();
-//    else
-//      block.setZero();
+  for (int j = 0; j < n; j++) {
+    auto block = jacobian.block(0, j * dim, D, dim);
+    if (j == 0)
+      block = hamilton::quatOPlus(hamilton::qplus(
+                  cache.getLocalStartPoint(),
+                  evalDRecursiveProductRest(cache, derivativeOrder, 1,
+                                            factorial(derivativeOrder)))) *
+              geo.V();
+    else
+      block.setZero();
 
-//    block += quatPlus(cache.getLocalStartPoint()) *
-//             evalJacobianDRecursiveProductRest(cache, derivativeOrder, 1,
-//                                               factorial(derivativeOrder), j);
-//  }
+    block += hamilton::quatPlus(cache.getLocalStartPoint()) *
+             evalJacobianDRecursiveProductRest(cache, derivativeOrder, 1,
+                                               factorial(derivativeOrder), j);
+  }
 }
 
 _TEMPLATE
@@ -517,8 +508,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   for (int j = 0; j < n; j++) {
     auto block = jacobian.block(0, j * dim, D, dim);
     if (j == 0)
-      block = quatOPlus(qplus(cache.getLocalStartPoint(),
-                              getRiQuaternionProduct(cache, 1, n))) *
+      block = hamilton::quatOPlus(hamilton::qplus(cache.getLocalStartPoint(),
+                                        getRiQuaternionProduct(cache, 1, n))) *
               geo.V();
     else
       block.setZero();
@@ -530,13 +521,14 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
     if (j != n - 1) { // not the last j
       riQuaternionJacobian = getRiDJacobian(cache, 0, j + 1);
       if (j == 0) {
-        riProduct = quatPlus(cache.getLocalStartPoint());
+        riProduct = hamilton::quatPlus(cache.getLocalStartPoint());
       } else {
-        riProduct = quatPlus(qplus(cache.getLocalStartPoint(),
-                                   getRiQuaternionProduct(cache, 1, j + 1)));
+        riProduct =
+            hamilton::quatPlus(hamilton::qplus(cache.getLocalStartPoint(),
+                                     getRiQuaternionProduct(cache, 1, j + 1)));
       }
       if (j + 2 != n)
-        riProduct *= quatOPlus(getRiQuaternionProduct(cache, j + 2, n));
+        riProduct *= hamilton::quatOPlus(getRiQuaternionProduct(cache, j + 2, n));
       block -= riProduct * riQuaternionJacobian;
     }
   }
@@ -547,37 +539,36 @@ template <int IMaximalDerivativeOrder>
 template <int IDerivativeOrder>
 void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularDerivativeJacobian(
     angular_jacobian_t &jacobian) const {
-  SM_THROW(std::runtime_error, "Not Implemented");
-//  static_assert(
-//      IDerivativeOrder <= IMaximalDerivativeOrder,
-//      "You have to set the evaluator's IMaximalDerivativeOrder template "
-//      "argument to at least the requested angular derivative's order!");
-//  point_t d = evalD(IDerivativeOrder);
-//  Eigen::Vector3d deps = qeps(d);
-//  point_t v = this->eval();
-//  Eigen::Vector3d veps = qeps(v);
+    static_assert(
+        IDerivativeOrder <= IMaximalDerivativeOrder,
+        "You have to set the evaluator's IMaximalDerivativeOrder template "
+        "argument to at least the requested angular derivative's order!");
+    point_t d = evalD(IDerivativeOrder);
+    Eigen::Vector3d deps = hamilton::qeps(d);
+    point_t v = this->eval();
+    Eigen::Vector3d veps = hamilton::qeps(v);
 
-//  int dim = this->_spline.getDimension(),
-//      splineOrder = this->_spline.getSplineOrder(),
-//      pointSize = this->_spline.getPointSize();
-//  full_jacobian_t qJac(pointSize, dim * splineOrder),
-//      dqJac(pointSize, dim * splineOrder);
-//  evalJacobian(IDerivativeOrder, dqJac);
+    int dim = this->_spline.getDimension(),
+        splineOrder = this->_spline.getSplineOrder(),
+        pointSize = this->_spline.getPointSize();
+    full_jacobian_t qJac(pointSize, dim * splineOrder),
+        dqJac(pointSize, dim * splineOrder);
+    evalJacobian(IDerivativeOrder, dqJac);
 
-//  const auto depsJac = dqJac.block(0, 0, dim, splineOrder * dim);
-//  const auto etaDJac = dqJac.block(dim, 0, 1, splineOrder * dim);
+    const auto depsJac = dqJac.block(0, 0, dim, splineOrder * dim);
+    const auto etaDJac = dqJac.block(dim, 0, 1, splineOrder * dim);
 
-//  evalJacobian(0, qJac);
-//  const auto vepsJac = qJac.block(0, 0, dim, splineOrder * dim);
-//  const auto etaJac = qJac.block(dim, 0, 1, splineOrder * dim);
+    evalJacobian(0, qJac);
+    const auto vepsJac = qJac.block(0, 0, dim, splineOrder * dim);
+    const auto etaJac = qJac.block(dim, 0, 1, splineOrder * dim);
 
-//  // TODO optimize : move the factor 2 to the d and v terms to save a big matrix
-//  // scaling
-//  //				return 2 * (qeta(v) * deps - qeta(d) * veps -
-//  //veps.cross(deps));
-//  jacobian = 2 * (deps * etaJac + qeta(v) * depsJac - veps * etaDJac -
-//                  qeta(d) * vepsJac - crossMx(veps) * depsJac +
-//                  crossMx(deps) * vepsJac);
+    // TODO optimize : move the factor 2 to the d and v terms to save a big matrix
+    // scaling
+    //				return 2 * (hamilton::qeta(v) * deps - hamilton::qeta(d) * veps -
+    //            veps.cross(deps));
+    jacobian = 2 * (deps * etaJac + hamilton::qeta(v) * depsJac - veps * etaDJac -
+                    hamilton::qeta(d) * vepsJac - sm::kinematics::crossMx(veps) * depsJac +
+                    sm::kinematics::crossMx(deps) * vepsJac);
 }
 
 _TEMPLATE

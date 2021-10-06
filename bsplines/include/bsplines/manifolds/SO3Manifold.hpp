@@ -16,7 +16,7 @@ namespace manifolds {
 /**
  * SO3 Manifold configuration.
  * dimension 3 is the tangent space dimension.
- * pointsize 4 since a SO3 element is represented by a 4-element unit quaternion wrapped in Sophus::SO3.
+ * pointsize 4 since a SO3 element is represented by a 4-element Eigen unit quaternion.
  */
 template <typename TScalar = double>
 struct SO3ManifoldConf : public LieGroupConf<3, 4, TScalar> {
