@@ -84,10 +84,14 @@ public:
   typedef typename parent_t::full_jacobian_t full_jacobian_t;
   typedef typename parent_t::SplineOrderVector SplineOrderVector;
   typedef typename parent_t::SegmentMapConstIterator SegmentMapConstIterator;
-  typedef Eigen::Matrix<double, configuration_t::Dimension::VALUE,
+  typedef typename manifold_t::scalar_t scalar_t;
+  typedef Eigen::Matrix<scalar_t, configuration_t::Dimension::VALUE,
                         multiplyEigenSize(configuration_t::Dimension::VALUE,
                                           ISplineOrder)>
       angular_jacobian_t;
+  typedef Eigen::Matrix<scalar_t, configuration_t::Dimension::VALUE,
+                        configuration_t::Dimension::VALUE>
+      min_matrix_t;
 
   SM_DEFINE_EXCEPTION(Exception, std::runtime_error);
 

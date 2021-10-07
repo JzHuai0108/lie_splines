@@ -344,6 +344,10 @@ public:
                           const point_t &constant);
   void initConstantUniformSpline(const time_t &tMin, const time_t &tMax,
                                  int numSegments, const point_t &constant);
+
+  void initRandomUniformSpline(const time_t &tMin, const time_t &tMax,
+                               int numSegments, bool constant = false);
+
   inline DeltaUniformKnotGenerator<TimePolicy>
   initConstantUniformSplineWithKnotDelta(const time_t &tMin,
                                          const time_t &beyondThisTime,

@@ -37,7 +37,7 @@ struct DiffManifoldPointUpdateTraits<
     //of left and right canonical connection in the LieGroup BSpline algorithms.
     //This can then become just exp.
     point = manifold.mult(manifold.expAtId(vec), point);
-    manifold.projectIntoManifold(point);
+//    manifold.projectIntoManifold(point); // jhuai: projection should be unnecessary because manifold.mult conforms to the manifold constraint.
   }
 
   static inline void minimalDifference(const Manifold &manifold,

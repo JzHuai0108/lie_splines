@@ -83,10 +83,24 @@ public:
   public:
     Evaluator(const spline_t &spline, const time_t &t);
 
+    /**
+     * @brief evaluate the B spline.
+     * @return
+     */
     point_t eval() const;
 
+    /**
+     * @brief evaluate derivatives of the B spline.
+     * @param derivativeOrder
+     * @return
+     */
     point_t evalD(int derivativeOrder) const;
 
+    /**
+     * @brief evaluate Jacobian of a derivative of the B spline relative to control points.
+     * @param derivativeOrder
+     * @param jacobian
+     */
     void evalJacobian(int derivativeOrder, full_jacobian_t &jacobian) const;
 
     // friends:

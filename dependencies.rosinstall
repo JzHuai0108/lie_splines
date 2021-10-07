@@ -7,6 +7,7 @@
 - git:
     local-name: schweizer_messer
     uri: https://github.com/ethz-asl/schweizer_messer.git
+    # uri: jhuai-whu@bitbucket.org:jhuai-whu/schweizer_messer.git # annotated version
 - git:
     local-name: eigen_catkin
     uri: https://github.com/ethz-asl/eigen_catkin.git

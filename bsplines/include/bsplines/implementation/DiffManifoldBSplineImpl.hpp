@@ -202,7 +202,8 @@ void _CLASS::print() {
        ++it) {
     const auto &p = it->second.getControlVertex();
     time_t t = it->second.getKnot();
-    std::cout << i << " " << t << " " << p.transpose() << "\n";
+    std::cout << i << " " << t << " " << p.transpose() << " basis matrix\n";
+    std::cout << it->second.getBasisMatrix() << "\n";
     ++i;
   }
 }
@@ -320,6 +321,31 @@ void _CLASS::initConstantUniformSpline(const time_t &tMin, const time_t &tMax,
   IntervalUniformKnotGenerator<TimePolicy> generator(getSplineOrder(), tMin,
                                                      tMax, numSegments);
   initConstantSpline(generator, constant);
+}
+
+_TEMPLATE
+void _CLASS::initRandomUniformSpline(const time_t &tMin, const time_t &tMax,
+                                       int numSegments,
+                                       bool constant) {
+  IntervalUniformKnotGenerator<TimePolicy> knotGenerator(getSplineOrder(), tMin,
+                                                     tMax, numSegments);
+  assertConstructing();
+  auto &manifold = this->getManifold();
+
+  if (constant) {
+    point_t randomVal;
+    manifold.randomizePoint(randomVal);
+    while (knotGenerator.hasNextKnot()) {
+      addControlVertex(knotGenerator.getNextKnot(), randomVal);
+    }
+  } else {
+    while (knotGenerator.hasNextKnot()) {
+      point_t randomVal;
+      manifold.randomizePoint(randomVal);
+      addControlVertex(knotGenerator.getNextKnot(), randomVal);
+    }
+  }
+  getDerived().init();
 }
 
 _TEMPLATE
@@ -475,8 +501,12 @@ void _CLASS::initializeBasisMatrices(SegmentMapIterator currentKnotIt,
  * \brief M() is the same as BSpline::M() except that knots are provided so that
  * the starting index of the valid time segment i is always O - 1 where O is
  * spline order.
+ *
  * @param k parameter for M matrix, is essentially the spline order.
  * @param knots relevant knots for one time segment, should has size 2*O.
+ * \f$ [t_0, t_1, \cdots, t_{O-1}, t_{O}, \cdots, t_{2O-1}] \f$ is the contiguous segment
+ * where the relevant B splines that contribute to \f$ [t_{O-1}, t_O] \f$ are nonzero.
+ * In fact, only \f$ t_s, s\in [1, \cdot, 2O-2] \f$ are used in computing M.
  * @return the basis matrix M.
  */
 _TEMPLATE
@@ -530,7 +560,7 @@ Eigen::MatrixXd _CLASS::M(int k, const std::deque<time_t> &knots) {
 
 _TEMPLATE
 double _CLASS::d_0(int k, int i, int j, const std::deque<time_t> &knots) {
-  SM_ASSERT_GE_LT_DBG(Exception, j + k - 1, 0, (int)knots.size(),
+  SM_ASSERT_GE_LT_DBG(Exception, j + k - 1, 0, (int)knots.size() - 1,
                       "Index out of range with k=" << k << ", i=" << i
                                                    << ", and j=" << j);
   SM_ASSERT_GE_LT_DBG(Exception, j, 0, (int)knots.size(),
@@ -550,7 +580,7 @@ double _CLASS::d_0(int k, int i, int j, const std::deque<time_t> &knots) {
 
 _TEMPLATE
 double _CLASS::d_1(int k, int i, int j, const std::deque<time_t> &knots) {
-  SM_ASSERT_GE_LT_DBG(Exception, j + k - 1, 0, (int)knots.size(),
+  SM_ASSERT_GE_LT_DBG(Exception, j + k - 1, 0, (int)knots.size() - 1,
                       "Index out of range with k=" << k << ", i=" << i
                                                    << ", and j=" << j);
   SM_ASSERT_GE_LT_DBG(Exception, i + 1, 0, (int)knots.size(),
