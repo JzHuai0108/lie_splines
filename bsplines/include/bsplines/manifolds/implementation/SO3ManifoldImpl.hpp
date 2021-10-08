@@ -40,7 +40,12 @@ inline void _CLASS::invertInto(const point_t &p, point_t &result) const {
 
 _TEMPLATE
 inline void _CLASS::logAtIdInto(const point_t &to, tangent_vector_t &result) {
-  result = ::hamilton::quat2AxisAngle(to);
+  result = logAtId(to);
+}
+
+_TEMPLATE
+inline typename _CLASS::tangent_vector_t _CLASS::logAtId(const point_t &to) {
+  return hamilton::quat2AxisAngle(to);
 }
 
 _TEMPLATE
@@ -109,6 +114,9 @@ void _CLASS::randomizePoint(point_t &pt) {
     pt = 5 * (Eigen::Vector4d::Random() * 2 - Eigen::Vector4d::Ones());
   } while ((norm = pt.norm()) < 1e-10);
   pt /= norm;
+
+  //  Alternative approach.
+  //  pt = expAtId(Eigen::Matrix<TScalar, 3, 1>::Random() * M_PI / 2);
 }
 
 #undef _TEMPLATE

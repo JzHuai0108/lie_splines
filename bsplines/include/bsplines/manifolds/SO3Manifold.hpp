@@ -83,6 +83,7 @@ public:
    * @param result the AxisAngle expression for the rotation.
    */
   static void logAtIdInto(const point_t &to, tangent_vector_t &result);
+  static tangent_vector_t logAtId(const point_t &to);
   void dlogAtIdInto(const point_t &to, dmatrix_transposed_t &result) const;
 };
 } // namespace manifolds

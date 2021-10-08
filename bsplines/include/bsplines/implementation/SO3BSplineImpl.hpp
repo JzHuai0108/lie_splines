@@ -430,7 +430,41 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularVelocity() const {
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
 inline typename _CLASS::tangent_vector_t
+_CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularVelocityLocal() const {
+  SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+  const int  splineOrder = this->_spline.getSplineOrder();
+
+  const auto &geo = this->_spline.getManifold();
+  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
+  const point_t *lastControlVertex = &it->second.getControlVertex();
+
+  tangent_vector_t rot_vel;
+  rot_vel.setZero();
+
+  for (int i = 0; i < splineOrder - 1; i++) {
+    it++;
+    const point_t *nextControlVertex = &it->second.getControlVertex();
+    tangent_vector_t delta;
+    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+    rot_vel = hamilton::quatRotate(geo.expAtId(-delta * coeff[i + 1]), rot_vel);
+    rot_vel += delta * dcoeff[i + 1];
+    lastControlVertex = nextControlVertex;
+  }
+  return rot_vel;
+}
+
+_TEMPLATE
+template <int IMaximalDerivativeOrder>
+inline typename _CLASS::tangent_vector_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAcceleration() const {
+  return evalAngularDerivative<2>();
+}
+
+_TEMPLATE
+template <int IMaximalDerivativeOrder>
+inline typename _CLASS::tangent_vector_t
+_CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal() const {
   return evalAngularDerivative<2>();
 }
 
@@ -532,6 +566,48 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
       block -= riProduct * riQuaternionJacobian;
     }
   }
+}
+
+_TEMPLATE
+template <int IMaximalDerivativeOrder>
+void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
+    angular_jacobian_t &jacobian) const {
+  const int splineOrder = this->_spline.getSplineOrder(),
+            dim = this->_spline.getManifold().getDimension();
+  if (jacobian.rows() != dim || jacobian.cols() != dim * splineOrder)
+    jacobian.resize(dim, dim * splineOrder);
+
+  const auto &geo = this->_spline.getManifold();
+  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
+  const point_t *lastControlVertex = &it->second.getControlVertex();
+
+  point_t res = *lastControlVertex;
+  min_matrix_t J_helper;
+  J_helper.setIdentity();
+
+  SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  for (int i = 0; i < splineOrder - 1; i++) {
+    auto block = jacobian.block(0, i * dim, dim, dim);
+    const point_t p0 = *lastControlVertex;
+    it++;
+    const point_t *nextControlVertex = &it->second.getControlVertex();
+    tangent_vector_t delta;
+    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+
+    tangent_vector_t kdelta = delta * coeff[i + 1];
+
+    min_matrix_t Jl_inv_delta = hamilton::logDiffMat(delta);
+    min_matrix_t Jl_k_delta = hamilton::expDiffMat(kdelta);
+
+    block = J_helper;
+    J_helper = coeff[i + 1] * hamilton::quat2r(res) * Jl_k_delta * Jl_inv_delta *
+               hamilton::quat2r(geo.invert(p0));
+    block -= J_helper;
+
+    geo.expInto(res, kdelta, res);
+    lastControlVertex = nextControlVertex;
+  }
+  jacobian.block(0, (splineOrder - 1) * dim, dim, dim) = J_helper;
 }
 
 _TEMPLATE

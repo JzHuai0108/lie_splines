@@ -63,6 +63,19 @@ inline Scalar_ arcSinXOverX(Scalar_ x) {
   return asin(x) / x;
 }
 
+
+template <typename Scalar_>
+Eigen::Matrix<Scalar_, 3, 3> quat2r(Eigen::Matrix<Scalar_, 4, 1> const &q) {
+  Eigen::Map<const Eigen::Quaternion<Scalar_>> mq(q.data());
+  return mq.template toRotationMatrix();
+}
+
+template <typename Scalar_>
+Eigen::Matrix<Scalar_, 3, 1> quatRotate(Eigen::Matrix<Scalar_, 4, 1> const &q, Eigen::Matrix<Scalar_, 3, 1> const &v) {
+  Eigen::Map<const Eigen::Quaternion<Scalar_>> mq(q.data());
+  return mq * v;
+}
+
 template <typename Scalar_>
 Eigen::Matrix<Scalar_, 3, 1> quat2AxisAngle(Eigen::Matrix<Scalar_, 4, 1> const & q)
 {

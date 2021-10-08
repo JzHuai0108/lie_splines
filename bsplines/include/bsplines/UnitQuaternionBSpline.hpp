@@ -130,7 +130,11 @@ public:
 
     /**
      * @brief evaluate angular velocity in the global frame.
-     * @return
+     * According to Trawny Indirect Kalman filter...,
+     * \f$ _{L}^{G}\dot{\textrm{q}} = \frac{1}{2}\begin{bmatrix}
+     *    \omega^G \\ 0 \end{bmatrix}\otimes
+     *    _{L}^{G}\textrm{q} \f$
+     * @return angular velocity in the global frame.
      */
     tangent_vector_t evalAngularVelocity() const;
 

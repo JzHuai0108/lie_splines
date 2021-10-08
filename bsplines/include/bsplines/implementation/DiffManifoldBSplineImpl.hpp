@@ -325,17 +325,22 @@ void _CLASS::initConstantUniformSpline(const time_t &tMin, const time_t &tMax,
 
 _TEMPLATE
 void _CLASS::initRandomUniformSpline(const time_t &tMin, const time_t &tMax,
-                                       int numSegments,
-                                       bool constant) {
+                                     int numSegments, bool staticInit) {
   IntervalUniformKnotGenerator<TimePolicy> knotGenerator(getSplineOrder(), tMin,
-                                                     tMax, numSegments);
+                                                         tMax, numSegments);
   assertConstructing();
   auto &manifold = this->getManifold();
-
-  if (constant) {
+  if (staticInit) {
     point_t randomVal;
     manifold.randomizePoint(randomVal);
+    int i = 0;
+    while (knotGenerator.hasNextKnot() && i < getSplineOrder()) {
+      addControlVertex(knotGenerator.getNextKnot(), randomVal);
+      ++i;
+    }
     while (knotGenerator.hasNextKnot()) {
+      point_t randomVal;
+      manifold.randomizePoint(randomVal);
       addControlVertex(knotGenerator.getNextKnot(), randomVal);
     }
   } else {

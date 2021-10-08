@@ -144,7 +144,8 @@ public:
     point_t evalDRecursive(int derivativeOrder) const;
 
     /**
-     * @brief evaluate angular velocity in the global frame.
+     * \deprecated{Not used anymore.}
+     * @brief evaluate angular velocity in the local frame.
      * @return
      */
     tangent_vector_t evalAngularVelocity() const;
@@ -156,7 +157,8 @@ public:
     tangent_vector_t evalAngularVelocityLocal() const;
 
     /**
-     * @brief evaluate angular acceleration in the global frame.
+     * \deprecated{Not used anymore.}
+     * @brief evaluate angular acceleration in the local frame.
      * @return
      */
     tangent_vector_t evalAngularAcceleration() const;
@@ -192,11 +194,19 @@ public:
                                 full_jacobian_t &jacobian) const;
 
     /**
+     * \deprecated{Not used anymore.}
      * @brief evaluate first order derivative of \f$ R(t)\f$ relative to control
      * vertices.
-     * @param jacobian 3 X (3O) matrix for spline order O.
+     * @param jacobian 4 X (3O) matrix for spline order O.
      */
     void evalJacobian(full_jacobian_t &jacobian) const;
+
+    /**
+     * @brief evaluate first order derivative of \f$ R(t)\f$ relative to control
+     * vertices, in terms of right invariant perturbation.
+     * @param jacobian 3 X (3O) matrix for spline order O.
+     */
+    void evalJacobian(angular_jacobian_t &jacobian) const;
 
     /**
      * @brief evaluate Jacobians of angular velocity in the local frame relative
