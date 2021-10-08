@@ -165,7 +165,7 @@ public:
 
     /**
      * @brief evaluate angular acceleration in the local frame.
-     * @return
+     * @return angular acceleration in the local frame.
      */
     tangent_vector_t evalAngularAccelerationLocal() const;
 

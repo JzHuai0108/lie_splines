@@ -465,7 +465,20 @@ _TEMPLATE
 template <int IMaximalDerivativeOrder>
 inline typename _CLASS::tangent_vector_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal() const {
+  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::accelerationBody(time, vel_body)
+  // see evalAngularVelocityLocal for how to translate basalt terms into aslam_splines.
+
   return evalAngularDerivative<2>();
+}
+
+_TEMPLATE
+template <int IMaximalDerivativeOrder>
+inline typename _CLASS::tangent_vector_t
+_CLASS::Evaluator<IMaximalDerivativeOrder>::evalJerkLocal() const {
+  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::jerkBody()
+  // see evalAngularVelocityLocal for how to translate basalt terms into aslam_splines.
+
+  return evalAngularDerivative<3>();
 }
 
 _TEMPLATE
@@ -609,6 +622,25 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   }
   jacobian.block(0, (splineOrder - 1) * dim, dim, dim) = J_helper;
 }
+
+_TEMPLATE
+template <int IMaximalDerivativeOrder>
+void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularVelocityLocalJacobian(
+    angular_jacobian_t &jacobian) const {
+  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::velocityBody(time, J)
+  // see evalJacobian(angular_jacobian_t &jacobian) for how to translate basalt functions into aslam_splines.
+  evalAngularDerivativeJacobian<1>(jacobian);
+}
+
+_TEMPLATE
+template <int IMaximalDerivativeOrder>
+void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocalJacobian(
+    angular_jacobian_t &jacobian) const {
+  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::accelerationBody(J_accel)
+  // see evalJacobian(angular_jacobian_t &jacobian) for how to translate basalt functions into aslam_splines.
+  evalAngularDerivativeJacobian<2>(jacobian);
+}
+
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>

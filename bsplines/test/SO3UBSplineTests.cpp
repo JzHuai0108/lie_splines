@@ -1,34 +1,12 @@
 /**
-BSD 3-Clause License
-
-Copyright (c) 2019, Vladyslav Usenko and Nikolaus Demmel.
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-
-* Neither the name of the copyright holder nor the names of its
-  contributors may be used to endorse or promote products derived from
-  this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
+ * @file   SO3UBSplineTests.cpp
+ * @author Jianzhu Huai
+ * @date   Oct 8 2021
+ *
+ * @brief  Tests of the cumulative uniform B splines on Euclidean space and SO(3).
+ * For SO(3), these tests validate efficient derivative computation.
+ *
+ */
 
 #include <bsplines/SO3BSpline.hpp>
 #include <bsplines/EuclideanBSpline.hpp>
@@ -49,6 +27,7 @@ void testEvaluate(const bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePol
 
   typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::full_jacobian_t J_spline;
 
+  // TODO(jhuai): shangjia, rewrite the below following testEvaluateSo3()
 //  bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::Evaluator<N + 1> eval = spline.getEvaluatorAt<N + 1>(t * 1e-9);
 //  J_spline = eval.evalD(DERIV);
 
@@ -83,6 +62,7 @@ template <int DIM, int N, int DERIV>
 void testTimeDeriv(const bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
   using VectorD = typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::point_t;
 
+  // TODO(jhuai): shangjia, rewrite the below following testVelSo3()
 //  VectorD d_val_d_t = spline.template evalD<DERIV + 1>(t_ns);
 
 //  Eigen::Matrix<double, 1, 1> x0;
@@ -161,6 +141,8 @@ void testVelSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline,
   point_t res = eval.eval();
 
   VectorD d_res_d_t = eval.evalAngularVelocityLocal();
+  VectorD d_res_d_t2 = eval.evalAngularVelocity();
+  EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
   x0.setZero();
@@ -180,7 +162,6 @@ void testVelSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline,
 template <int N>
 void testUQVelSo3(const bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
   using VectorD = typename bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy>::tangent_vector_t;
-  using SO3 = typename bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy>::manifold_t;
   using point_t = typename bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy>::point_t;
 
   typename bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy>::template Evaluator<N + 1> eval = spline.template getEvaluatorAt<N + 1>(t_ns);
@@ -214,6 +195,8 @@ void testAccelSo3(
       N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
       eval = spline.template getEvaluatorAt<N + 1>(t_ns);
   VectorD d_res_d_t = eval.evalAngularAccelerationLocal();
+  VectorD d_res_d_t2 = eval.evalAngularAcceleration();
+  EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
   x0.setZero();
@@ -232,9 +215,18 @@ void testAccelSo3(
 template <int N>
 void testJerkSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
   using VectorD = typename bsplines::SO3BSpline<5, bsplines::NsecTimePolicy>::tangent_vector_t;
+  typename bsplines::SO3BSpline<
+      N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
+      eval = spline.template getEvaluatorAt<N + 1>(t_ns);
+  VectorD d_res_d_t = eval.evalJerkLocal();
+  VectorD d_res_d_t2 = eval.template evalAngularDerivative<3>();
+  EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
-  VectorD vel1;
-  VectorD accel1;
+  // shangjia: rewrite the below in terms of aslam_spline functions, following testAccelSo3()
+
+//  VectorD vel1;
+//  VectorD accel1;
+
 //  VectorD d_res_d_t = spline.jerkBody(t_ns, &vel1, &accel1);
 
 //  VectorD vel2 = spline.velocityBody(t_ns);
@@ -260,6 +252,9 @@ void testEvaluateSo3Vel(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> 
   using VectorD = typename bsplines::SO3BSpline<5, bsplines::NsecTimePolicy>::tangent_vector_t;
   using MatrixD = typename bsplines::SO3BSpline<5, bsplines::NsecTimePolicy>::min_matrix_t;
   using SO3 = typename bsplines::SO3BSpline<5>::manifold_t;
+
+  // shangjia: rewrite the below in terms of aslam_spline functions, following testEvaluateSo3()
+  // also check that evalAngularVelocityLocalJacobian() is identical to evalAngularVelocityJacobian() up to a sign.
 
 //  typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::angular_jacobian_t J_spline;
 
@@ -306,6 +301,9 @@ void testEvaluateSo3Accel(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy
 
   VectorD vel;
   VectorD vel_ref;
+
+  // shangjia: rewrite the below in terms of aslam_spline functions, following testEvaluateSo3()
+  // also check that evalAngularAccelerationLocalJacobian() is identical to evalAngularAccelerationJacobian() up to a sign.
 
 //  VectorD res = spline.accelerationBody(t_ns, &J_accel, &vel, &J_vel);
 //  VectorD res_ref = spline.accelerationBody(t_ns, &vel_ref);
@@ -658,10 +656,20 @@ TEST(SplineTest, SO3CUBSplineVelocity4) {
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
   spline.initRandomUniformSpline(minTime, maxTime, validSegments);
-  bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy> uqspline;
-  uqspline.initRandomUniformSpline(minTime, maxTime, validSegments);
   for (int64_t t_ns = spline.getMinTime() + 1e8; t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
     testVelSo3<N>(spline, t_ns);
+  }
+}
+
+TEST(SplineTest, UnitQuatCUBSplineVelocity4) {
+  static constexpr int N = 4;
+  int64_t interval(2e9);
+  int64_t minTime = 100 * 1e9;
+  int validSegments = 3 * N - N + 1;
+  int64_t maxTime = minTime + validSegments * interval;
+  bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy> uqspline;
+  uqspline.initRandomUniformSpline(minTime, maxTime, validSegments);
+  for (int64_t t_ns = uqspline.getMinTime() + 1e8; t_ns < uqspline.getMaxTime() - 1e8; t_ns += 1e8) {
     testUQVelSo3<N>(uqspline, t_ns);
   }
 }
