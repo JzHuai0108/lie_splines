@@ -36,6 +36,18 @@ TEST(SO3TestSuite, logDiffMat) {
                         "numeric Jacobian and logDiffMat not convertible");
 }
 
+TEST(SO3TestSuite, logDiffMat2) {
+  Eigen::Vector3d phi = Eigen::Vector3d::Random();
+  Eigen::Matrix3d invJl;
+  Sophus::leftJacobianInvSO3(phi, invJl);
+
+  Eigen::Matrix3d invJrneg;
+  Sophus::rightJacobianInvSO3(-phi, invJrneg);
+  sm::eigen::assertNear(
+      invJl, invJrneg, 1e-6, SM_SOURCE_FILE_POS,
+      "leftJacobianInvSO3(v) and rightJacobianInvSO3(-v) not equal!");
+}
+
 TEST(SO3TestSuite, expDiffMat) {
   Eigen::Vector4d q;
   q.setRandom();
@@ -66,4 +78,16 @@ TEST(SO3TestSuite, expDiffMat) {
   Jl2 = hamilton::expDiffMat(phi);
   sm::eigen::assertNear(estJl, Jl2, 1e-6, SM_SOURCE_FILE_POS,
                         "numeric Jacobian and expDiffMat not convertible");
+}
+
+TEST(SO3TestSuite, expDiffMat2) {
+  Eigen::Vector3d phi = Eigen::Vector3d::Random();
+  Eigen::Matrix3d Jl;
+  Sophus::leftJacobianSO3(phi, Jl);
+
+  Eigen::Matrix3d Jrneg;
+  Sophus::rightJacobianSO3(-phi, Jrneg);
+  sm::eigen::assertNear(
+      Jl, Jrneg, 1e-6, SM_SOURCE_FILE_POS,
+      "leftJacobianSO3(v) and rightJacobianSO3(-v) not equal!");
 }
