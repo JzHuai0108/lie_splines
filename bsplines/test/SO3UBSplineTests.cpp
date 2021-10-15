@@ -18,6 +18,7 @@
 #include "basalt/utils/test_utils.h"
 
 #include "bsplines/NsecTimePolicy.hpp"
+#include <sophus/so3.hpp>
 
 template <int DIM, int N, int DERIV>
 void testEvaluate(const bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {

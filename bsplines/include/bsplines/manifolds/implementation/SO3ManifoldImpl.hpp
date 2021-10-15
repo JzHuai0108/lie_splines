@@ -5,7 +5,6 @@
  *      Author: jhuai
  */
 
-#include <sophus/so3.hpp>
 #include <bsplines/hamilton_quaternion.h>
 
 namespace manifolds {
@@ -91,7 +90,7 @@ _TEMPLATE
 inline void _CLASS::dexpAtIdInto(const tangent_vector_t &vec,
                                  dmatrix_t &result) const {
 //  result = ::sm::kinematics::quatExpJacobian(vec);
-  result = Sophus::SO3<TScalar>::Dx_exp_x(vec);
+  result = hamilton::Dx_exp_x(vec);
 }
 
 _TEMPLATE

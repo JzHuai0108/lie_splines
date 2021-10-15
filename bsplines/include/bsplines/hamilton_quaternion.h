@@ -183,6 +183,87 @@ logDiffMat(const Eigen::Matrix<Scalar_, 3, 1> &vec) {
   return Eigen::Matrix<Scalar_, 3, 3>::Identity() - 0.5 * vecCross +
          a * vecCross * vecCross;
 }
+
+template <class Scalar>
+struct Constants {
+  static Scalar epsilon() { return Scalar(1e-10); }
+
+  static Scalar epsilonSqrt() {
+    using std::sqrt;
+    return sqrt(epsilon());
+  }
+
+  static Scalar pi() {
+    return Scalar(3.141592653589793238462643383279502884);
+  }
+};
+
+/// Returns derivative of exp(x) wrt. x_i at x=0.
+///
+template <typename Scalar>
+Eigen::Matrix<Scalar, 4, 3>
+Dx_exp_x_at_0() {
+  Eigen::Matrix<Scalar, 4, 3> J;
+  // clang-format off
+  J <<  Scalar(0.5),   Scalar(0),   Scalar(0),
+          Scalar(0), Scalar(0.5),   Scalar(0),
+          Scalar(0),   Scalar(0), Scalar(0.5),
+          Scalar(0),   Scalar(0),   Scalar(0);
+  // clang-format on
+  return J;
+}
+
+/// Returns derivative of exp(x) wrt. x.
+///
+template <typename Scalar>
+Eigen::Matrix<Scalar, 4, 3> Dx_exp_x(
+    Eigen::Matrix<Scalar, 3, 1> const& omega) {
+  using std::cos;
+  using std::exp;
+  using std::sin;
+  using std::sqrt;
+  Scalar const c0 = omega[0] * omega[0];
+  Scalar const c1 = omega[1] * omega[1];
+  Scalar const c2 = omega[2] * omega[2];
+  Scalar const c3 = c0 + c1 + c2;
+
+  if (c3 < Constants<Scalar>::epsilon()) {
+    return Dx_exp_x_at_0<Scalar>();
+  }
+
+  Scalar const c4 = sqrt(c3);
+  Scalar const c5 = 1.0 / c4;
+  Scalar const c6 = 0.5 * c4;
+  Scalar const c7 = sin(c6);
+  Scalar const c8 = c5 * c7;
+  Scalar const c9 = pow(c3, -3.0L / 2.0L);
+  Scalar const c10 = c7 * c9;
+  Scalar const c11 = Scalar(1.0) / c3;
+  Scalar const c12 = cos(c6);
+  Scalar const c13 = Scalar(0.5) * c11 * c12;
+  Scalar const c14 = c7 * c9 * omega[0];
+  Scalar const c15 = Scalar(0.5) * c11 * c12 * omega[0];
+  Scalar const c16 = -c14 * omega[1] + c15 * omega[1];
+  Scalar const c17 = -c14 * omega[2] + c15 * omega[2];
+  Scalar const c18 = omega[1] * omega[2];
+  Scalar const c19 = -c10 * c18 + c13 * c18;
+  Scalar const c20 = Scalar(0.5) * c5 * c7;
+  Eigen::Matrix<Scalar, 4, 3> J;
+  J(0, 0) = -c0 * c10 + c0 * c13 + c8;
+  J(0, 1) = c16;
+  J(0, 2) = c17;
+  J(1, 0) = c16;
+  J(1, 1) = -c1 * c10 + c1 * c13 + c8;
+  J(1, 2) = c19;
+  J(2, 0) = c17;
+  J(2, 1) = c19;
+  J(2, 2) = -c10 * c2 + c13 * c2 + c8;
+  J(3, 0) = -c20 * omega[0];
+  J(3, 1) = -c20 * omega[1];
+  J(3, 2) = -c20 * omega[2];
+  return J;
+}
+
 } // namespace hamilton
 
 #endif // HAMILTON_QUATERNION_H

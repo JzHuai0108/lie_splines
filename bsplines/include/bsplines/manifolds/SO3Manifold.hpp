@@ -9,7 +9,6 @@
 #define SO3_MANIFOLD_HPP_
 
 #include "LieGroup.hpp"
-#include <sophus/so3.hpp>
 #include <limits>
 
 namespace manifolds {

@@ -9,8 +9,6 @@
 #include <bsplines/hamilton_quaternion.h>
 #include <sm/kinematics/rotations.hpp>
 
-#include <sophus/so3.hpp>
-
 namespace bsplines {
 
 #define _TEMPLATE                                                              \

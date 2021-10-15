@@ -1,7 +1,11 @@
 #include "basalt/utils/sophus_utils.hpp"
 #include <bsplines/hamilton_quaternion.h>
+#include <sophus/so3.hpp>
+
 #include <sm/eigen/NumericalDiff.hpp>
 #include <sm/eigen/gtest.hpp>
+
+#include <sm/kinematics/quaternion_algebra.hpp>
 
 #include <gtest/gtest.h>
 
@@ -91,3 +95,40 @@ TEST(SO3TestSuite, expDiffMat2) {
       Jl, Jrneg, 1e-6, SM_SOURCE_FILE_POS,
       "leftJacobianSO3(v) and rightJacobianSO3(-v) not equal!");
 }
+
+TEST(SO3TestSuite, Dx_exp_x) {
+  Eigen::Vector4d q;
+  q.setRandom();
+  q.normalize();
+  Eigen::Quaterniond eq(q);
+  Eigen::AngleAxisd aa(eq);
+  Eigen::Vector3d phi = aa.axis() * aa.angle();
+
+
+  Eigen::Matrix<double, 4, 3> estJ;
+  for (int c = 0; c < 3; ++c) {
+    double h = 1e-6;
+    Eigen::Vector3d newphi = phi;
+    newphi[c] += h;
+    Eigen::Quaterniond qnew(
+        Eigen::AngleAxisd(newphi.norm(), newphi.normalized()));
+    estJ.col(c) = (qnew.coeffs() - q) / h;
+  }
+
+  Eigen::Matrix<double, 4, 3> J;
+  J = Sophus::SO3d::Dx_exp_x(phi);
+  sm::eigen::assertNear(estJ, J, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and Dx_exp_x not convertible");
+
+  Eigen::Matrix<double, 4, 3> J2;
+  J2 = hamilton::Dx_exp_x(phi);
+  sm::eigen::assertNear(estJ, J2, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and Dx_exp_x not convertible");
+
+  Eigen::Matrix<double, 4, 3> J3;
+  J3 = sm::kinematics::quatExpJacobian(phi);
+  sm::eigen::assertNear(estJ, J3, 1e-6, SM_SOURCE_FILE_POS,
+                        "numeric Jacobian and Dx_exp_x not convertible");
+
+}
+
