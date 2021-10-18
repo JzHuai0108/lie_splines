@@ -376,8 +376,8 @@ TEST(EuclideanBSplineTestSuite,
   }
 
   std::vector<TestSpline::time_t> timesV;
-  std::vector<TestSpline::point_t> interpolationPointsV;
-  std::vector<TestSplineDD::point_t> interpolationPointsVD;
+  std::vector<TestSpline::point_t, Eigen::aligned_allocator<TestSpline::point_t>> interpolationPointsV;
+  std::vector<TestSplineDD::point_t, Eigen::aligned_allocator<TestSplineDD::point_t>> interpolationPointsVD;
   for (int i = 0; i < numberOfInterpolationPoints; i++) {
     timesV.push_back((double)times[i]);
     interpolationPointsV.push_back(interpolationPoints.col(i));
@@ -490,7 +490,7 @@ TEST(EuclideanBSplineTestSuite,
   const double lambda = 0.1; // 0; //.1;
 
   std::vector<TestSpline::time_t> timesV;
-  std::vector<TestSpline::point_t> interpolationPointsV;
+  std::vector<TestSpline::point_t, Eigen::aligned_allocator<TestSpline::point_t>> interpolationPointsV;
   for (int i = 0; i < numberOfInterpolationPoints; i++) {
     timesV.push_back((double)times[i]);
     interpolationPointsV.push_back(TestSpline::point_t::Random());

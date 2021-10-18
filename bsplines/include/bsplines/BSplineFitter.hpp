@@ -58,22 +58,22 @@ public:
   static void
   initSpline(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
              const std::vector<time_t> &times,
-             const std::vector<point_t> &points, double lambda,
+             const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, double lambda,
              FittingBackend fittingBackend = FittingBackend::DEFAULT);
   static void
   initUniformSpline(TSpline &spline, time_t minT, time_t maxT,
                     const std::vector<time_t> &times,
-                    const std::vector<point_t> &points, int numSegments,
+                    const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, int numSegments,
                     double lambda,
                     FittingBackend backend = FittingBackend::DEFAULT);
   static void
   initUniformSpline(TSpline &spline, const std::vector<time_t> &times,
-                    const std::vector<point_t> &points, int numSegments,
+                    const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, int numSegments,
                     double lambda,
                     FittingBackend backend = FittingBackend::DEFAULT);
   static DeltaUniformKnotGenerator<TimePolicy> initUniformSplineWithKnotDelta(
       TSpline &spline, const std::vector<time_t> &times,
-      const std::vector<point_t> &points, const duration_t knotDelta,
+      const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, const duration_t knotDelta,
       double lambda, FittingBackend backend = FittingBackend::DEFAULT);
 
   /**
@@ -101,7 +101,7 @@ public:
    */
   static void fitSpline(
       TSpline &spline, const std::vector<time_t> &times,
-      const std::vector<point_t> &points, double lambda,
+      const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, double lambda,
       int fixNFirstRelevantControlVertices = 0,
       std::function<scalar_t(int i)> weights = std::function<scalar_t(int i)>(),
       FittingBackend fittingBackend = FittingBackend::DEFAULT,
@@ -130,13 +130,13 @@ public:
    * the vertices will be pulled towards zero otherwise this happens to the
    * offsets only!
    */
-  static void
-  extendAndFitSpline(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
-                     const std::vector<time_t> &times,
-                     const std::vector<point_t> &points, double lambda,
-                     unsigned char honorCurrentValuePercentage,
-                     FittingBackend fittingBackend = FittingBackend::DEFAULT,
-                     const bool calculateControlVertexOffsets = false);
+  static void extendAndFitSpline(
+      TSpline &spline, KnotGenerator<time_t> &knotGenerator,
+      const std::vector<time_t> &times,
+      const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
+      double lambda, unsigned char honorCurrentValuePercentage,
+      FittingBackend fittingBackend = FittingBackend::DEFAULT,
+      const bool calculateControlVertexOffsets = false);
 
 private:
   int getNumberOfRelevantControlVertices(const std::vector<time_t> &times,
@@ -144,7 +144,7 @@ private:
                                          TSpline &spline, int fixFirstVertices);
   static void calcFittedControlVertices(
       TSpline &spline, const KnotIndexResolver<time_t> &knotIndexResolver,
-      const std::vector<time_t> &times, const std::vector<point_t> &points,
+      const std::vector<time_t> &times, const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
       std::function<scalar_t(int i)> weights, double lambda,
       int fixNFirstRelevantControlVertices = 0,
       FittingBackend fittingBackend = FittingBackend::DEFAULT,
@@ -152,7 +152,7 @@ private:
   template <enum FittingBackend FittingBackend_>
   static void calcFittedControlVertices(
       TSpline &spline, const KnotIndexResolver<time_t> &knotIndexResolver,
-      const std::vector<time_t> &times, const std::vector<point_t> &points,
+      const std::vector<time_t> &times, const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
       std::function<scalar_t(int i)> weights, double lambda,
       int fixNFirstRelevantControlVertices = 0,
       const bool calculateControlVertexOffsets = false);

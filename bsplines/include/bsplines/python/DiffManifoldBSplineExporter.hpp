@@ -125,7 +125,7 @@ public:
     for (int i = 0, end = numTimes; i != end; i++) {
       timesVector[i] = times[i];
     }
-    std::vector<typename TSpline::point_t> interpolationPointsVector(numPoints);
+    std::vector<typename TSpline::point_t, Eigen::aligned_allocator<typename TSpline::point_t>> interpolationPointsVector(numPoints);
     for (int i = 0; i != numPoints; i++) {
       interpolationPointsVector[i] = interpolationPoints.col(i);
     }
@@ -148,7 +148,7 @@ public:
     for (int i = 0, end = numTimes; i != end; i++) {
       timesVector[i] = times[i];
     }
-    std::vector<typename TSpline::point_t> interpolationPointsVector(numPoints);
+    std::vector<typename TSpline::point_t, Eigen::aligned_allocator<typename TSpline::point_t>> interpolationPointsVector(numPoints);
     for (int i = 0; i != numPoints; i++) {
       interpolationPointsVector[i] = interpolationPoints.col(i);
     }
@@ -180,7 +180,7 @@ public:
     for (int i = 0, end = numTimes; i != end; i++) {
       timesVector[i] = times[i];
     }
-    std::vector<typename TSpline::point_t> pointsVector(numPoints);
+    std::vector<typename TSpline::point_t, Eigen::aligned_allocator<typename TSpline::point_t>> pointsVector(numPoints);
     for (int i = 0; i != numPoints; i++) {
       pointsVector[i] = interpolationPoints.col(i);
     }
@@ -211,7 +211,7 @@ public:
     for (int i = 0, end = numTimes; i != end; i++) {
       timesVector[i] = times[i];
     }
-    std::vector<typename TSpline::point_t> pointsVector(numPoints);
+    std::vector<typename TSpline::point_t, Eigen::aligned_allocator<typename TSpline::point_t>> pointsVector(numPoints);
     for (int i = 0; i != numPoints; i++) {
       pointsVector[i] = interpolationPoints.col(i);
     }

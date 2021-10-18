@@ -412,7 +412,7 @@ struct BSplineJacobianEvaluator {
 
   typedef typename TSpline::point_t point_t;
 
-  std::vector<point_t> toBeDisturbedPoints;
+  std::vector<point_t, Eigen::aligned_allocator<point_t>> toBeDisturbedPoints;
 
   BSplineJacobianEvaluator()
       : _t(0), toBeDisturbedPoints(spline.getSplineOrder()) {
@@ -579,7 +579,7 @@ void testDiffManifoldBSplineFitting(int numberOfSegments,
   auto identity = rbspline.getManifold().getIdentity();
 
   std::vector<time_t> timesV;
-  std::vector<typename TestSpline::point_t> interpolationPointsV;
+  std::vector<typename TestSpline::point_t, Eigen::aligned_allocator<typename TestSpline::point_t>> interpolationPointsV;
 
   const auto &manifold = rbspline.getManifold();
   auto p = manifold.getIdentity();

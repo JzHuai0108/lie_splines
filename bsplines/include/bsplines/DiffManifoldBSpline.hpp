@@ -449,9 +449,26 @@ public:
   inline SegmentIterator end();
   inline SegmentConstIterator end() const;
 
+  /**
+   * @brief computeDiiInto
+   * @param segmentIt \f$ [t_i, t_{i+1}) segment \f$
+   * @param[out] \f$ D = [0, 1/dt, 0, \cdot, 0;
+   * 0, 0, 2/dt, 0, \cdot, 0;
+   * \cdot;
+   * 0, 0, \cdot, 0, (k-1)/dt;
+   * 0, 0, \cdot, 0, 0]\f$
+   */
   void computeDiiInto(const SegmentConstIterator &segmentIt,
                       SplineOrderSquareMatrix &D) const;
 
+  /**
+   * @brief compute Vi matrix
+   * @param segmentIt \f$ [t_i, t_{i+1}) segment \f$
+   * @param[out] \f$ V = [1, 1/2, 1/3, \cdot, 1/k;
+   * 1/2, 1/3, \cdot, 1/(k+1);
+   * \cdot;
+   * 1/k, 1/(k+1), \cdot, 1/(2k-1)] \times (t_{i+1} - t_i) \f$
+   */
   void computeViInto(SegmentConstIterator segmentIt,
                      SplineOrderSquareMatrix &V) const;
 
@@ -619,7 +636,7 @@ public:
     /**
      * @brief compute the integral of the time vector \f$ U = [1, r, r^2, ...,
      * r^{k-1}] \f$ where \f$ r = (t - t_i) / (t_{i+1} - t_i) \f$.
-     * @param[out] v
+     * @param[out] \f$ v = [r, r^2 / 2, r^3 / 3, \cdot, r^k/k] \f$
      */
     inline void computeVInto(SplineOrderVector &v) const;
 

@@ -20,7 +20,7 @@ namespace bsplines {
 _TEMPLATE
 inline void _CLASS::initUniformSpline(TSpline &spline,
                                       const std::vector<time_t> &times,
-                                      const std::vector<point_t> &points,
+                                      const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
                                       int numSegments, double lambda,
                                       FittingBackend backend) {
   SM_ASSERT_GE(Exception, times.size(), 2,
@@ -32,7 +32,7 @@ inline void _CLASS::initUniformSpline(TSpline &spline,
 _TEMPLATE
 inline void _CLASS::initUniformSpline(TSpline &spline, time_t minT, time_t maxT,
                                       const std::vector<time_t> &times,
-                                      const std::vector<point_t> &points,
+                                      const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
                                       int numSegments, double lambda,
                                       FittingBackend backend) {
   spline.assertConstructing();
@@ -47,7 +47,7 @@ _TEMPLATE
 inline DeltaUniformKnotGenerator<typename _CLASS::TimePolicy>
 _CLASS::initUniformSplineWithKnotDelta(TSpline &spline,
                                        const std::vector<time_t> &times,
-                                       const std::vector<point_t> &points,
+                                       const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
                                        const duration_t knotDelta,
                                        double lambda, FittingBackend backend) {
   spline.assertConstructing();
@@ -106,7 +106,7 @@ inline void checkTimesBounds(const std::vector<TTime> &times) {
 _TEMPLATE
 void _CLASS::initSpline(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
                         const std::vector<time_t> &times,
-                        const std::vector<point_t> &points, double lambda,
+                        const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, double lambda,
                         FittingBackend fittingBackend) {
   spline.assertConstructing();
   const size_t numPoints = points.size();
@@ -143,7 +143,7 @@ void _CLASS::initSpline(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
 
 _TEMPLATE
 void _CLASS::fitSpline(TSpline &spline, const std::vector<time_t> &times,
-                       const std::vector<point_t> &points, double lambda,
+                       const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, double lambda,
                        int fixNFirstRelevantControlVertices,
                        std::function<scalar_t(int i)> weights,
                        FittingBackend fittingBackend,
@@ -203,7 +203,7 @@ unsigned int getNumberOfRelevantControlVertices(
 _TEMPLATE
 void _CLASS::extendAndFitSpline(
     TSpline &spline, KnotGenerator<time_t> &knotGenerator,
-    const std::vector<time_t> &times, const std::vector<point_t> &points,
+    const std::vector<time_t> &times, const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
     double lambda, unsigned char honorCurrentValuePercentage,
     FittingBackend fittingBackend, const bool calculateControlVertexOffsets) {
   const size_t numPoints = points.size();
@@ -247,7 +247,7 @@ void _CLASS::extendAndFitSpline(
                           scalar_t(100 - honorCurrentValuePercentage);
 
     std::vector<time_t> newTimes;
-    std::vector<point_t> newPoints;
+    std::vector<point_t, Eigen::aligned_allocator<point_t>> newPoints;
     const time_t minTime = spline.getMinTime();
 
     const unsigned int relevantOldVCs =
@@ -288,7 +288,7 @@ void _CLASS::extendAndFitSpline(
 _TEMPLATE
 void _CLASS::calcFittedControlVertices(
     TSpline &spline, const KnotIndexResolver<time_t> &knotIndexResolver,
-    const std::vector<time_t> &times, const std::vector<point_t> &points,
+    const std::vector<time_t> &times, const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
     std::function<scalar_t(int i)> weights, double lambda,
     int fixNFirstRelevantControlVertices, FittingBackend fittingBackend,
     const bool calculateControlVertexOffsets) {
@@ -423,7 +423,7 @@ _TEMPLATE
 template <enum FittingBackend FittingBackend_>
 void _CLASS::calcFittedControlVertices(
     TSpline &spline, const KnotIndexResolver<time_t> &knotIndexResolver,
-    const std::vector<time_t> &times, const std::vector<point_t> &points,
+    const std::vector<time_t> &times, const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
     std::function<scalar_t(int i)> weights, double lambda,
     int fixNFirstRelevantControlVertices,
     const bool calculateControlVertexOffsets) {
