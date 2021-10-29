@@ -623,11 +623,76 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
-void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularVelocityLocalJacobian(
-    angular_jacobian_t &jacobian) const {
-  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::velocityBody(time, J)
-  // see evalJacobian(angular_jacobian_t &jacobian) for how to translate basalt functions into aslam_splines.
-  evalAngularDerivativeJacobian<1>(jacobian);
+void _CLASS::Evaluator<IMaximalDerivativeOrder>::
+    evalAngularVelocityLocalJacobian(angular_jacobian_t &jacobian) const {
+  const int splineOrder = this->_spline.getSplineOrder();
+  constexpr int dim = 3;
+  if (jacobian.rows() != dim || jacobian.cols() != dim * splineOrder)
+    jacobian.resize(dim, dim * splineOrder);
+  const int DEG = splineOrder - 1;
+  const auto &geo = this->_spline.getManifold();
+
+  SegmentMapConstIterator it = this->_ti;
+  const point_t *lastControlVertex = &it->second.getControlVertex();
+  const point_t *currentControlVertex = lastControlVertex;
+  SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+
+  tangent_vector_t *delta_vec = new tangent_vector_t[DEG];
+  min_matrix_t *R_tmp = new min_matrix_t[DEG];
+  point_t accum = point_t::Zero();
+  accum[3] = 1.0;
+  point_t *exp_k_delta = new point_t[DEG];
+
+  min_matrix_t *Jr_delta_inv = new min_matrix_t[DEG];
+  min_matrix_t *Jr_kdelta = new min_matrix_t[DEG];
+
+  for (int i = DEG - 1; i >= 0; i--) {
+    --it;
+    currentControlVertex = &it->second.getControlVertex();
+    const point_t &p0 = *currentControlVertex;
+    const point_t &p1 = *lastControlVertex;
+
+    geo.logInto(p0, p1, delta_vec[i]);
+
+    Jr_delta_inv[i] = hamilton::logDiffMat<scalar_t>(-delta_vec[i]);
+    Jr_delta_inv[i] *= hamilton::quat2r(hamilton::quatInv(p1));
+
+    tangent_vector_t k_delta = coeff[i + 1] * delta_vec[i];
+    Jr_kdelta[i] = hamilton::expDiffMat(k_delta);
+
+    R_tmp[i] = hamilton::quat2r(accum);
+    exp_k_delta[i] = geo.expAtId(-k_delta);
+    accum = hamilton::qplus(accum, exp_k_delta[i]);
+    lastControlVertex = currentControlVertex;
+  }
+
+  min_matrix_t *d_vel_d_delta = new min_matrix_t[DEG];
+
+  d_vel_d_delta[0] = dcoeff[1] * R_tmp[0] * Jr_delta_inv[0];
+  tangent_vector_t rot_vel = delta_vec[0] * dcoeff[1];
+  for (int i = 1; i < DEG; i++) {
+    d_vel_d_delta[i] = R_tmp[i - 1] * sm::kinematics::crossMx(rot_vel) *
+                           Jr_kdelta[i] * coeff[i + 1] +
+                       R_tmp[i] * dcoeff[i + 1];
+    d_vel_d_delta[i] *= Jr_delta_inv[i];
+
+    rot_vel = hamilton::quatRotate(exp_k_delta[i], rot_vel) +
+              delta_vec[i] * dcoeff[i + 1];
+  }
+
+  jacobian.setZero();
+  for (int i = 0; i < DEG; i++) {
+    jacobian.template block<dim, dim>(0, i * dim) -= d_vel_d_delta[i];
+    jacobian.template block<dim, dim>(0, (i + 1) * dim) += d_vel_d_delta[i];
+  }
+
+  delete[] delta_vec;
+  delete[] R_tmp;
+  delete[] exp_k_delta;
+  delete[] Jr_delta_inv;
+  delete[] Jr_kdelta;
+  delete[] d_vel_d_delta;
 }
 
 _TEMPLATE
