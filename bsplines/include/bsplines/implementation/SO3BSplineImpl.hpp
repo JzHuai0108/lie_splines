@@ -462,91 +462,83 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAcceleration() const {
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
 inline typename _CLASS::tangent_vector_t
-_CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal() const {
-  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::accelerationBody(time, vel_body)
-  // see evalAngularVelocityLocal for how to translate basalt terms into aslam_splines.
-    
-    //problem1: I can't see the inverse() when compute delta
-    //problem2: In "geo.expAtId(-delta * coeff[i + 1]", why "-delata"?? I don't understand the minus symbol??
-    //problem3: I don't know for sure that if type "tangent_vector_t" could use .cross() function??
-    
-    SplineOrderVector coeff=this->getLocalCumulativeBi(0);
-    SplineOrderVector dcoeff=this->getLocalCumulativeBi(1);
-    SplineOrderVector ddcoeff=this->getLocalCumulativeBi(2);
-    const int splineOrder=this->_spline.getSplineOrder();
-    
-    const auto &geo=this->_spline.getManifold();
-    SegmentMapConstIterator it=this->_firstRelevantControlVertexIt;
-    const point_t *lastControlVertex = &it->second.getControlVertex();
+_CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal()
+    const {
+  SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+  SplineOrderVector ddcoeff = this->getLocalCumulativeBi(2);
+  const int splineOrder = this->_spline.getSplineOrder();
 
-    tangent_vector_t rot_vel;
-    rot_vel.setZero();
-    tangent_vector_t rot_accel;
-    rot_accel.setZero();
-    
-    for(int i=0;i<splineOrder-1;i++)
-    {
-        it++;
-        const point_t *nextControlVertex=&it->second.getControlVertex();
-        tangent_vector_t delta;
-        geo.logInto(*lastControlVertex, *nextControlVertex, delta);
-        geo.logInto(*lastControlVertex, *nextControlVertex, delta);
-        rot_vel = hamilton::quatRotate(geo.expAtId(-delta * coeff[i + 1]), rot_vel);
-        rot_vel += delta * dcoeff[i + 1];
-    
-        rot_accel=hamilton::quatRotate(geo.expAtId(-delta*coeff[i+1]),rot_accel);
-        Eigen::Vector3d tmp=delta*ddcoeff[i+1]+(dcoeff[i+1]*rot_vel).cross(delta);
-        rot_accel+=tmp;
-        lastControlVertex = nextControlVertex;
-    }
-    return rot_accel;
-  //return evalAngularDerivative<2>();
+  const auto &geo = this->_spline.getManifold();
+  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
+  const point_t *lastControlVertex = &it->second.getControlVertex();
+
+  tangent_vector_t rot_vel;
+  rot_vel.setZero();
+  tangent_vector_t rot_accel;
+  rot_accel.setZero();
+
+  for (int i = 0; i < splineOrder - 1; i++) {
+    it++;
+    const point_t *nextControlVertex = &it->second.getControlVertex();
+    tangent_vector_t delta;
+    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+    point_t rot = geo.expAtId(-delta * coeff[i + 1]);
+    rot_vel = hamilton::quatRotate(rot, rot_vel);
+    tangent_vector_t vel_current = delta * dcoeff[i + 1];
+    rot_vel += vel_current;
+
+    rot_accel = hamilton::quatRotate(rot, rot_accel);
+    rot_accel += delta * ddcoeff[i + 1] + rot_vel.cross(vel_current);
+    lastControlVertex = nextControlVertex;
+  }
+  return rot_accel;
 }
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
 inline typename _CLASS::tangent_vector_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJerkLocal() const {
-  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::jerkBody()
-  // see evalAngularVelocityLocal for how to translate basalt terms into aslam_splines.
-    SplineOrderVector coeff=this->getLocalCumulativeBi(0);
-    SplineOrderVector dcoeff=this->getLocalCumulativeBi(1);
-    SplineOrderVector ddcoeff=this->getLocalCumulativeBi(2);
-    SplineOrderVector dddcoeff=this->getLocalCumulativeBi(3);
-    const int splineOrder=this->_spline.getSplineOrder();
-    
-    const auto &geo=this->_spline.getManifold();
-    SegmentMapConstIterator it=this->_firstRelevantControlVertexIt;
-    const point_t *lastControlVertex = &it->second.getControlVertex();
-    
-    tangent_vector_t rot_vel;
-    rot_vel.setZero();
-    tangent_vector_t rot_accel;
-    rot_accel.setZero();
-    tangent_vector_t rot_jerk;
-    rot_jerk.setZero();
-    
-    for(int i=0;i<splineOrder-1;i++)
-    {
-        it++;
-        const point_t *nextControlVertex=&it->second.getControlVertex();
-        tangent_vector_t delta;
-        geo.logInto(*lastControlVertex, *nextControlVertex, delta);
-        
-        rot_vel = hamilton::quatRotate(geo.expAtId(-delta * coeff[i + 1]), rot_vel);
-        rot_vel += dcoeff[i + 1]*delta;
-    
-        rot_accel=hamilton::quatRotate(geo.expAtId(-delta*coeff[i+1]),rot_accel);
-        rot_accel+=ddcoeff[i+1]*delta+rot_vel.cross(dcoeff[i+1]*delta);
-        //rot_accel+=delta*ddcoeff[i+1]+(dcoeff[i+1]*rot_vel).cross(delta);
+  SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+  SplineOrderVector ddcoeff = this->getLocalCumulativeBi(2);
+  SplineOrderVector dddcoeff = this->getLocalCumulativeBi(3);
+  const int splineOrder = this->_spline.getSplineOrder();
 
-        rot_jerk=hamilton::quatRotate(geo.expAtId(-delta*coeff[i+1]),rot_jerk);
-        rot_jerk+=dddcoeff[i+1]*delta+(ddcoeff[i+1]*rot_vel+2*dcoeff[i+1]*rot_accel-
-                                       dcoeff[i+1]*(rot_vel.cross(dcoeff[i+1]*delta))).cross(delta);
-        lastControlVertex = nextControlVertex;
-    }
-    return rot_jerk;
-  //return evalAngularDerivative<3>();
+  const auto &geo = this->_spline.getManifold();
+  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
+  const point_t *lastControlVertex = &it->second.getControlVertex();
+
+  tangent_vector_t rot_vel;
+  rot_vel.setZero();
+  tangent_vector_t rot_accel;
+  rot_accel.setZero();
+  tangent_vector_t rot_jerk;
+  rot_jerk.setZero();
+
+  for (int i = 0; i < splineOrder - 1; i++) {
+    it++;
+    const point_t *nextControlVertex = &it->second.getControlVertex();
+    tangent_vector_t delta;
+    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+
+    point_t rot = geo.expAtId(-delta * coeff[i + 1]);
+    rot_vel = hamilton::quatRotate(rot, rot_vel);
+    tangent_vector_t vel_current = dcoeff[i + 1] * delta;
+    rot_vel += vel_current;
+
+    rot_accel = hamilton::quatRotate(rot, rot_accel);
+    tangent_vector_t rot_vel_cross_vel_current = rot_vel.cross(vel_current);
+    rot_accel += ddcoeff[i + 1] * delta + rot_vel_cross_vel_current;
+
+    rot_jerk = hamilton::quatRotate(rot, rot_jerk);
+    rot_jerk += dddcoeff[i + 1] * delta +
+                (ddcoeff[i + 1] * rot_vel + 2 * dcoeff[i + 1] * rot_accel -
+                 dcoeff[i + 1] * rot_vel_cross_vel_current)
+                    .cross(delta);
+    lastControlVertex = nextControlVertex;
+  }
+  return rot_jerk;
 }
 
 _TEMPLATE
@@ -665,7 +657,6 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   point_t res = *lastControlVertex;
   min_matrix_t J_helper;
   J_helper.setIdentity();
-        //point_t SO3
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
   for (int i = 0; i < splineOrder - 1; i++) {
     auto block = jacobian.block(0, i * dim, dim, dim);
@@ -679,7 +670,6 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
 
     min_matrix_t Jl_inv_delta = hamilton::logDiffMat(delta);
     min_matrix_t Jl_k_delta = hamilton::expDiffMat(kdelta);
-      //hamilton::quat2r(res) So3.matrix()
     block = J_helper;
     J_helper = coeff[i + 1] * hamilton::quat2r(res) * Jl_k_delta * Jl_inv_delta *
                hamilton::quat2r(geo.invert(p0));
@@ -708,14 +698,14 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
   SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
 
-  tangent_vector_t *delta_vec = new tangent_vector_t[DEG];
-  min_matrix_t *R_tmp = new min_matrix_t[DEG];
+  tangent_vector_t delta_vec[splineOrder - 1];
+  min_matrix_t R_tmp[splineOrder - 1];
   point_t accum = point_t::Zero();
   accum[3] = 1.0;
-  point_t *exp_k_delta = new point_t[DEG];
+  point_t exp_k_delta[splineOrder - 1];
 
-  min_matrix_t *Jr_delta_inv = new min_matrix_t[DEG];
-  min_matrix_t *Jr_kdelta = new min_matrix_t[DEG];
+  min_matrix_t Jr_delta_inv[splineOrder - 1];
+  min_matrix_t Jr_kdelta[splineOrder - 1];
 
   for (int i = DEG - 1; i >= 0; i--) {
     --it;
@@ -737,7 +727,7 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
     lastControlVertex = currentControlVertex;
   }
 
-  min_matrix_t *d_vel_d_delta = new min_matrix_t[DEG];
+  min_matrix_t d_vel_d_delta[splineOrder - 1];
 
   d_vel_d_delta[0] = dcoeff[1] * R_tmp[0] * Jr_delta_inv[0];
   tangent_vector_t rot_vel = delta_vec[0] * dcoeff[1];
@@ -756,122 +746,118 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
     jacobian.template block<dim, dim>(0, i * dim) -= d_vel_d_delta[i];
     jacobian.template block<dim, dim>(0, (i + 1) * dim) += d_vel_d_delta[i];
   }
-
-  delete[] delta_vec;
-  delete[] R_tmp;
-  delete[] exp_k_delta;
-  delete[] Jr_delta_inv;
-  delete[] Jr_kdelta;
-  delete[] d_vel_d_delta;
 }
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
-void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocalJacobian(
-    angular_jacobian_t &jacobian) const {
-  // TODO(jhuai): shangjia, implement this following Basalt::So3Spline::accelerationBody(J_accel)
-  // see evalJacobian(angular_jacobian_t &jacobian) for how to translate basalt functions into aslam_splines.
-        const int SplineOrder=this->_spline.getSplineOrder(),
-        dim=this->_spline.getManifold().getDimension();
-        if(jacobian.rows()!=dim||jacobian.cols()!=dim*SplineOrder)jacobian.resize(dim,dim*SplineOrder);
-        
-        const auto &geo=this->_spline.getManifold();
-        SegmentMapConstIterator it=this->_firstRelevantControlVertexIt;
-        const point_t *lastControlVertex=&it->second.getControlVertex();
-        
-        point_t res=*lastControlVertex;
-        tangent_vector_t del_vec[SplineOrder-1];//delta_vec in basalt
-        min_matrix_t exp_k_delta[SplineOrder-1];
-        min_matrix_t Jr_inv_delta[SplineOrder-1];
-        min_matrix_t Jr_k_delta[SplineOrder-1];
-        
-        SplineOrderVector coeff=this->getLocalCumulativeBi(0);
-        SplineOrderVector dcoeff=this->getLocalCumulativeBi(1);
-        SplineOrderVector ddcoeff=this->getLocalCumulativeBi(2);
-        
-        tangent_vector_t rot_vel;
-        tangent_vector_t rot_acc;
-        tangent_vector_t rot_vel_arr[SplineOrder-1];
-        tangent_vector_t rot_acc_arr[SplineOrder-1];
-        for(int i=0;i<SplineOrder-1;i++)
-        {
-            it++;
-            const point_t *nextControlVertex=&it->second.getControlVertex();
-            //tangent_vector_t delta;
-            geo.logInto(*lastControlVertex, *nextControlVertex, del_vec[i]);
+void _CLASS::Evaluator<IMaximalDerivativeOrder>::
+    evalAngularAccelerationLocalJacobian(angular_jacobian_t &jacobian) const {
+  const int SplineOrder = this->_spline.getSplineOrder(),
+            dim = this->_spline.getManifold().getDimension();
+  if (jacobian.rows() != dim || jacobian.cols() != dim * SplineOrder)
+    jacobian.resize(dim, dim * SplineOrder);
 
-            Jr_inv_delta[i]=hamilton::logDiffMat<scalar_t>(-del_vec[i]);
-            Jr_inv_delta[i] *= hamilton::quat2r(hamilton::quatInv(*nextControlVertex));
+  const auto &geo = this->_spline.getManifold();
+  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
+  const point_t *lastControlVertex = &it->second.getControlVertex();
 
-            tangent_vector_t kdelta=coeff[i+1]*del_vec[i];
-            Jr_k_delta[i]=hamilton::expDiffMat(kdelta);
+  tangent_vector_t delta_vec[SplineOrder - 1];
+  min_matrix_t exp_k_delta[SplineOrder - 1];
+  min_matrix_t Jr_inv_delta[SplineOrder - 1];
+  min_matrix_t Jr_k_delta[SplineOrder - 1];
 
-            exp_k_delta[i]=hamilton::quat2r(geo.expAtId(-kdelta));
+  SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+  SplineOrderVector ddcoeff = this->getLocalCumulativeBi(2);
 
-            rot_vel = exp_k_delta[i]*rot_vel;
-            rot_vel += dcoeff[i + 1]*del_vec[i];
-        
-            rot_acc=exp_k_delta[i]*rot_acc;
-            //Eigen::Vector3d tmp=del_vec[i]*ddcoeff[i+1]+(dcoeff[i+1]*rot_vel).cross(del_vec[i]);
-            rot_acc+=ddcoeff[i+1]*del_vec[i]+rot_vel.cross(dcoeff[i+1]*del_vec[i]);
+  tangent_vector_t rot_vel;
+  tangent_vector_t rot_acc;
+  tangent_vector_t rot_vel_arr[SplineOrder - 1];
+  tangent_vector_t rot_acc_arr[SplineOrder - 1];
+  for (int i = 0; i < SplineOrder - 1; i++) {
+    it++;
+    const point_t *nextControlVertex = &it->second.getControlVertex();
+    geo.logInto(*lastControlVertex, *nextControlVertex, delta_vec[i]);
 
-            rot_vel_arr[i]=rot_vel;
-            rot_acc_arr[i]=rot_acc;
-            
-            lastControlVertex = nextControlVertex;
-        }
-        
-        min_matrix_t d_vel_d_delta[SplineOrder-1];
-        min_matrix_t d_accel_d_delta[SplineOrder-1];
-        
-        d_vel_d_delta[SplineOrder-2]=coeff[SplineOrder-1]*exp_k_delta[SplineOrder-2]*
-                                        sm::kinematics::crossMx(rot_vel_arr[SplineOrder-3])*Jr_k_delta[SplineOrder-2]+
-                                        min_matrix_t::Identity()*dcoeff[SplineOrder-1];
-        
-        d_accel_d_delta[SplineOrder - 2] =
-            coeff[SplineOrder-1] * exp_k_delta[SplineOrder-2] * sm::kinematics::crossMx(rot_acc_arr[SplineOrder-3]) *
-                Jr_k_delta[SplineOrder-2] +
-            min_matrix_t::Identity() * ddcoeff[SplineOrder-1] +
-            dcoeff[SplineOrder-1] * (sm::kinematics::crossMx(rot_vel_arr[SplineOrder-2]) -
-                           sm::kinematics::crossMx(del_vec[SplineOrder-2]) * d_vel_d_delta[SplineOrder-2]);
-        
-        min_matrix_t pj;
-        pj.setIdentity();
-        tangent_vector_t sj;
-        sj.setZero();
+    Jr_inv_delta[i] = hamilton::logDiffMat<scalar_t>(-delta_vec[i]);
+    Jr_inv_delta[i] *= hamilton::quat2r(hamilton::quatInv(*nextControlVertex));
 
-        for (int i = SplineOrder-3; i >= 0; i--) {
-              sj += dcoeff[i + 2] * pj * del_vec[i + 1];
-              pj *= exp_k_delta[i + 1];
+    tangent_vector_t kdelta = coeff[i + 1] * delta_vec[i];
+    Jr_k_delta[i] = hamilton::expDiffMat(kdelta);
 
-              d_vel_d_delta[i] = min_matrix_t::Identity() * dcoeff[i + 1];
-              if (i >= 1) {
-                d_vel_d_delta[i] += coeff[i + 1] * exp_k_delta[i] *
-                                    sm::kinematics::crossMx(rot_vel_arr[i - 1]) * Jr_k_delta[i];
-              }
+    exp_k_delta[i] = hamilton::quat2r(geo.expAtId(-kdelta));
 
-              d_accel_d_delta[i] =
-                  min_matrix_t::Identity() * ddcoeff[i + 1] +
-                  dcoeff[i + 1] * (sm::kinematics::crossMx(rot_vel_arr[i]) -
-                                   sm::kinematics::crossMx(del_vec[i]) * d_vel_d_delta[i]);
-              if (i >= 1) {
-                d_accel_d_delta[i] += coeff[i + 1] * exp_k_delta[i] *
-                                      sm::kinematics::crossMx(rot_acc_arr[i - 1]) * Jr_k_delta[i];
-              }
+    rot_vel = exp_k_delta[i] * rot_vel;
+    tangent_vector_t vel_current = dcoeff[i + 1] * delta_vec[i];
+    rot_vel += vel_current;
 
-              d_vel_d_delta[i] = pj * d_vel_d_delta[i];
-              d_accel_d_delta[i] =
-                  pj * d_accel_d_delta[i] - sm::kinematics::crossMx(sj) * d_vel_d_delta[i];
-        }
-        jacobian.setZero();
-        for(int i=0;i<SplineOrder-1;i++)
-        {
-            jacobian.block(0,i*dim,dim,dim)-=d_accel_d_delta[i]*Jr_inv_delta[i];
-            jacobian.block(0,(i+1)*dim,dim,dim)+=d_accel_d_delta[i]*Jr_inv_delta[i];
-        }
-  //evalAngularDerivativeJacobian<2>(jacobian);
+    rot_acc = exp_k_delta[i] * rot_acc;
+    rot_acc += ddcoeff[i + 1] * delta_vec[i] + rot_vel.cross(vel_current);
+
+    rot_vel_arr[i] = rot_vel;
+    rot_acc_arr[i] = rot_acc;
+
+    lastControlVertex = nextControlVertex;
+  }
+
+  min_matrix_t d_vel_d_delta[SplineOrder - 1];
+  min_matrix_t d_accel_d_delta[SplineOrder - 1];
+
+  d_vel_d_delta[SplineOrder - 2] =
+      coeff[SplineOrder - 1] * exp_k_delta[SplineOrder - 2] *
+          sm::kinematics::crossMx(rot_vel_arr[SplineOrder - 3]) *
+          Jr_k_delta[SplineOrder - 2] +
+      min_matrix_t::Identity() * dcoeff[SplineOrder - 1];
+
+  d_accel_d_delta[SplineOrder - 2] =
+      coeff[SplineOrder - 1] * exp_k_delta[SplineOrder - 2] *
+          sm::kinematics::crossMx(rot_acc_arr[SplineOrder - 3]) *
+          Jr_k_delta[SplineOrder - 2] +
+      min_matrix_t::Identity() * ddcoeff[SplineOrder - 1] +
+      dcoeff[SplineOrder - 1] *
+          (sm::kinematics::crossMx(rot_vel_arr[SplineOrder - 2]) -
+           sm::kinematics::crossMx(delta_vec[SplineOrder - 2]) *
+               d_vel_d_delta[SplineOrder - 2]);
+
+  min_matrix_t pj;
+  pj.setIdentity();
+  tangent_vector_t sj;
+  sj.setZero();
+
+  for (int i = SplineOrder - 3; i >= 0; i--) {
+    sj += dcoeff[i + 2] * pj * delta_vec[i + 1];
+    pj *= exp_k_delta[i + 1];
+
+    d_vel_d_delta[i] = min_matrix_t::Identity() * dcoeff[i + 1];
+    if (i >= 1) {
+      d_vel_d_delta[i] += coeff[i + 1] * exp_k_delta[i] *
+                          sm::kinematics::crossMx(rot_vel_arr[i - 1]) *
+                          Jr_k_delta[i];
+    }
+
+    d_accel_d_delta[i] =
+        min_matrix_t::Identity() * ddcoeff[i + 1] +
+        dcoeff[i + 1] *
+            (sm::kinematics::crossMx(rot_vel_arr[i]) -
+             sm::kinematics::crossMx(delta_vec[i]) * d_vel_d_delta[i]);
+    if (i >= 1) {
+      d_accel_d_delta[i] += coeff[i + 1] * exp_k_delta[i] *
+                            sm::kinematics::crossMx(rot_acc_arr[i - 1]) *
+                            Jr_k_delta[i];
+    }
+
+    d_vel_d_delta[i] = pj * d_vel_d_delta[i];
+    d_accel_d_delta[i] = pj * d_accel_d_delta[i] -
+                         sm::kinematics::crossMx(sj) * d_vel_d_delta[i];
+  }
+  jacobian.setZero();
+  for (int i = 0; i < SplineOrder - 1; i++) {
+    min_matrix_t val = d_accel_d_delta[i] * Jr_inv_delta[i];
+    jacobian.block(0, i * dim, dim, dim) -= val;
+
+    jacobian.block(0, (i + 1) * dim, dim, dim) += val;
+  }
 }
-
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
