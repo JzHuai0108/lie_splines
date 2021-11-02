@@ -22,6 +22,12 @@ Eigen::Matrix4d quatPlus(const Eigen::Vector4d &q_AB);
 /// @param[in] q_BC A Quaternion.
 Eigen::Matrix4d quatOPlus(const Eigen::Vector4d &q_BC);
 
+template <typename Scalar_ = double>
+inline Eigen::Matrix<Scalar_, 4, 1> quatIdentity() {
+  return Eigen::Matrix<Scalar_, 4, 1>(Scalar_(0), Scalar_(0), Scalar_(0),
+                                      Scalar_(1));
+}
+
 /**
  * @brief qplus(q, p) = quatPlus(q) * p
  * @param q

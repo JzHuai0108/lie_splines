@@ -21,12 +21,54 @@
 #include <sophus/so3.hpp>
 
 template <int DIM, int N, int DERIV>
-void testEvaluate(const bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
-  typedef typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> TestSplineNsecTime;
-  using VectorD = typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::point_t;
-  using MatrixD = typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::dmatrix_t;
+void testEvaluate( bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
+    typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::template Evaluator<N+1> eval=spline.template getEvaluatorAt<N+1>(t_ns);
+    typedef
+        typename bsplines::EuclideanBSpline<N,DIM, bsplines::NsecTimePolicy>::TYPE TSpline;
+    using VectorD = typename TSpline::tangent_vector_t;
+    using point_t = typename TSpline::point_t;
+    using jacobian=typename TSpline::full_jacobian_t;
+    point_t res=eval.evalD(DERIV);
+    jacobian J_spline;
+    eval.evalJacobian(DERIV,J_spline);
+    typename TSpline::SegmentConstIterator absBegin = spline.getAbsoluteBegin();
+    typename TSpline::SegmentConstIterator firstRelevantIt =
+        eval.getFirstRelevantSegmentIterator();
+    int startVertexIndex = std::distance(
+        absBegin,
+        firstRelevantIt); // [s, s+N-1] are the relevant vertices for Jacobians.
 
-  typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::full_jacobian_t J_spline;
+    typename TSpline::SegmentIterator it = spline.getAbsoluteBegin();
+    typename TSpline::SegmentIterator itEnd = spline.getAbsoluteEnd();
+
+    VectorD x0;//increment
+    x0.setZero();
+
+    std::stringstream ss;
+    int j = 0;
+    for (; it != itEnd; it++, j++) {
+      ss << "d_val_d_knot " << j << " time " << t_ns << " N " << N;
+      point_t J_a;
+      J_a.setZero();
+      int d = j - startVertexIndex;
+      if (d >= 0 && d < N) {
+          //J_a.diagonal().setConstant(J_spline[d]);
+          J_a = J_spline.template block<3, 1>(0, d * 3);
+          //J_a=J_spline;
+      }
+
+      test_jacobian(
+          ss.str(), J_a,
+          [&](const VectorD &x) {
+            point_t original=it->getControlVertex();
+            it->getControlVertex()+=x;
+            point_t res1=eval.evalD(DERIV);
+            it->getControlVertex()=original;
+            return res1;
+          },
+          x0);
+    }
+
 
   // TODO(jhuai): shangjia, rewrite the below following testEvaluateSo3()
 //  bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::Evaluator<N + 1> eval = spline.getEvaluatorAt<N + 1>(t * 1e-9);
@@ -61,7 +103,7 @@ void testEvaluate(const bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePol
 
 template <int DIM, int N, int DERIV>
 void testTimeDeriv(const bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
-  using VectorD = typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::point_t;
+  //using VectorD = typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::point_t;
 
   // TODO(jhuai): shangjia, rewrite the below following testVelSo3()
 //  VectorD d_val_d_t = spline.template evalD<DERIV + 1>(t_ns);
@@ -76,6 +118,29 @@ void testTimeDeriv(const bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePo
 //        return spline.template evaluate<DERIV>(t_ns + inc);
 //      },
 //      x0);
+    //typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::template Evaluator<N + 1> eval = spline.template getEvaluatorAt<N + 1>(t_ns);
+
+  typename bsplines::EuclideanBSpline<
+      N, DIM, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
+      eval = spline.template getEvaluatorAt<N + 1>(t_ns);
+  typedef typename bsplines::EuclideanBSpline<
+      N, DIM, bsplines::NsecTimePolicy>::TYPE TSpline;
+  using point_t = typename TSpline::point_t;
+  point_t d_val_d_t = eval.evalD(DERIV+1);
+
+  Eigen::Matrix<double, 1, 1> x0;
+  x0.setZero();
+
+  test_jacobian(
+      "d_val_d_t", d_val_d_t,
+      [&](const Eigen::Matrix<double, 1, 1> &x) {
+        int64_t inc = x[0] * 1e9;
+        typename bsplines::EuclideanBSpline<
+            N, DIM, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
+            e = spline.template getEvaluatorAt<N + 1>(t_ns + inc);
+        return e.evalD(DERIV);
+      },
+      x0);
 }
 
 template <int N>
@@ -104,7 +169,7 @@ void testEvaluateSo3(bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline,
   typename TSpline::SegmentIterator it = spline.getAbsoluteBegin();
   typename TSpline::SegmentIterator itEnd = spline.getAbsoluteEnd();
 
-  VectorD x0;
+  VectorD x0;//increment
   x0.setZero();
 
   int j = 0;
@@ -215,13 +280,13 @@ void testAccelSo3(
 
 template <int N>
 void testJerkSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
-  using VectorD = typename bsplines::SO3BSpline<5, bsplines::NsecTimePolicy>::tangent_vector_t;
+  using VectorD = typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::tangent_vector_t;
   typename bsplines::SO3BSpline<
       N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
       eval = spline.template getEvaluatorAt<N + 1>(t_ns);
   VectorD d_res_d_t = eval.evalJerkLocal();
-  VectorD d_res_d_t2 = eval.template evalAngularDerivative<3>();
-  EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
+  //VectorD d_res_d_t2 = eval.template evalAngularDerivative<3>();
+  //EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   // shangjia: rewrite the below in terms of aslam_spline functions, following testAccelSo3()
 
@@ -246,6 +311,20 @@ void testJerkSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline
 //        return spline.accelerationBody(t_ns + inc);
 //      },
 //      x0);
+    
+
+    Eigen::Matrix<double, 1, 1> x0;
+    x0.setZero();
+    test_jacobian(
+        "d_val_d_t", d_res_d_t,
+        [&](const Eigen::Matrix<double, 1, 1> &x) {
+          int64_t inc = x[0] * 1e9;
+          typename bsplines::SO3BSpline<
+              N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
+              e = spline.template getEvaluatorAt<N + 1>(t_ns + inc);
+          return e.evalAngularAccelerationLocal();
+        },
+        x0);
 }
 
 template <int N>
@@ -305,17 +384,56 @@ void testEvaluateSo3Vel(
 }
 
 template <int N>
-void testEvaluateSo3Accel(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
+void testEvaluateSo3Accel(bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
   using VectorD = typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::tangent_vector_t;
   using MatrixD = typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::min_matrix_t;
   using SO3 = typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::manifold_t;
 
   typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::angular_jacobian_t J_accel;
-  typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::angular_jacobian_t J_vel;
 
-  VectorD vel;
-  VectorD vel_ref;
+    typedef typename bsplines::SO3BSpline<N,bsplines::NsecTimePolicy>::TYPE TSpline;
+    using point_t=typename TSpline::point_t;
+    typename TSpline::template Evaluator<3> eval=spline.template getEvaluatorAt<3>(t_ns);
+    VectorD res=eval.evalAngularAccelerationLocal();
 
+    eval.evalAngularAccelerationLocalJacobian(J_accel);
+    
+    typename TSpline::SegmentConstIterator absBegin=spline.getAbsoluteBegin();
+    typename TSpline::SegmentConstIterator firstRelevantIt=eval.getFirstRelevantSegmentIterator();
+    long startVertexIndex=std::distance(absBegin,firstRelevantIt);
+    
+    typename TSpline::SegmentIterator it=spline.getAbsoluteBegin();
+    typename TSpline::SegmentIterator itEnd=spline.getAbsoluteEnd();
+    
+    VectorD x0;
+    x0.setZero();
+    MatrixD J_a;
+    int j=0;
+    std::stringstream ss;
+    for(; it!=itEnd;it++,j++)
+    {
+        ss<<"d_vel_d_knot"<<j<<"time"<<t_ns<<"N"<<N;
+
+        J_a.setZero();
+        long d=j-startVertexIndex;
+        if(d>=0&&d<N)
+        {
+            J_a=J_accel.template block<3,3>(0,d*3);
+        }
+    
+        test_jacobian(
+         ss.str(),J_a,[&](const VectorD &x)
+         {
+             point_t original=it->getControlVertex();
+             it->getControlVertex()=
+             hamilton::qplus(SO3::expAtId(x),it->getControlVertex());
+             VectorD res1=eval.evalAngularAccelerationLocal();
+             it->getControlVertex()=original;
+             return res1;
+             //return hamilton::qplus(res1, hamilton::quatInv(res));
+         },
+        x0);
+  }
   // shangjia: rewrite the below in terms of aslam_spline functions, following testEvaluateSo3()
   // also check that evalAngularAccelerationLocalJacobian() is identical to evalAngularAccelerationJacobian() up to a sign.
 
@@ -826,7 +944,7 @@ TEST(SplineTest, SO3CUBSplineAccelerationKnots4) {
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
   spline.initRandomUniformSpline(minTime, maxTime, validSegments);
-  for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime(); t_ns += 1e8) {
+  for (int64_t t_ns = spline.getMinTime() + 2e9; t_ns < spline.getMaxTime(); t_ns += 1e8) {
     testEvaluateSo3Accel<N>(spline, t_ns);
   }
 }
@@ -924,7 +1042,7 @@ TEST(SplineTest, CrossProductTest) {
   v2.setRandom();
 
   J_cross =
-      Sophus::SO3d::hat(J_1 * v1) * J_2 - Sophus::SO3d::hat(J_2 * v2) * J_1;
+      sm::kinematics::crossMx(J_1 * v1) * J_2 - sm::kinematics::crossMx(J_2 * v2) * J_1;
 
   test_jacobian(
       "cross_prod_test1", J_cross,
@@ -933,7 +1051,7 @@ TEST(SplineTest, CrossProductTest) {
       },
       Eigen::Vector3d::Zero());
 
-  J_cross = -Sophus::SO3d::hat(J_2 * v2) * J_1;
+  J_cross = -sm::kinematics::crossMx(J_2 * v2) * J_1;
 
   test_jacobian(
       "cross_prod_test2", J_cross,
@@ -942,7 +1060,7 @@ TEST(SplineTest, CrossProductTest) {
       },
       Eigen::Vector3d::Zero());
 
-  J_cross = Sophus::SO3d::hat(J_1 * v1) * J_2;
+  J_cross = sm::kinematics::crossMx(J_1 * v1) * J_2;
 
   test_jacobian(
       "cross_prod_test2", J_cross,
