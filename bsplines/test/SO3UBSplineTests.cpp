@@ -20,6 +20,8 @@
 #include "bsplines/NsecTimePolicy.hpp"
 #include <sophus/so3.hpp>
 
+constexpr bool kUniform = false;  // This controls whether to test uniform or nonuniform bsplines in the following tests.
+
 template <int DIM, int N, int DERIV>
 void testEvaluate( bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
     typename bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::template Evaluator<N+1> eval=spline.template getEvaluatorAt<N+1>(t_ns);
@@ -41,7 +43,7 @@ void testEvaluate( bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> 
     typename TSpline::SegmentIterator it = spline.getAbsoluteBegin();
     typename TSpline::SegmentIterator itEnd = spline.getAbsoluteEnd();
 
-    VectorD x0;//increment
+    VectorD x0;
     x0.setZero();
 
     std::stringstream ss;
@@ -158,8 +160,26 @@ void testVelSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline,
   typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::template Evaluator<N + 1> eval = spline.template getEvaluatorAt<N + 1>(t_ns);
   point_t res = eval.eval();
 
-  VectorD d_res_d_t = eval.evalAngularVelocityLocal();
-  VectorD d_res_d_t2 = eval.evalAngularVelocity();
+  auto start = std::chrono::high_resolution_clock::now();
+  const int maxIter = 1;
+  VectorD d_res_d_t;
+  for (int i = 0; i < maxIter; ++i)
+    d_res_d_t = eval.evalAngularVelocityLocal();
+  auto stop = std::chrono::high_resolution_clock::now();
+  double time_us =
+      std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
+          .count();
+
+  start = std::chrono::high_resolution_clock::now();
+  VectorD d_res_d_t2;
+  for (int i = 0; i < maxIter; ++i)
+    d_res_d_t2 = eval.evalAngularVelocity();
+  stop = std::chrono::high_resolution_clock::now();
+  double old_time_us =
+      std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
+          .count();
+  std::cout << "Elapsed time for VelSO3 (us): baseline " << old_time_us
+            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
@@ -212,6 +232,7 @@ void testAccelSo3(
   typename bsplines::SO3BSpline<
       N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
       eval = spline.template getEvaluatorAt<N + 1>(t_ns);
+  // TODO: shangjia, following testVelSo3, print timing for the below two methods.
   VectorD d_res_d_t = eval.evalAngularAccelerationLocal();
   VectorD d_res_d_t2 = eval.evalAngularAcceleration();
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
@@ -236,6 +257,7 @@ void testJerkSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline
   typename bsplines::SO3BSpline<
       N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
       eval = spline.template getEvaluatorAt<N + 1>(t_ns);
+  // TODO: shangjia, following testVelSo3, print timing for the below two methods.
   VectorD d_res_d_t = eval.evalJerkLocal();
   VectorD d_res_d_t2 = eval.template evalAngularDerivative<3>();
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
@@ -267,6 +289,7 @@ void testEvaluateSo3Vel(
 
   typename TSpline::template Evaluator<N + 1> eval =
       spline.template getEvaluatorAt<N + 1>(t_ns);
+  // TODO: shangjia, following testVelSo3, print timing for the below two methods.
   eval.evalAngularVelocityLocalJacobian(J_spline);
 
   eval.evalAngularVelocityJacobian(J_spline2);
@@ -324,6 +347,7 @@ void testEvaluateSo3Accel(bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spl
   using point_t = typename TSpline::point_t;
   typename TSpline::template Evaluator<3> eval =
       spline.template getEvaluatorAt<3>(t_ns);
+  // TODO: shangjia, following testVelSo3, print timing for the below two methods.
   eval.evalAngularAccelerationLocalJacobian(J_accel);
 
   eval.evalAngularAccelerationJacobian(J_accel2);
@@ -612,7 +636,8 @@ TEST(SplineTest, SO3CUBSplineEvaluateKnots4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  spline.initRandomUniformSpline(minTime, maxTime, validSegments);
+  // TODO: shangjia, replace all initRandomUniformSpline with initRandomSpline.
+  spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime() + 2e9; t_ns < spline.getMaxTime(); t_ns += 1e8) {
     testEvaluateSo3<N>(spline, t_ns);

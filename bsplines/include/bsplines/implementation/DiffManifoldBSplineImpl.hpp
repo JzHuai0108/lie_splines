@@ -354,6 +354,18 @@ void _CLASS::initRandomUniformSpline(const time_t &tMin, const time_t &tMax,
 }
 
 _TEMPLATE
+void _CLASS::initRandomSpline(const time_t &tMin, const time_t &tMax,
+                                     int numSegments, bool staticInit, bool uniform) {
+  if (uniform) {
+    initRandomUniformSpline(tMin, tMax, numSegments, staticInit);
+  } else { // TODO: shangjia, initialize a nonuniform spline with DeltaFreeKnotGenerator.
+      // Note you should use addPredefinedKnot to provide the user defined nonuniform time knots
+      // which can be generated with random numbers.
+    initRandomUniformSpline(tMin, tMax, numSegments, staticInit);
+  }
+}
+
+_TEMPLATE
 inline DeltaUniformKnotGenerator<typename _CLASS::TimePolicy>
 _CLASS::initConstantUniformSplineWithKnotDelta(const time_t &tMin,
                                                const time_t &beyondThisTime,

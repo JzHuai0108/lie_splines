@@ -355,6 +355,17 @@ public:
   void initRandomUniformSpline(const time_t &tMin, const time_t &tMax,
                                int numSegments, bool staticInit = false);
 
+  /**
+   * @brief initRandomSpline
+   * @param tMin
+   * @param tMax
+   * @param numSegments number of valid time segments.
+   * @param staticInit start from stationary mode?
+   * @param uniform initialize a uniform spline?
+   */
+  void initRandomSpline(const time_t &tMin, const time_t &tMax, int numSegments,
+                        bool staticInit = false, bool uniform = true);
+
   inline DeltaUniformKnotGenerator<TimePolicy>
   initConstantUniformSplineWithKnotDelta(const time_t &tMin,
                                          const time_t &beyondThisTime,
