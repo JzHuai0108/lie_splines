@@ -355,13 +355,36 @@ void _CLASS::initRandomUniformSpline(const time_t &tMin, const time_t &tMax,
 
 _TEMPLATE
 void _CLASS::initRandomSpline(const time_t &tMin, const time_t &tMax,
-                                     int numSegments, bool staticInit, bool uniform) {
+                              int numSegments, bool staticInit, bool uniform) {
   if (uniform) {
     initRandomUniformSpline(tMin, tMax, numSegments, staticInit);
-  } else { // TODO: shangjia, initialize a nonuniform spline with DeltaFreeKnotGenerator.
-      // Note you should use addPredefinedKnot to provide the user defined nonuniform time knots
-      // which can be generated with random numbers.
-    initRandomUniformSpline(tMin, tMax, numSegments, staticInit);
+  } else {
+    DeltaFreeKnotGenerator<TimePolicy> knotGenerator(
+        getSplineOrder(), tMin, tMax, numSegments,
+        (tMax - tMin) / (10 * numSegments));
+    assertConstructing();
+    auto &manifold = this->getManifold();
+    if (staticInit) {
+      point_t randomVal;
+      manifold.randomizePoint(randomVal);
+      int i = 0;
+      while (knotGenerator.hasNextKnot() && i < getSplineOrder()) {
+        addControlVertex(knotGenerator.getNextKnot(), randomVal);
+        ++i;
+      }
+      while (knotGenerator.hasNextKnot()) {
+        point_t randomVal;
+        manifold.randomizePoint(randomVal);
+        addControlVertex(knotGenerator.getNextKnot(), randomVal);
+      }
+    } else {
+      while (knotGenerator.hasNextKnot()) {
+        point_t randomVal;
+        manifold.randomizePoint(randomVal);
+        addControlVertex(knotGenerator.getNextKnot(), randomVal);
+      }
+    }
+    getDerived().init();
   }
 }
 

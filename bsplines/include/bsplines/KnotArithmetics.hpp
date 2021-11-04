@@ -12,6 +12,7 @@
 
 #include <deque>
 #include <iostream>
+#include <random>
 #include <vector>
 
 namespace bsplines {
@@ -183,6 +184,66 @@ public:
                 : -(knot_arithmetics::getNumRequiredPreambleKnots(splineOrder) +
                     1))) {
     _beyondThisTime = getExtendedEndTime(beyondThisTime);
+  }
+
+  /**
+   * @brief DeltaFreeKnotGenerator
+   * @param splineOrder
+   * @param startToEndValidKnots \f$ [t_0, t_1, \cdots, t_n] \f$ where
+   * $[t_0, t_1), \cdots, [t_{n-1}, t_n)$ are n valid time segments.
+   */
+  inline DeltaFreeKnotGenerator(
+      int splineOrder, const typename std::vector<time_t> &startToEndValidKnots)
+      : _splineOrder(splineOrder) {
+    duration_t validTimeInterval =
+        startToEndValidKnots.back() - startToEndValidKnots.front();
+    _delta = validTimeInterval / (startToEndValidKnots.size() - 1u);
+    _lastKnot = TimePolicy_::addScaledDuration(
+        startToEndValidKnots.front(), _delta,
+        -(knot_arithmetics::getNumRequiredPreambleKnots(splineOrder) + 1));
+
+    for (int i = 1; i < splineOrder; ++i) {
+      time_t t = _lastKnot + _delta * i;
+      _predefinedKnots.push_back(t);
+    }
+    _predefinedKnots.insert(_predefinedKnots.end(),
+                            startToEndValidKnots.begin(),
+                            startToEndValidKnots.end());
+    for (int i = 1; i < splineOrder; ++i) {
+      _predefinedKnots.push_back(startToEndValidKnots.back() + i * _delta);
+    }
+    _beyondThisTime = _predefinedKnots.back();
+  }
+
+  /**
+   * @brief DeltaFreeKnotGenerator
+   * @param splineOrder
+   * @param start
+   * @param beyondThisTime
+   * @param numValidSegments
+   * @param knotstddev: disturb internal knots of valid time segments with a Gaussian noise of std dev.
+   */
+  inline DeltaFreeKnotGenerator(int splineOrder, time_t start,
+                                time_t beyondThisTime, int numValidSegments,
+                                duration_t knotstddev)
+      : _splineOrder(splineOrder), _delta((beyondThisTime - start) / numValidSegments) {
+    _lastKnot = TimePolicy_::addScaledDuration(
+        start, _delta,
+        -(knot_arithmetics::getNumRequiredPreambleKnots(splineOrder) + 1));
+
+    for (int i = 1; i < splineOrder; ++i) {
+      time_t t = _lastKnot + _delta * i;
+      _predefinedKnots.push_back(t);
+    }
+    std::default_random_engine generator;
+    std::normal_distribution<double> dist(0.0, knotstddev);
+    for (int i = 0; i < numValidSegments; ++i) {
+      _predefinedKnots.push_back(start + i * _delta + dist(generator));
+    }
+    for (int i = 0; i < splineOrder; ++i) {
+      _predefinedKnots.push_back(beyondThisTime + i * _delta);
+    }
+    _beyondThisTime = _predefinedKnots.back();
   }
 
   virtual bool hasNextKnot() const { return _lastKnot < _beyondThisTime; };
