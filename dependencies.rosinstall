@@ -7,7 +7,6 @@
 - git:
     local-name: schweizer_messer
     uri: https://github.com/ethz-asl/schweizer_messer.git
-    # uri: jhuai-whu@bitbucket.org:jhuai-whu/schweizer_messer.git # annotated version
 - git:
     local-name: eigen_catkin
     uri: https://github.com/ethz-asl/eigen_catkin.git
@@ -21,5 +20,5 @@
     local-name: suitesparse
     uri: 'https://github.com/ethz-asl/suitesparse.git'
 - git:
-    local-name: numpy_eigen
-    uri: https://github.com/ethz-asl/numpy_eigen.git
+    local-name: ceres_catkin
+    uri: https://github.com/ethz-asl/ceres_catkin.git

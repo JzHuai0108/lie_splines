@@ -20,7 +20,7 @@ catkin config --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 # Clone the repositories and its dependencies.
 cd src
-git clone https://jhuai-whu@bitbucket.org/jhuai-whu/aslam_splines.git
+git clone --recursive https://bitbucket.org/JzHuai0108/aslam_splines.git
 wstool init
 wstool merge aslam_splines/dependencies.rosinstall
 wstool update -j 8
@@ -44,21 +44,27 @@ source $CATKIN_WS/devel/setup.bash
 ./qtcreator
 
 ```
-Open the CMakeLists.txt, and set the build directory to $CATKIN_WS/build/bsplines
-Then build and debug the program bsplines in QtCreator as usual.
-
-After opening the project in QtCreator, sometimes, the workspace will give errors in subsequent builds.
-To solve these errors, try
+Open the CMakeLists.txt in bsplines/,
+Set the build directory to $CATKIN_WS/build/bsplines for Debug, Release, ReleaseWithDebInfo settings,
+Then QtCreator will find the necessary cmake components for the project.
+If some packages are missing or not found, e.g., catkin_simple, clean the workspace via
 ```
 catkin clean -y
-# Then repeat the above build steps.
 ```
+and rebuild the bsplines package again.
+After QtCreator successfully opens and configures the CMake project, we can 
+build and debug the package bsplines in QtCreator as usual.
 
 If a dialog warning "the CMakeCache.txt file or the project configuration has changed",
 comes up with two buttons, "Overwrite Changes in CMake" and 
 "Apply Changes to Project" with the former being the default one. 
 To avoid adding CMAKE_PREFIX_PATH in future builds with catkin in a terminal,
 the "Apply Changes to Project" option is recommended.
+
+### Prepare QtCreator
+To format the code properly, it is strongly recommended to use the Beautifier plugin, following
+[instructions here](https://github.com/VladyslavUsenko/basalt-mirror/blob/master/doc/DevSetup.md).
+The current codebase is formatted by clang-format-11 with predefined style option FILE.
 
 ## License
 3-Clause BSD; see LICENSE
