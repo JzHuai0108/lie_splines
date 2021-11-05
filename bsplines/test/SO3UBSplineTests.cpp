@@ -257,8 +257,6 @@ void testAccelSo3(
   typename bsplines::SO3BSpline<
       N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
       eval = spline.template getEvaluatorAt<N + 1>(t_ns);
-  // TODO: shangjia, following testVelSo3, print timing for the below two
-  // methods.
   auto start = std::chrono::high_resolution_clock::now();
   const int maxIter = 1;
   VectorD d_res_d_t;
@@ -278,7 +276,7 @@ void testAccelSo3(
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
   std::cout << "Elapsed time for AccelSo3(us): baseline " << old_time_us
-            << ",efficient way " << time_us << ".\n";
+            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
@@ -305,8 +303,6 @@ void testJerkSo3(
   typename bsplines::SO3BSpline<
       N, bsplines::NsecTimePolicy>::template Evaluator<N + 1>
       eval = spline.template getEvaluatorAt<N + 1>(t_ns);
-  // TODO: shangjia, following testVelSo3, print timing for the below two
-  // methods.
   auto start = std::chrono::high_resolution_clock::now();
   const int maxIter = 1;
   VectorD d_res_d_t;
@@ -326,7 +322,7 @@ void testJerkSo3(
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
   std::cout << "Elapsed time for jerkSo3(us): baseline " << old_time_us
-            << ",efficient way " << time_us << ".\n";
+            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
@@ -356,8 +352,6 @@ void testEvaluateSo3Vel(
 
   typename TSpline::template Evaluator<N + 1> eval =
       spline.template getEvaluatorAt<N + 1>(t_ns);
-  // TODO: shangjia, following testVelSo3, print timing for the below two
-  // methods.
   auto start = std::chrono::high_resolution_clock::now();
   const int maxIter = 1;
   for (int i = 0; i < maxIter; i++)
@@ -375,7 +369,7 @@ void testEvaluateSo3Vel(
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
   std::cout << "Elapsed time for EvaluateSo3Vel(us): baseline " << old_time_us
-            << ",efficient way " << time_us << ".\n";
+            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(J_spline.isApprox(J_spline2, 1e-8));
 
   typename TSpline::SegmentConstIterator absBegin = spline.getAbsoluteBegin();
@@ -435,8 +429,6 @@ void testEvaluateSo3Accel(
   using point_t = typename TSpline::point_t;
   typename TSpline::template Evaluator<3> eval =
       spline.template getEvaluatorAt<3>(t_ns);
-  // TODO: shangjia, following testVelSo3, print timing for the below two
-  // methods.
   auto start = std::chrono::high_resolution_clock::now();
   const int maxIter = 1;
   for (int i = 0; i < maxIter; i++)
@@ -454,7 +446,7 @@ void testEvaluateSo3Accel(
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
   std::cout << "Elapsed time for EvaluteAccelSo3(us): baseline " << old_time_us
-            << ",efficient way " << time_us << ".\n";
+            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(J_accel.isApprox(J_accel2, 1e-8));
 
   typename TSpline::SegmentConstIterator absBegin = spline.getAbsoluteBegin();
@@ -501,7 +493,6 @@ TEST(SplineTest, UBSplineEvaluateKnots4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -519,7 +510,6 @@ TEST(SplineTest, UBSplineEvaluateKnots5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -537,7 +527,6 @@ TEST(SplineTest, UBSplineEvaluateKnots6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -555,7 +544,6 @@ TEST(SplineTest, UBSplineVelocityKnots4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -573,7 +561,6 @@ TEST(SplineTest, UBSplineVelocityKnots5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -591,7 +578,6 @@ TEST(SplineTest, UBSplineVelocityKnots6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -609,7 +595,6 @@ TEST(SplineTest, UBSplineAccelKnots4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -627,7 +612,6 @@ TEST(SplineTest, UBSplineAccelKnots5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -645,7 +629,6 @@ TEST(SplineTest, UBSplineAccelKnots6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
@@ -663,7 +646,6 @@ TEST(SplineTest, UBSplineEvaluateTimeDeriv4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime() + 1e8;
@@ -681,7 +663,6 @@ TEST(SplineTest, UBSplineEvaluateTimeDeriv5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime() + 1e8;
@@ -699,7 +680,6 @@ TEST(SplineTest, UBSplineEvaluateTimeDeriv6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime() + 1e8;
@@ -717,7 +697,6 @@ TEST(SplineTest, UBSplineVelocityTimeDeriv4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime() + 1e8;
@@ -735,7 +714,6 @@ TEST(SplineTest, UBSplineVelocityTimeDeriv5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime() + 1e8;
@@ -753,7 +731,6 @@ TEST(SplineTest, UBSplineVelocityTimeDeriv6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
 
   for (int64_t t_ns = spline.getMinTime() + 1e8;
@@ -770,9 +747,8 @@ TEST(SplineTest, SO3CUBSplineEvaluateKnots4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // TODO: shangjia, replace all initRandomUniformSpline with initRandomSpline.
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
-  spline.print();
+
   for (int64_t t_ns = spline.getMinTime() + 2e9; t_ns < spline.getMaxTime();
        t_ns += 1e8) {
     testEvaluateSo3<N>(spline, t_ns);
@@ -787,9 +763,7 @@ TEST(SplineTest, SO3CUBSplineEvaluateKnots5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
-
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
     testEvaluateSo3<N>(spline, t_ns);
@@ -804,9 +778,7 @@ TEST(SplineTest, SO3CUBSplineEvaluateKnots6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
-
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
     testEvaluateSo3<N>(spline, t_ns);
@@ -820,7 +792,6 @@ TEST(SplineTest, SO3CUBSplineVelocity4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -835,7 +806,6 @@ TEST(SplineTest, UnitQuatCUBSplineVelocity4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::UnitQuaternionBSpline<N, bsplines::NsecTimePolicy> uqspline;
-  // uqspline.initRandomUniformSpline(minTime, maxTime, validSegments);
   uqspline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = uqspline.getMinTime() + 1e8;
        t_ns < uqspline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -850,7 +820,6 @@ TEST(SplineTest, SO3CUBSplineVelocity5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -865,7 +834,6 @@ TEST(SplineTest, SO3CUBSplineVelocity6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -880,7 +848,6 @@ TEST(SplineTest, SO3CUBSplineAcceleration4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -895,7 +862,6 @@ TEST(SplineTest, SO3CUBSplineAcceleration5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -910,7 +876,6 @@ TEST(SplineTest, SO3CUBSplineAcceleration6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -925,7 +890,6 @@ TEST(SplineTest, SO3CUBSplineJerk5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -940,7 +904,6 @@ TEST(SplineTest, SO3CUBSplineJerk6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime() + 1e8;
        t_ns < spline.getMaxTime() - 1e8; t_ns += 1e8) {
@@ -955,7 +918,6 @@ TEST(SplineTest, SO3CUBSplineVelocityKnots4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
@@ -970,7 +932,6 @@ TEST(SplineTest, SO3CUBSplineVelocityKnots5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
@@ -985,7 +946,6 @@ TEST(SplineTest, SO3CUBSplineVelocityKnots6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
@@ -1000,7 +960,6 @@ TEST(SplineTest, SO3CUBSplineAccelerationKnots4) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
@@ -1015,7 +974,6 @@ TEST(SplineTest, SO3CUBSplineAccelerationKnots5) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
@@ -1030,7 +988,6 @@ TEST(SplineTest, SO3CUBSplineAccelerationKnots6) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
@@ -1045,25 +1002,15 @@ TEST(SplineTest, SO3CUBSplineBounds) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
-  // std::cerr << "spline.getMaxTime() " << spline.getMaxTime() << std::endl;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::Evaluator<N + 1> eval =
       spline.getEvaluatorAt<N + 1>(spline.getMaxTime());
   eval.evalDRecursive(0);
 
-  // std::cerr << "res1\n" << res1.matrix() << std::endl;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::Evaluator<N + 1>
       evalRight = spline.getEvaluatorAt<N + 1>(spline.getMinTime());
 
   evalRight.evalDRecursive(0);
-
-  // std::cerr << "res2\n" << res2.matrix() << std::endl;
-
-  // Sophus::SO3d res3 = spline.evaluate(spline.getMaxTime() + 1);
-  // std::cerr << "res3\n" << res1.matrix() << std::endl;
-  // Sophus::SO3d res4 = spline.evaluate(spline.getMinTime() - 1);
-  // std::cerr << "res4\n" << res2.matrix() << std::endl;
 }
 
 TEST(SplineTest, UBSplineBounds) {
@@ -1075,24 +1022,14 @@ TEST(SplineTest, UBSplineBounds) {
   int validSegments = 3 * N - N + 1;
   int64_t maxTime = minTime + validSegments * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> spline;
-  // spline.initRandomUniformSpline(minTime, maxTime, validSegments);
   spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
-
-  // std::cerr << "spline.getMaxTime() " << spline.getMaxTime() << std::endl;
 
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::Evaluator<N + 1>
       eval = spline.getEvaluatorAt<N + 1>(spline.getMaxTime());
   eval.eval();
-  // std::cerr << "res1\n" << res1.matrix() << std::endl;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::Evaluator<N + 1>
       evalRight = spline.getEvaluatorAt<N + 1>(spline.getMinTime());
   evalRight.eval();
-  // std::cerr << "res2\n" << res2.matrix() << std::endl;
-
-  // Eigen::Vector3d res3 = spline.evaluate(spline.getMaxTime() + 1);
-  // std::cerr << "res3\n" << res1.matrix() << std::endl;
-  // Eigen::Vector3d res4 = spline.evaluate(spline.getMinTime() - 1);
-  // std::cerr << "res4\n" << res2.matrix() << std::endl;
 }
 
 TEST(SplineTest, CrossProductTest) {
