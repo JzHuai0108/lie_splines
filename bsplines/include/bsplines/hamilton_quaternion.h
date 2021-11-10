@@ -4,7 +4,6 @@
 #include <Eigen/Geometry>
 #include <stdexcept>
 #include <sm/assert_macros.hpp>
-#include <sm/kinematics/rotations.hpp>
 
 /**
  * Hamilton quaternion operators implemented following
@@ -12,6 +11,15 @@
  * The difference is that the layout [x,y,z,w] is used instead of [w,x,y,z] in Sola.
  */
 namespace hamilton {
+template <typename T>
+Eigen::Matrix<T, 3, 3> skew(const Eigen::Matrix<T, 3, 1> &vec) {
+  return (Eigen::Matrix<T, 3, 3>() <<
+          T(0), -vec(2), vec(1),
+          vec(2), T(0), -vec(0),
+          -vec(1), vec(0), T(0))
+      .finished();
+}
+
 /// \brief Plus matrix of a quaternion, i.e. q_AB*q_BC =
 /// plus(q_AB)*q_BC.coeffs().
 /// @param[in] q_AB A Quaternion.
@@ -140,7 +148,7 @@ expDiffMat(const Eigen::Matrix<Scalar_, 3, 1> &vec) {
     return Eigen::Matrix<Scalar_, 3, 3>::Identity();
   }
 
-  Eigen::Matrix<Scalar_, 3, 3> vecCross = sm::kinematics::crossMx(vec);
+  Eigen::Matrix<Scalar_, 3, 3> vecCross = skew(vec);
 
   Scalar_ phiAbs = fabs(phi);
   Scalar_ phiSquare = phi * phi;
@@ -177,7 +185,7 @@ logDiffMat(const Eigen::Matrix<Scalar_, 3, 1> &vec) {
   }
 
   Scalar_ phiAbs = fabs(phi);
-  Eigen::Matrix<Scalar_, 3, 3> vecCross = sm::kinematics::crossMx(vec);
+  Eigen::Matrix<Scalar_, 3, 3> vecCross = skew(vec);
 
   Scalar_ a;
   if (!isLessThenEpsilons4thRoot(phiAbs)) {
