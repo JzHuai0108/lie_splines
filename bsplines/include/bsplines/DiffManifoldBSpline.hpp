@@ -491,6 +491,8 @@ public:
   inline SegmentIterator getSegmentIterator(const time_t &t);
   inline SegmentConstIterator getSegmentIterator(const time_t &t) const;
 
+  time_t clampTime(const time_t &t) const;
+
   time_t getMinimalDistanceToNeighborKnots(const time_t &t) const;
 
   /**

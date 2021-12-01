@@ -801,6 +801,12 @@ _CLASS::getSegmentIterator(const time_t &t) const {
 
 _TEMPLATE
 inline typename _CLASS::time_t
+_CLASS::clampTime(const time_t &t) const {
+  return t < _begin.getKnot() ? _begin.getKnot() : t > _end.getKnot() ? _end.getKnot() : t;
+}
+
+_TEMPLATE
+inline typename _CLASS::time_t
 _CLASS::getMinimalDistanceToNeighborKnots(const time_t &t) const {
   auto it = getSegmentIterator(t);
   return std::min(t - it->getKnot(),

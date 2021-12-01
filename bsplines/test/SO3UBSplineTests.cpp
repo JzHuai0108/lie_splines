@@ -3,7 +3,7 @@
  * @author Jianzhu Huai
  * @date   Oct 8 2021
  *
- * @brief  Tests of the cumulative uniform B splines on Euclidean space and
+ * @brief  Tests of the cumulative uniform and nonuniform B splines on Euclidean space and
  * SO(3). For SO(3), these tests validate efficient derivative computation.
  *
  */
@@ -20,7 +20,7 @@
 #include "bsplines/NsecTimePolicy.hpp"
 #include <sophus/so3.hpp>
 
-constexpr bool kUniform = true; // This controls whether to test uniform or
+constexpr bool kUniform = false; // This controls whether to test uniform or
                                  // nonuniform bsplines in the following tests.
 
 template <int DIM, int N, int DERIV>

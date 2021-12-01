@@ -1,3 +1,13 @@
+/**
+ * @file   SO3BSplineTests.cpp
+ * @author
+ * @date
+ *
+ * @brief  Tests of the cumulative uniform B splines on Euclidean space and
+ * SO(3) whose derivatives are computed with the naive recursive approach.
+ *
+ */
+
 #include "DiffManifoldBSplineTests.hpp"
 #include <algorithm>
 
