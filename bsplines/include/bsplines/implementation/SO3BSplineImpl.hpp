@@ -771,7 +771,9 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   SplineOrderVector ddcoeff = this->getLocalCumulativeBi(2);
 
   tangent_vector_t rot_vel;
+  rot_vel.setZero();
   tangent_vector_t rot_acc;
+  rot_acc.setZero();
   tangent_vector_t rot_vel_arr[SplineOrder - 1];
   tangent_vector_t rot_acc_arr[SplineOrder - 1];
   for (int i = 0; i < SplineOrder - 1; i++) {
