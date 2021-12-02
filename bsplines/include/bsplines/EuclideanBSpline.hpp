@@ -63,6 +63,7 @@ public:
   typedef typename parent_t::configuration_t configuration_t;
   typedef typename parent_t::spline_t spline_t;
   typedef typename parent_t::manifold_t manifold_t;
+  typedef typename manifold_t::scalar_t scalar_t;
   typedef typename parent_t::time_t time_t;
   typedef typename parent_t::point_t point_t;
   typedef typename parent_t::SplineOrderVector SplineOrderVector;
@@ -81,7 +82,11 @@ public:
   class Evaluator
       : public parent_t::template Evaluator<IMaximalDerivativeOrder> {
   public:
-    Evaluator(const spline_t &spline, const time_t &t);
+    Evaluator(const spline_t &spline, const time_t &t,
+              scalar_t const *const *parameters = NULL,
+              typename parent_t::SegmentConstIterator firstUsedSegment =
+                  typename parent_t::SegmentConstIterator(),
+              int numVertices = 0);
 
     /**
      * @brief evaluate the B spline.
@@ -113,8 +118,12 @@ public:
 
   template <int IMaximalDerivativeOrder>
   inline Evaluator<IMaximalDerivativeOrder>
-  getEvaluatorAt(const time_t &t) const {
-    return parent_t::template getEvaluatorAt<IMaximalDerivativeOrder>(t);
+  getEvaluatorAt(const time_t &t, scalar_t const *const *parameters = NULL,
+                 typename parent_t::SegmentConstIterator firstUsedSegment =
+                     typename parent_t::SegmentConstIterator(),
+                 int numVertices = 0) const {
+    return parent_t::template getEvaluatorAt<IMaximalDerivativeOrder>(
+        t, parameters, firstUsedSegment, numVertices);
   }
 
 protected:

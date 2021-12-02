@@ -109,7 +109,11 @@ public:
     friend struct AngularDerivativeJacobianEvaluator;
 
   public:
-    Evaluator(const spline_t &spline, const time_t &t);
+    Evaluator(const spline_t &spline, const time_t &t,
+              typename manifold_t::scalar_t const *const *parameters = NULL,
+              typename parent_t::SegmentConstIterator firstUsedSegment =
+                  typename parent_t::SegmentConstIterator(),
+              int numVertices = 0);
 
     /**
      * \brief compute time derivative for \f$q(t)\f$ which is expressed by
@@ -262,8 +266,13 @@ public:
 
   template <int IMaximalDerivativeOrder>
   inline Evaluator<IMaximalDerivativeOrder>
-  getEvaluatorAt(const time_t &t) const {
-    return parent_t::template getEvaluatorAt<IMaximalDerivativeOrder>(t);
+  getEvaluatorAt(const time_t &t,
+                 typename manifold_t::scalar_t const *const *parameters = NULL,
+                 typename parent_t::SegmentConstIterator firstUsedSegment =
+                     typename parent_t::SegmentConstIterator(),
+                 int numVertices = 0) const {
+    return parent_t::template getEvaluatorAt<IMaximalDerivativeOrder>(
+        t, parameters, firstUsedSegment, numVertices);
   }
 };
 

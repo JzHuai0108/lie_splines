@@ -56,7 +56,6 @@ public:
       typename spline_t::SegmentConstIterator firstVertexIter,
       typename spline_t::SegmentConstIterator lastVertexIter) {
     firstVertexIt_ = firstVertexIter;
-    lastVertexIt_ = lastVertexIter;
     sensorParameterIndex_ = std::distance(firstVertexIter, lastVertexIter) + 1;
   }
 
@@ -66,15 +65,14 @@ public:
         parameters[sensorParameterIndex_][0];
     auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
 
-    auto evaluator = spline_.template getEvaluatorAt<1>(clampedTime);
+    auto evaluator = spline_.template getEvaluatorAt<1>(clampedTime, parameters, firstVertexIt_, sensorParameterIndex_);
     Eigen::Vector3d p = evaluator.eval();
 
     Eigen::Map<Eigen::Vector3d> res(residuals);
     res = p - measured_pW_;
 
     if (jacobians) {
-      int numControlVertices =
-          std::distance(firstVertexIt_, lastVertexIt_) + 1;
+      int numControlVertices = sensorParameterIndex_;
       int firstRelevantIndex = std::distance(
           firstVertexIt_, evaluator.getFirstRelevantSegmentIterator());
       int i = 0;
@@ -118,7 +116,6 @@ private:
   const spline_t &spline_; // shared ptr to the SO3 Bspline.
 
   typename spline_t::SegmentConstIterator firstVertexIt_; // time of the first control vertex in the parameters passed to cost function
-  typename spline_t::SegmentConstIterator lastVertexIt_; // time of the last control vertex in the parameters passed to the cost function
   size_t sensorParameterIndex_; // index of the first sensor parameter in the parameters passed to the cost function.
 };
 

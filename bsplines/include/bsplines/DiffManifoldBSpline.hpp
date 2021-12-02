@@ -99,6 +99,54 @@ protected:
   time_t _t;
 };
 
+template <typename point_t> class VertexRange {
+public:
+  virtual ~VertexRange() {}
+  virtual const point_t *front() const = 0;
+  virtual const point_t *back() const = 0;
+  virtual const point_t *next() = 0;
+  virtual const point_t *previous() = 0;
+  virtual bool hasNext() { return false; };
+  virtual bool hasPrevious() { return false; };
+};
+
+template <typename point_t> class ParameterRange : public VertexRange<point_t> {
+public:
+  /**
+   * @brief ParameterRange
+   * @param parameters pointers of control vertices and other variables
+   * @param firstUsedIndex index of the first control vertex of use in parameters.
+   * @param lastUsedIndex index of the last control vertex of use in parameters.
+   */
+  ParameterRange(
+      typename Eigen::DenseBase<point_t>::Scalar const *const *parameters,
+      int firstUsedIndex, int lastUsedIndex)
+      : parameters_(parameters), firstUsedIndex_(firstUsedIndex),
+        lastUsedIndex_(lastUsedIndex) {}
+  const point_t *front() const final {
+    return reinterpret_cast<const point_t *>(parameters_[firstUsedIndex_]);
+  }
+  const point_t *back() const final {
+    return reinterpret_cast<const point_t *>(parameters_[lastUsedIndex_]);
+  }
+  const point_t *next() final {
+    ++firstUsedIndex_;
+    return reinterpret_cast<const point_t *>(parameters_[firstUsedIndex_]);
+  }
+  const point_t *previous() final {
+    --lastUsedIndex_;
+    return reinterpret_cast<const point_t *>(parameters_[lastUsedIndex_]);
+  }
+
+  bool hasNext() final { return lastUsedIndex_ - firstUsedIndex_ >= 0; };
+  bool hasPrevious() final { return lastUsedIndex_ - firstUsedIndex_ >= 0; };
+
+private:
+  typename Eigen::DenseBase<point_t>::Scalar const *const *parameters_;
+  int firstUsedIndex_;
+  int lastUsedIndex_;
+};
+
 template <typename TDiffManifoldBSplineConfiguration>
 struct SegmentMap
     : public std::map<
@@ -148,6 +196,43 @@ struct SegmentMap
     SegmentIterator() {}
     SegmentIterator(const SegmentMapIterator &it)
         : SegmentIteratorT<segment_data_t, SegmentMapIterator>(it) {}
+  };
+
+  struct SegmentConstRange : public VertexRange<point_t> {
+    SegmentConstRange(SegmentConstIterator firstRelevantSegmentIt,
+                      SegmentConstIterator lastRelevantSegmentIt)
+        : firstRelevantSegmentIt_(firstRelevantSegmentIt),
+          lastRelevantSegmentIt_(lastRelevantSegmentIt) {}
+    const point_t *front() const final {
+      return &firstRelevantSegmentIt_->getControlVertex();
+    }
+
+    const point_t *back() const final {
+      return &lastRelevantSegmentIt_->getControlVertex();
+    }
+
+     const point_t *next() final {
+      ++firstRelevantSegmentIt_;
+      return &firstRelevantSegmentIt_->getControlVertex();
+    }
+
+    const point_t *previous() final {
+      --lastRelevantSegmentIt_;
+      return &lastRelevantSegmentIt_->getControlVertex();
+    }
+
+    bool hasNext() final {
+      return std::distance(firstRelevantSegmentIt_, lastRelevantSegmentIt_) >=
+             0;
+    };
+    bool hasPrevious() final {
+      return std::distance(firstRelevantSegmentIt_, lastRelevantSegmentIt_) >=
+             0;
+    };
+
+  private:
+    SegmentConstIterator firstRelevantSegmentIt_;
+    SegmentConstIterator lastRelevantSegmentIt_;
   };
 };
 
@@ -220,6 +305,7 @@ protected:
 public:
   typedef typename segment_map_t::SegmentIterator SegmentIterator;
   typedef typename segment_map_t::SegmentConstIterator SegmentConstIterator;
+  typedef typename segment_map_t::SegmentConstRange SegmentConstRange;
 
   DiffManifoldBSpline(const configuration_t &configuration)
       : _configuration(configuration), _state(internal::state::CONSTRUCTING),
@@ -539,7 +625,18 @@ public:
   public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
-    Evaluator(const spline_t &spline, const time_t &t);
+    /**
+     * @brief Evaluator
+     * @param spline
+     * @param t query time
+     * @param parameters parameters of control vertices and other variables.
+     * @param firstUsedSegment pointer to the segment corresponding to parameters[0] in the spline.
+     * @param numVertices number of control vertices in parameters, starting from parameters[0].
+     * The number of components in parameters must be no less than numVertices.
+     */
+    Evaluator(const spline_t &spline, const time_t &t, scalar_t const *const *parameters = NULL,
+              SegmentConstIterator firstUsedSegment = SegmentConstIterator(), int numVertices = 0);
+    std::shared_ptr<internal::VertexRange<point_t>> getRange() const;
     SegmentConstIterator getFirstRelevantSegmentIterator() const;
     inline SegmentConstIterator begin() const {
       return getFirstRelevantSegmentIterator();
@@ -590,6 +687,10 @@ public:
     const duration_t _positionInSegment; //! \f$ t - t_i \f$
     const double
         _relativePositionInSegment; //! \f$ (t - t_i) / (t_{i+1} - t_i) \f$
+
+    scalar_t const *const *_parameters;  // pointers to control vertices and other variables
+    int _firstUsedBlock;  // index of the control vertex in parameters which corresponds to _firstRelevantControlVertexIt
+    int _lastUsedBlock;  // index of the control vertex in parameters which corresponds to _ti
 
     /**
      * @brief compute Vi, the Bi vector integrated in time,
@@ -678,7 +779,10 @@ public:
   template <int IMaximalDerivativeOrder>
   inline
       typename internal::get_evaluator<spline_t, IMaximalDerivativeOrder>::type
-      getEvaluatorAt(const time_t &t) const;
+      getEvaluatorAt(
+          const time_t &t, scalar_t const *const *parameters = NULL,
+          SegmentConstIterator firstUsedSegment = SegmentConstIterator(),
+          int numVertices = 0) const;
 
 protected:
   typedef typename knot_arithmetics::UniformTimeCalculator<TimePolicy>

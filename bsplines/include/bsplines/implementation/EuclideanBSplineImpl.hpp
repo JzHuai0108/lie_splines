@@ -107,9 +107,11 @@ typename _CLASS::point_t _CLASS::evalIntegral(const time_t &t1,
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
-_CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
-                                                      const time_t &t)
-    : parent_t::template Evaluator<IMaximalDerivativeOrder>(spline, t) {}
+_CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(
+    const spline_t &spline, const time_t &t, scalar_t const *const *parameters,
+    typename parent_t::SegmentConstIterator firstUsedSegment, int numVertices)
+    : parent_t::template Evaluator<IMaximalDerivativeOrder>(
+          spline, t, parameters, firstUsedSegment, numVertices) {}
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>

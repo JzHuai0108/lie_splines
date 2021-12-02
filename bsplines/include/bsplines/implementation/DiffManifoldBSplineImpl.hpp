@@ -913,7 +913,10 @@ _CLASS ::evalFunctorIntegralNumerically(const time_t &t1, const time_t &t2,
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
 _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
-                                                      const time_t &t)
+                                                      const time_t &t,
+                                                      scalar_t const *const *parameters,
+                                                      SegmentConstIterator firstUsedSegment,
+                                                      int numVertices)
     : internal::AssertInitializedSpline<spline_t>(spline),
       _tmp(static_cast<int>(spline.getSplineOrder())), _spline(spline), _t(t),
       _ti(spline.getSegmentIterator(t)),
@@ -924,7 +927,10 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
       _relativePositionInSegment(
           ((duration_t)(_segmentLength) == (duration_t)(TTimePolicy::getZero()))
               ? 0
-              : divideDurations(_positionInSegment, _segmentLength)) {
+              : divideDurations(_positionInSegment, _segmentLength)),
+      _parameters(parameters),
+      _firstUsedBlock(parameters ? std::distance(firstUsedSegment, _firstRelevantControlVertexIt) : -1),
+      _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1) {
   const auto splineOrder = _spline.getSplineOrder();
   // TODO optimize : set cache while calculating the u
   for (int derivativeOrder = 0; derivativeOrder < NumberOfPreparedDerivatives;
@@ -933,6 +939,19 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
     if (splineOrder.isDynamic())
       lBi.resize(splineOrder);
     computeLocalBiIntoT<NeedsCumulativeBasisMatrices>(lBi, derivativeOrder);
+  }
+}
+
+_TEMPLATE
+template <int IMaximalDerivativeOrder>
+inline std::shared_ptr<internal::VertexRange<typename _CLASS::point_t>>
+_CLASS::Evaluator<IMaximalDerivativeOrder>::getRange() const {
+  if (_parameters) {
+    return std::shared_ptr<internal::VertexRange<point_t>>(
+        new internal::ParameterRange<point_t>(_parameters, _firstUsedBlock, _lastUsedBlock));
+  } else {
+    return std::shared_ptr<internal::VertexRange<point_t>>(
+        new SegmentConstRange(_firstRelevantControlVertexIt, _ti));
   }
 }
 
@@ -1220,9 +1239,10 @@ _TEMPLATE
 template <int IMaximalDerivativeOrder>
 inline typename internal::get_evaluator<typename _CLASS::spline_t,
                                         IMaximalDerivativeOrder>::type
-_CLASS::getEvaluatorAt(const time_t &t) const {
+_CLASS::getEvaluatorAt(const time_t &t, typename _CLASS::scalar_t const *const *parameters,
+                       SegmentConstIterator firstUsedSegment, int numVertices) const {
   return typename _CLASS::spline_t::template Evaluator<IMaximalDerivativeOrder>(
-      this->getDerived(), t);
+      this->getDerived(), t, parameters, firstUsedSegment, numVertices);
 }
 
 #undef _TEMPLATE
