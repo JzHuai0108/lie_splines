@@ -69,12 +69,11 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
         localRiPoints(eval->getNumVectors()),
         localControlVertices(eval->_spline.getSplineOrder()) {
     const auto &geo = eval->_spline.getManifold();
-    SegmentMapConstIterator it = eval->_firstRelevantControlVertexIt;
-    const point_t *lastControlVertex = &it->second.getControlVertex();
+    auto range = eval->getRange();
+    const point_t *lastControlVertex = range->front();
     localControlVertices[0] = lastControlVertex;
     for (int k = 0, n = eval->getNumVectors(); k < n; k++) {
-      it++;
-      const point_t *nextControlVertex = &it->second.getControlVertex();
+      const point_t *nextControlVertex = range->next();
       geo.logInto(*lastControlVertex, *nextControlVertex, localPhiVectors[k]);
       localControlVertices[k + 1] = nextControlVertex;
       localRiPoints[k] = eval->_spline.getManifold().expAtId(

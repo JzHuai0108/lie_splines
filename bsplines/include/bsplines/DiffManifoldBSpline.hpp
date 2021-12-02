@@ -54,51 +54,6 @@ private:
   SplineOrder _splineOrder;
 };
 
-namespace internal {
-namespace state {
-enum SplineState { CONSTRUCTING, EVALUABLE };
-}
-
-template <typename TDiffManifoldBSplineConfiguration>
-struct DiffManifoldBSplineTraits {
-  enum { NeedsCumulativeBasisMatrices = false };
-};
-
-template <typename TDiffManifoldBSplineConfiguration> struct SegmentData {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  typedef typename TDiffManifoldBSplineConfiguration::Manifold Manifold;
-  typedef typename Manifold::point_t point_t;
-  typedef typename TDiffManifoldBSplineConfiguration::TimePolicy::time_t time_t;
-  typedef Eigen::Matrix<typename Manifold::scalar_t,
-                        TDiffManifoldBSplineConfiguration::SplineOrder::VALUE,
-                        TDiffManifoldBSplineConfiguration::SplineOrder::VALUE>
-      basis_matrix_t;
-
-public:
-  inline point_t &getControlVertex() { return _point; }
-  inline basis_matrix_t &getBasisMatrix() { return _basisMatrix; }
-
-  inline void setControlVertex(const point_t &point) { _point = point; }
-
-  inline const point_t &getControlVertex() const { return _point; }
-  inline const basis_matrix_t &getBasisMatrix() const { return _basisMatrix; }
-  inline time_t getKnot() const { return _t; }
-  inline time_t getTime() const { return getKnot(); }
-
-  inline SegmentData(const TDiffManifoldBSplineConfiguration &conf,
-                     const typename TDiffManifoldBSplineConfiguration::Manifold
-                         & /* manifold */,
-                     const time_t &t, const point_t &point)
-      : _point(point),
-        _basisMatrix((int)conf.getSplineOrder(), (int)conf.getSplineOrder()),
-        _t(t) {}
-
-protected:
-  point_t _point;
-  basis_matrix_t _basisMatrix;
-  time_t _t;
-};
-
 template <typename point_t> class VertexRange {
 public:
   virtual ~VertexRange() {}
@@ -147,24 +102,111 @@ private:
   int lastUsedIndex_;
 };
 
+template <typename SEGCONSTITER, typename point_t>
+class SegmentConstRange : public VertexRange<point_t> {
+public:
+  SegmentConstRange(SEGCONSTITER firstRelevantSegmentIt,
+                    SEGCONSTITER lastRelevantSegmentIt)
+      : firstRelevantSegmentIt_(firstRelevantSegmentIt),
+        lastRelevantSegmentIt_(lastRelevantSegmentIt) {}
+  const point_t *front() const final {
+    return &firstRelevantSegmentIt_->getControlVertex();
+  }
+
+  const point_t *back() const final {
+    return &lastRelevantSegmentIt_->getControlVertex();
+  }
+
+   const point_t *next() final {
+    firstRelevantSegmentIt_++;
+    return &firstRelevantSegmentIt_->getControlVertex();
+  }
+
+  const point_t *previous() final {
+    lastRelevantSegmentIt_--;
+    return &lastRelevantSegmentIt_->getControlVertex();
+  }
+
+  bool hasNext() final {
+    return std::distance(firstRelevantSegmentIt_, lastRelevantSegmentIt_) >=
+           0;
+  };
+  bool hasPrevious() final {
+    return std::distance(firstRelevantSegmentIt_, lastRelevantSegmentIt_) >=
+           0;
+  };
+
+private:
+  SEGCONSTITER firstRelevantSegmentIt_;
+  SEGCONSTITER lastRelevantSegmentIt_;
+};
+
+namespace internal {
+namespace state {
+enum SplineState { CONSTRUCTING, EVALUABLE };
+}
+
+template <typename TDiffManifoldBSplineConfiguration>
+struct DiffManifoldBSplineTraits {
+  enum { NeedsCumulativeBasisMatrices = false };
+};
+
+template <typename TDiffManifoldBSplineConfiguration> struct SegmentData {
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  typedef typename TDiffManifoldBSplineConfiguration::Manifold Manifold;
+  typedef typename Manifold::point_t point_t;
+  typedef typename TDiffManifoldBSplineConfiguration::TimePolicy::time_t time_t;
+  typedef Eigen::Matrix<typename Manifold::scalar_t,
+                        TDiffManifoldBSplineConfiguration::SplineOrder::VALUE,
+                        TDiffManifoldBSplineConfiguration::SplineOrder::VALUE>
+      basis_matrix_t;
+
+public:
+  inline point_t &getControlVertex() { return _point; }
+  inline basis_matrix_t &getBasisMatrix() { return _basisMatrix; }
+
+  inline void setControlVertex(const point_t &point) { _point = point; }
+
+  inline const point_t &getControlVertex() const { return _point; }
+  inline const basis_matrix_t &getBasisMatrix() const { return _basisMatrix; }
+  inline time_t getKnot() const { return _t; }
+  inline time_t getTime() const { return getKnot(); }
+
+  inline SegmentData(const TDiffManifoldBSplineConfiguration &conf,
+                     const typename TDiffManifoldBSplineConfiguration::Manifold
+                         & /* manifold */,
+                     const time_t &t, const point_t &point)
+      : _point(point),
+        _basisMatrix((int)conf.getSplineOrder(), (int)conf.getSplineOrder()),
+        _t(t) {}
+
+protected:
+  point_t _point;
+  basis_matrix_t _basisMatrix;
+  time_t _t;
+};
+
 template <typename TDiffManifoldBSplineConfiguration>
 struct SegmentMap
     : public std::map<
           typename TDiffManifoldBSplineConfiguration::TimePolicy::time_t,
-          SegmentData<TDiffManifoldBSplineConfiguration>> {
+          SegmentData<TDiffManifoldBSplineConfiguration>,
+          std::less<
+              typename TDiffManifoldBSplineConfiguration::TimePolicy::time_t>,
+          Eigen::aligned_allocator<
+              std::pair<const typename TDiffManifoldBSplineConfiguration::
+                            TimePolicy::time_t,
+                        SegmentData<TDiffManifoldBSplineConfiguration>>>> {
   typedef SegmentData<TDiffManifoldBSplineConfiguration> segment_data_t;
-  typedef std::map<
-      typename TDiffManifoldBSplineConfiguration::TimePolicy::time_t,
-      segment_data_t>
-      parent_t;
   typedef typename segment_data_t::point_t point_t;
   typedef typename segment_data_t::basis_matrix_t basis_matrix_t;
   typedef typename TDiffManifoldBSplineConfiguration::TimePolicy::time_t time_t;
-  typedef
-      typename std::map<time_t, SegmentData<TDiffManifoldBSplineConfiguration>>
-          segment_map_t;
-  typedef typename segment_map_t::iterator SegmentMapIterator;
-  typedef typename segment_map_t::const_iterator SegmentMapConstIterator;
+  typedef typename std::map<
+      time_t, segment_data_t, std::less<time_t>,
+      Eigen::aligned_allocator<std::pair<const time_t, segment_data_t>>>
+      parent_t;
+  typedef typename parent_t::iterator SegmentMapIterator;
+  typedef typename parent_t::const_iterator SegmentMapConstIterator;
 
   template <typename SEGMENTDATA, typename BASE>
   struct SegmentIteratorT : public BASE {
@@ -196,43 +238,6 @@ struct SegmentMap
     SegmentIterator() {}
     SegmentIterator(const SegmentMapIterator &it)
         : SegmentIteratorT<segment_data_t, SegmentMapIterator>(it) {}
-  };
-
-  struct SegmentConstRange : public VertexRange<point_t> {
-    SegmentConstRange(SegmentConstIterator firstRelevantSegmentIt,
-                      SegmentConstIterator lastRelevantSegmentIt)
-        : firstRelevantSegmentIt_(firstRelevantSegmentIt),
-          lastRelevantSegmentIt_(lastRelevantSegmentIt) {}
-    const point_t *front() const final {
-      return &firstRelevantSegmentIt_->getControlVertex();
-    }
-
-    const point_t *back() const final {
-      return &lastRelevantSegmentIt_->getControlVertex();
-    }
-
-     const point_t *next() final {
-      ++firstRelevantSegmentIt_;
-      return &firstRelevantSegmentIt_->getControlVertex();
-    }
-
-    const point_t *previous() final {
-      --lastRelevantSegmentIt_;
-      return &lastRelevantSegmentIt_->getControlVertex();
-    }
-
-    bool hasNext() final {
-      return std::distance(firstRelevantSegmentIt_, lastRelevantSegmentIt_) >=
-             0;
-    };
-    bool hasPrevious() final {
-      return std::distance(firstRelevantSegmentIt_, lastRelevantSegmentIt_) >=
-             0;
-    };
-
-  private:
-    SegmentConstIterator firstRelevantSegmentIt_;
-    SegmentConstIterator lastRelevantSegmentIt_;
   };
 };
 
@@ -305,7 +310,6 @@ protected:
 public:
   typedef typename segment_map_t::SegmentIterator SegmentIterator;
   typedef typename segment_map_t::SegmentConstIterator SegmentConstIterator;
-  typedef typename segment_map_t::SegmentConstRange SegmentConstRange;
 
   DiffManifoldBSpline(const configuration_t &configuration)
       : _configuration(configuration), _state(internal::state::CONSTRUCTING),
@@ -636,7 +640,7 @@ public:
      */
     Evaluator(const spline_t &spline, const time_t &t, scalar_t const *const *parameters = NULL,
               SegmentConstIterator firstUsedSegment = SegmentConstIterator(), int numVertices = 0);
-    std::shared_ptr<internal::VertexRange<point_t>> getRange() const;
+    inline std::shared_ptr<VertexRange<point_t>> getRange() const;
     SegmentConstIterator getFirstRelevantSegmentIterator() const;
     inline SegmentConstIterator begin() const {
       return getFirstRelevantSegmentIterator();
@@ -651,15 +655,11 @@ public:
 
     inline point_t eval() const;
 
-    inline point_t evalD(int derivativeOrder) const;
-
     /**
      * @brief evaluate the cumulative B spline.
      * @return
      */
     inline point_t evalGeneric() const;
-
-    inline point_t evalDGeneric(int derivativeOrder) const;
 
     const duration_t getSegmentLength() const;
 
@@ -691,6 +691,7 @@ public:
     scalar_t const *const *_parameters;  // pointers to control vertices and other variables
     int _firstUsedBlock;  // index of the control vertex in parameters which corresponds to _firstRelevantControlVertexIt
     int _lastUsedBlock;  // index of the control vertex in parameters which corresponds to _ti
+    int _numVertexInParameters;  // number of control vertices in _parameters whose first element is a control vertex.
 
     /**
      * @brief compute Vi, the Bi vector integrated in time,

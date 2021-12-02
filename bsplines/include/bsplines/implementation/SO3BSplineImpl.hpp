@@ -67,13 +67,14 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
         localRiPoints(eval->getNumVectors()),
         localControlVertices(eval->_spline.getSplineOrder()) {
     const auto &geo = eval->_spline.getManifold();
-    SegmentMapConstIterator it = eval->_firstRelevantControlVertexIt;
-    const point_t *lastControlVertex = &it->second.getControlVertex();
+    auto range = eval->getRange();
+    const point_t *lastControlVertex = range->front();
+
     localControlVertices[0] = lastControlVertex;
     for (int k = 0, n = eval->getNumVectors(); k < n; k++) {
-      it++;
-      const point_t *nextControlVertex = &it->second.getControlVertex();
-      geo.logInto(*lastControlVertex, *nextControlVertex, localPhiVectors[k]);
+      const point_t *nextControlVertex = range->next();
+      geo.logInto(*lastControlVertex,
+                  *nextControlVertex, localPhiVectors[k]);
       localControlVertices[k + 1] = nextControlVertex;
       localRiPoints[k] = eval->_spline.getManifold().expAtId(
           localPhiVectors[k] * eval->getLocalCumulativeBi(0)[k + 1]);
@@ -436,15 +437,14 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularVelocityLocal() const {
   const int  splineOrder = this->_spline.getSplineOrder();
 
   const auto &geo = this->_spline.getManifold();
-  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
-  const point_t *lastControlVertex = &it->second.getControlVertex();
+  auto range = this->getRange();
+  const point_t *lastControlVertex = range->front();
 
   tangent_vector_t rot_vel;
   rot_vel.setZero();
 
   for (int i = 0; i < splineOrder - 1; i++) {
-    it++;
-    const point_t *nextControlVertex = &it->second.getControlVertex();
+    const point_t *nextControlVertex = range->next();
     tangent_vector_t delta;
     geo.logInto(*lastControlVertex, *nextControlVertex, delta);
     rot_vel = hamilton::quatRotate(geo.expAtId(-delta * coeff[i + 1]), rot_vel);
@@ -472,8 +472,8 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal()
   const int splineOrder = this->_spline.getSplineOrder();
 
   const auto &geo = this->_spline.getManifold();
-  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
-  const point_t *lastControlVertex = &it->second.getControlVertex();
+  auto range = this->getRange();
+  const point_t *lastControlVertex = range->front();
 
   tangent_vector_t rot_vel;
   rot_vel.setZero();
@@ -481,8 +481,7 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal()
   rot_accel.setZero();
 
   for (int i = 0; i < splineOrder - 1; i++) {
-    it++;
-    const point_t *nextControlVertex = &it->second.getControlVertex();
+    const point_t *nextControlVertex = range->next();
     tangent_vector_t delta;
     geo.logInto(*lastControlVertex, *nextControlVertex, delta);
     point_t rot = geo.expAtId(-delta * coeff[i + 1]);
@@ -508,8 +507,8 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJerkLocal() const {
   const int splineOrder = this->_spline.getSplineOrder();
 
   const auto &geo = this->_spline.getManifold();
-  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
-  const point_t *lastControlVertex = &it->second.getControlVertex();
+  auto range = this->getRange();
+  const point_t *lastControlVertex = range->front();
 
   tangent_vector_t rot_vel;
   rot_vel.setZero();
@@ -519,8 +518,7 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJerkLocal() const {
   rot_jerk.setZero();
 
   for (int i = 0; i < splineOrder - 1; i++) {
-    it++;
-    const point_t *nextControlVertex = &it->second.getControlVertex();
+    const point_t *nextControlVertex = range->next();
     tangent_vector_t delta;
     geo.logInto(*lastControlVertex, *nextControlVertex, delta);
 
@@ -653,8 +651,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
     jacobian.resize(dim, dim * splineOrder);
 
   const auto &geo = this->_spline.getManifold();
-  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
-  const point_t *lastControlVertex = &it->second.getControlVertex();
+  auto range = this->getRange();
+  const point_t *lastControlVertex = range->front();
 
   point_t res = *lastControlVertex;
   min_matrix_t J_helper;
@@ -663,8 +661,7 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   for (int i = 0; i < splineOrder - 1; i++) {
     auto block = jacobian.block(0, i * dim, dim, dim);
     const point_t p0 = *lastControlVertex;
-    it++;
-    const point_t *nextControlVertex = &it->second.getControlVertex();
+    const point_t *nextControlVertex = range->next();
     tangent_vector_t delta;
     geo.logInto(*lastControlVertex, *nextControlVertex, delta);
 
@@ -694,8 +691,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   const int DEG = splineOrder - 1;
   const auto &geo = this->_spline.getManifold();
 
-  SegmentMapConstIterator it = this->_ti;
-  const point_t *lastControlVertex = &it->second.getControlVertex();
+  auto range = this->getRange();
+  const point_t *lastControlVertex = range->back();
   const point_t *currentControlVertex = lastControlVertex;
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
   SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
@@ -710,8 +707,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   min_matrix_t Jr_kdelta[splineOrder - 1];
 
   for (int i = DEG - 1; i >= 0; i--) {
-    --it;
-    currentControlVertex = &it->second.getControlVertex();
+    currentControlVertex = range->previous();
+
     const point_t &p0 = *currentControlVertex;
     const point_t &p1 = *lastControlVertex;
 
@@ -760,8 +757,9 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
     jacobian.resize(dim, dim * SplineOrder);
 
   const auto &geo = this->_spline.getManifold();
-  SegmentMapConstIterator it = this->_firstRelevantControlVertexIt;
-  const point_t *lastControlVertex = &it->second.getControlVertex();
+
+  std::shared_ptr<VertexRange<point_t>> range = this->getRange();
+  const point_t *lastControlVertex = range->front();
 
   tangent_vector_t delta_vec[SplineOrder - 1];
   min_matrix_t exp_k_delta[SplineOrder - 1];
@@ -777,8 +775,7 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   tangent_vector_t rot_vel_arr[SplineOrder - 1];
   tangent_vector_t rot_acc_arr[SplineOrder - 1];
   for (int i = 0; i < SplineOrder - 1; i++) {
-    it++;
-    const point_t *nextControlVertex = &it->second.getControlVertex();
+    const point_t *nextControlVertex = range->next();
     geo.logInto(*lastControlVertex, *nextControlVertex, delta_vec[i]);
 
     Jr_inv_delta[i] = hamilton::logDiffMat<scalar_t>(-delta_vec[i]);

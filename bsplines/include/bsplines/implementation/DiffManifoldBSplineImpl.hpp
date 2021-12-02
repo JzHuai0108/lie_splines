@@ -930,7 +930,8 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
               : divideDurations(_positionInSegment, _segmentLength)),
       _parameters(parameters),
       _firstUsedBlock(parameters ? std::distance(firstUsedSegment, _firstRelevantControlVertexIt) : -1),
-      _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1) {
+      _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1),
+      _numVertexInParameters(numVertices) {
   const auto splineOrder = _spline.getSplineOrder();
   // TODO optimize : set cache while calculating the u
   for (int derivativeOrder = 0; derivativeOrder < NumberOfPreparedDerivatives;
@@ -944,14 +945,14 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
-inline std::shared_ptr<internal::VertexRange<typename _CLASS::point_t>>
+inline std::shared_ptr<VertexRange<typename _CLASS::point_t>>
 _CLASS::Evaluator<IMaximalDerivativeOrder>::getRange() const {
   if (_parameters) {
-    return std::shared_ptr<internal::VertexRange<point_t>>(
-        new internal::ParameterRange<point_t>(_parameters, _firstUsedBlock, _lastUsedBlock));
+    return std::shared_ptr<VertexRange<point_t>>(
+        new ParameterRange<point_t>(_parameters, _firstUsedBlock, _lastUsedBlock));
   } else {
-    return std::shared_ptr<internal::VertexRange<point_t>>(
-        new SegmentConstRange(_firstRelevantControlVertexIt, _ti));
+    return std::shared_ptr<VertexRange<point_t>>(
+        new SegmentConstRange<SegmentConstIterator, point_t>(_firstRelevantControlVertexIt, _ti));
   }
 }
 
@@ -1149,28 +1150,21 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::eval() const {
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
 inline typename _CLASS::point_t
-_CLASS::Evaluator<IMaximalDerivativeOrder>::evalD(int derivativeOrder) const {
-  return evalDGeneric(derivativeOrder);
-}
-
-_TEMPLATE
-template <int IMaximalDerivativeOrder>
-inline typename _CLASS::point_t
 _CLASS::Evaluator<IMaximalDerivativeOrder>::evalGeneric() const {
   static_assert(_CLASS::spline_t::manifold_t::getCanonicalConnection() ==
                     ::manifolds::CanonicalConnection::LEFT,
                 "Only Lie groups with canonical left multiplications are "
                 "supported here, yet.");
   const SplineOrderVector &cumulativeBi = getLocalCumulativeBi();
-  SegmentMapConstIterator it = _firstRelevantControlVertexIt;
-  const point_t *lastControlVertex_t = &it->second.getControlVertex();
+  auto range = this->getRange();
+  const point_t *lastControlVertex_t = range->front();
+
   point_t p = *lastControlVertex_t;
   tangent_vector_t vec;
 
   auto &manifold = _spline.getManifold();
   for (int i = 1, n = _spline.getSplineOrder(); i < n; i++) {
-    it++;
-    const point_t *nextControlVertex_t = &it->second.getControlVertex();
+    const point_t *nextControlVertex_t = range->next();
     manifold.logInto(*lastControlVertex_t, *nextControlVertex_t, vec);
     lastControlVertex_t = nextControlVertex_t;
     double d = cumulativeBi[i];
@@ -1181,30 +1175,6 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalGeneric() const {
   }
   return p;
 }
-
-//	_TEMPLATE
-//	template <int IMaximalDerivativeOrder>
-//	inline typename _CLASS::point_t
-//_CLASS::Evaluator<IMaximalDerivativeOrder>::evalDGeneric(int derivativeOrder)
-//const { 		SM_ASSERT_GE_LT_DBG(Exception, derivativeOrder, 0, 2, "only derivative
-//of order 0 and 1 are generically supported yet");
-//
-//		if(derivativeOrder == 0){
-//			return evalGeneric();
-//		}
-//
-//		const SplineOrderVector & cumulativeBi =
-//getLocalCumulativeBi(0); 		const SplineOrderVector & cumulativeBiD =
-//getLocalCumulativeBi(1);
-//
-//		SegmentMapConstIterator it = _firstRelevantControlVertexIt;
-//		const point_t * lastControlVertex_t = &
-//it->second.getControlVertex(); 		point_t p = *lastControlVertex_t; 		int n =
-//_spline.getSplineOrder(); 		tangent_vector_t vec, vecD;
-//
-//		//TODO implement generic evalD
-//		return p;
-//	}
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>

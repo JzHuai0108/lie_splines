@@ -463,7 +463,7 @@ void testEvaluateSo3Accel(
   int j = 0;
   std::stringstream ss;
   for (; it != itEnd; it++, j++) {
-    ss << "d_vel_d_knot" << j << "time" << t_ns << "N" << N;
+    ss << "d_vel_d_knot " << j << " time " << t_ns << " N " << N << "\n";
     J_a.setZero();
     long d = j - startVertexIndex;
     if (d >= 0 && d < N) {
