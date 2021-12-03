@@ -53,6 +53,32 @@ inline void _CLASS::computeControlVertexSequenceLinearCombinationInto(
 }
 
 _TEMPLATE
+template <enum _CLASS::IteratorPosition EPosition,
+          enum _CLASS::AddOrSet EAddOrSet, typename TCoefficientVector>
+inline void _CLASS::computeControlVertexSequenceLinearCombinationInto(
+    std::shared_ptr<VertexRange<point_t>> range, const TCoefficientVector &coefficients,
+    point_t &result) {
+
+  if (EPosition == IteratorPosition_end) {
+    range->decrementBack();
+  }
+
+  for (int start = EPosition == IteratorPosition_first
+                       ? 0
+                       : coefficients.size() - 1,
+           i = start,
+           end = EPosition == IteratorPosition_first ? coefficients.size() : -1;
+       i != end; stepIterator<EPosition>(i)) {
+    if (EAddOrSet == AddOrSet_add || i != start) {
+      result += coefficients[i] * range->template peek<EPosition == IteratorPosition_first>();
+    } else {
+      result = coefficients[i] * range->template peek<EPosition == IteratorPosition_first>();
+    }
+    range->template step<EPosition == IteratorPosition_first>();
+  }
+}
+
+_TEMPLATE
 typename _CLASS::point_t _CLASS::evalIntegral(const time_t &t1,
                                               const time_t &t2) const {
   if (t1 > t2)
@@ -137,7 +163,7 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalD(int derivativeOrder) const {
   if (derivativeOrder < this->_spline.getSplineOrder())
     computeControlVertexSequenceLinearCombinationInto<IteratorPosition_last,
                                                       AddOrSet_set>(
-        this->getLastRelevantSegmentIterator(),
+        this->getRange(),
         this->getLocalBi(derivativeOrder), rv);
   else
     rv.setZero();

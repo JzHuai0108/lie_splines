@@ -410,9 +410,23 @@ void testEvaluateSo3Vel(
   }
 }
 
+/**
+ * @brief test angular acceleration computation based on SO3 spline.
+ * @param spline
+ * @param t_ns
+ * @param parameters parameters for the control vertices
+ * @param firstUsedVertexIt pointer to the first segment in the spline which corresponds to parameters[0].
+ * @param numVertices how many vertices are in parameters?
+ */
 template <int N>
-void testEvaluateSo3Accel(
-    bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline, int64_t t_ns) {
+typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::angular_jacobian_t testEvaluateSo3Accel(
+    bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline, int64_t t_ns,
+    typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::scalar_t const
+        *const *parameters = NULL,
+    typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::
+        SegmentConstIterator firstUsedVertexIt = typename bsplines::SO3BSpline<
+            N, bsplines::NsecTimePolicy>::SegmentConstIterator(),
+    int numVertices = 0) {
   using VectorD =
       typename bsplines::SO3BSpline<N,
                                     bsplines::NsecTimePolicy>::tangent_vector_t;
@@ -428,7 +442,7 @@ void testEvaluateSo3Accel(
       typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::TYPE TSpline;
   using point_t = typename TSpline::point_t;
   typename TSpline::template Evaluator<3> eval =
-      spline.template getEvaluatorAt<3>(t_ns);
+      spline.template getEvaluatorAt<3>(t_ns, parameters, firstUsedVertexIt, numVertices);
   auto start = std::chrono::high_resolution_clock::now();
   const int maxIter = 1;
   for (int i = 0; i < maxIter; i++)
@@ -482,6 +496,7 @@ void testEvaluateSo3Accel(
         },
         x0);
   }
+  return J_accel;
 }
 
 TEST(SplineTest, UBSplineEvaluateKnots4) {
@@ -992,6 +1007,32 @@ TEST(SplineTest, SO3CUBSplineAccelerationKnots6) {
   for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
        t_ns += 1e8) {
     testEvaluateSo3Accel<N>(spline, t_ns);
+  }
+}
+
+TEST(SplineTest, ParameterizedSO3CUBSplineAccelerationKnots5) {
+  static constexpr int N = 5;
+  int64_t interval(2e9);
+  int64_t minTime = 100 * 1e9;
+  int validSegments = 3 * N - N + 1;
+  int64_t maxTime = minTime + validSegments * interval;
+  bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> spline;
+  spline.initRandomSpline(minTime, maxTime, validSegments, false, kUniform);
+
+  std::vector<bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::scalar_t *>
+      vectorList = spline.getControlVertexPointers();
+  bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::scalar_t *const
+      *parameters = &vectorList[0];
+  bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::SegmentConstIterator
+      firstUsedVertexIt = spline.getAbsoluteBegin();
+  size_t numVertices = spline.getNumKnots();
+  using jacobian_t = typename bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::angular_jacobian_t;
+  for (int64_t t_ns = spline.getMinTime(); t_ns < spline.getMaxTime();
+       t_ns += 1e8) {
+    jacobian_t jexternal = testEvaluateSo3Accel<N>(spline, t_ns, parameters, firstUsedVertexIt,
+                            numVertices);
+    jacobian_t jinternal = testEvaluateSo3Accel<N>(spline, t_ns);
+    EXPECT_TRUE(jexternal.isApprox(jinternal, 1e-8));
   }
 }
 

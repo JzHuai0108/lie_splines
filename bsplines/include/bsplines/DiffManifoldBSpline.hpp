@@ -61,6 +61,22 @@ public:
   virtual const point_t *back() const = 0;
   virtual const point_t *next() = 0;
   virtual const point_t *previous() = 0;
+  virtual void incrementFront() = 0;
+  virtual void decrementBack() = 0;
+
+  template <bool HEAD> const point_t &peek() const {
+    if (HEAD)
+      return *front();
+    else
+      return *back();
+  }
+  template <bool HEAD> void step() {
+    if (HEAD) {
+      incrementFront();
+    } else {
+      decrementBack();
+    }
+  }
   virtual bool hasNext() { return false; };
   virtual bool hasPrevious() { return false; };
 };
@@ -91,6 +107,14 @@ public:
   const point_t *previous() final {
     --lastUsedIndex_;
     return reinterpret_cast<const point_t *>(parameters_[lastUsedIndex_]);
+  }
+
+  void incrementFront() final {
+    ++firstUsedIndex_;
+  }
+
+  void decrementBack() final {
+    --lastUsedIndex_;
   }
 
   bool hasNext() final { return lastUsedIndex_ - firstUsedIndex_ >= 0; };
@@ -125,6 +149,14 @@ public:
   const point_t *previous() final {
     lastRelevantSegmentIt_--;
     return &lastRelevantSegmentIt_->getControlVertex();
+  }
+
+  void incrementFront() final {
+    firstRelevantSegmentIt_++;
+  }
+
+  void decrementBack() final {
+    lastRelevantSegmentIt_--;
   }
 
   bool hasNext() final {
@@ -407,6 +439,8 @@ public:
       int offset = 0);
 
   void print();
+
+  std::vector<scalar_t *> getControlVertexPointers();
 
   /**
    * Sets as much control vertices of the spline as contained in the

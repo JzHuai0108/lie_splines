@@ -209,6 +209,16 @@ void _CLASS::print() {
 }
 
 _TEMPLATE
+std::vector<typename _CLASS::scalar_t *> _CLASS::getControlVertexPointers() {
+  std::vector<scalar_t *> vertexPointers;
+  vertexPointers.reserve(_segments->size());
+  for (SegmentMapIterator it = _segments->begin(); it != _segments->end(); ++it) {
+    vertexPointers.push_back(it->second.getControlVertex().data());
+  }
+  return vertexPointers;
+}
+
+_TEMPLATE
 void _CLASS::setControlVertices(const Eigen::MatrixXd &controlVertices) {
   setControlVertices(controlVertices, getMinTime());
 }

@@ -58,6 +58,7 @@ namespace {
 typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE TestSpline;
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
+using PositionPriorT = bsplines::PositionPrior<TestSpline::SplineOrder, TestSpline::TimePolicy, TestSpline::scalar_t>;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
   ceres::Solver::Options options;
@@ -67,16 +68,14 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
   ceres::Solver::Summary summary;
   Solve(options, &problem, &summary);
-  std::cout << summary.FullReport() << std::endl;
+//  std::cout << summary.FullReport() << std::endl;
 
   return summary;
 }
 
-void addPositionMeasurement(ceres::Problem &problem, TestSpline &spline, double &sensorDelay,
+std::pair<PositionPriorT *, std::vector<double *>> addPositionMeasurement(ceres::Problem &problem, TestSpline &spline, double &sensorDelay,
                             spline_time_t measurementTime, const Eigen::Vector3d &pW) {
-  using PositionPriorT = bsplines::PositionPrior<TestSpline::SplineOrder, TestSpline::TimePolicy, TestSpline::scalar_t>;
   PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
-
   // find the necessary vertices
   spline_duration_t buffer(0.5e9);
   spline_duration_t delay(sensorDelay);
@@ -113,10 +112,11 @@ void addPositionMeasurement(ceres::Problem &problem, TestSpline &spline, double 
       jacPointers[i] = jacs[i].data();
     }
     pp->Evaluate(&vec[0], residual.data(), jacPointers);
-    std::cerr << "residual " << residual.transpose() << std::endl;
+//    std::cout << "initial residual " << residual.transpose() << std::endl;
 
     delete []jacPointers;
   }
+  return std::make_pair(pp, vec);
 }
 } // embedded namespace
 
@@ -145,7 +145,7 @@ TEST(EuclideanBSplineCeresTestSuite, OneSegment) {
   bsplines::BSplineFitter<TestSpline>::initUniformSpline(
       rbspline, timesV, interpolationPointsV, numberOfSegments, lambda,
       bsplines::FittingBackend::DENSE);
-  rbspline.print();
+//  rbspline.print();
 
   ceres::Problem problem;
   int count = 0;
@@ -158,14 +158,24 @@ TEST(EuclideanBSplineCeresTestSuite, OneSegment) {
   double sensorDelay = spline_duration_t(0.2e9);
   problem.AddParameterBlock(&sensorDelay, 1);
   Eigen::Vector3d pW(1.0, 1.0, 1.0);
-  for (int i = 0; i < 1; ++i) {
-    addPositionMeasurement(problem, rbspline, sensorDelay,
+  std::vector<PositionPriorT*> positionMeasurements;
+  std::vector<std::vector<double*>> parameters;
+  int numObservations = 1;
+  for (int i = 0; i < numObservations; ++i) {
+    std::pair<PositionPriorT *, std::vector<double *>> res = addPositionMeasurement(problem, rbspline, sensorDelay,
                            minTime - sensorDelay + 0.5 * duration + i * 100, pW);
+    positionMeasurements.push_back(res.first);
+    parameters.emplace_back(res.second);
   }
 
   optimize(problem);
 
-  rbspline.print();
+//  rbspline.print();
+  for (int i = 0; i < numObservations; ++i) {
+    Eigen::Vector3d residual;
+    positionMeasurements[i]->Evaluate(&parameters[i][0], residual.data(), NULL);
+    EXPECT_LT(residual.lpNorm<Eigen::Infinity>(), 1e-4);
+  }
 }
 
 TEST(EigenTestSuite, reinterpretCast) {
@@ -185,20 +195,20 @@ TEST(EigenTestSuite, reinterpretCast) {
   Eigen::Matrix<double, D, 1> *vp2 =
       reinterpret_cast<Eigen::Matrix<double, D, 1> *>(a);
   for (int i = 0; i < D; ++i) {
-    EXPECT_EQ(vp1[i], p[i]);
-    EXPECT_EQ(vp2[i], a[i]);
+    EXPECT_EQ((*vp1)[i], p[i]);
+    EXPECT_EQ((*vp2)[i], a[i]);
   }
 
   (*vp2)[0] = 10;
   (*vp2)[1] = 20;
   (*vp2)[2] = 30;
   for (int i = 0; i < D; ++i) {
-    EXPECT_EQ(vp2[i], a[i]);
+    EXPECT_EQ((*vp2)[i], a[i]);
   }
 
   Eigen::Matrix<double, D, 1> c = *vp2;
   for (int i = 0; i < D; ++i) {
-    EXPECT_EQ(vp2[i], c[i]);
+    EXPECT_EQ((*vp2)[i], c[i]);
   }
   delete[] a;
 }
