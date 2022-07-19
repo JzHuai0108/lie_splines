@@ -1,10 +1,10 @@
-#include "bsplines_ceres/VimapContainer.h"
+#include "vio/VimapContainer.h"
 
 #include <iostream>
 #include <string>
 
-#include "bsplines_ceres/removeFromVector.hpp"
-#include "bsplines_ceres/sort.h"
+#include "vio/removeFromVector.hpp"
+#include "vio/sort.h"
 
 namespace vio {
 bool CornersInImage::equal(const CornersInImage& rhs) const {

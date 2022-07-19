@@ -1,4 +1,4 @@
-#include "bsplines_ceres/derivedLinePatterns.h"
+#include "vio/derivedLinePatterns.h"
 #include <iomanip>
 #include <sstream>
 #include <string>
