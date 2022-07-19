@@ -1,6 +1,6 @@
 
 #include <bsplines_ceres/SO3RelMotion.hpp>
-
+#include <bsplines_ceres/ImuFactors.hpp>
 #include <bsplines/BSplineFitter.hpp>
 #include <sm/eigen/NumericalDiff.hpp>
 #include <sm/eigen/gtest.hpp>
@@ -501,7 +501,8 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
 
   double sensorDelay = 0;
   //Eigen::Matrix<double,8,1> distortion(458.654,457.296,-0.28340811,0.07395907,0.00019359,1.76187114*1e-5,367.215,248.375);
-  Eigen::Matrix<double,8,1> distortion(458.654,457.296,0,0,0,0,367.215,248.375);
+  Eigen::Matrix<double,8,1> distortion;
+  distortion << 458.654,457.296,0,0,0,0,367.215,248.375;
   Eigen::Matrix<double,4,4> TBC;
   TBC(0,0)= 0.0148655429818; TBC(0,1)= -0.999880929698;TBC(0,2)= 0.00414029679422; TBC(0,3)= -0.0216401454975 ;
   TBC(1,0)= 0.999557249008; TBC(1,1)= 0.0149672133247;TBC(1,2)= 0.025715529948; TBC(1,3)= -0.064676986768 ;
@@ -651,15 +652,13 @@ TEST(StereoInertialTestSuite, OneSegment) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4 , temp);
   }
   for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd(); iter++, count++) {
-      //bsplines::RotationLocalParamization* temp=new bsplines::RotationLocalParamization();
     problem.AddParameterBlock(iter->getControlVertex().data(), 3 );
-    //delete temp;
   }
   //ASSERT_EQ(count, TestSpline::SplineOrder * 2);
 
   double sensorDelay = 0;
-  //Eigen::Matrix<double,8,1> distortion(458.654,457.296,-0.28340811,0.07395907,0.00019359,1.76187114*1e-5,367.215,248.375);
-  Eigen::Matrix<double,8,1> distortion(458.654,457.296,0,0,0,0,367.215,248.375);
+  Eigen::Matrix<double,8,1> distortion;
+  distortion << 458.654,457.296,0,0,0,0,367.215,248.375;
   // camera extrinsics with repect to the body frame in MH03
   Eigen::Matrix<double,4,4> TBC;
   TBC(0,0)= 0.0148655429818; TBC(0,1)= -0.999880929698;TBC(0,2)= 0.00414029679422; TBC(0,3)= -0.0216401454975 ;
@@ -812,7 +811,8 @@ TEST(ReprojectionErrorTestSuite, OneSegment3) {
   //这个函数的作用到底是什么呢？addparameterblock的作用是什么？？
 
   double sensorDelay = 0;
-  Eigen::Matrix<double,8,1> distortion(458.654,457.296,0.0,0.0,0.0,0.0,367.215,248.375);
+  Eigen::Matrix<double,8,1> distortion;
+  distortion << 458.654,457.296,0.0,0.0,0.0,0.0,367.215,248.375;
   Eigen::Matrix<double,4,4> TBC;
   TBC(0,0)= 0.0148655429818; TBC(0,1)= -0.999880929698;TBC(0,2)= 0.00414029679422; TBC(0,3)= -0.0216401454975 ;
   TBC(1,0)= 0.999557249008; TBC(1,1)= 0.0149672133247;TBC(1,2)= 0.025715529948; TBC(1,3)= -0.064676986768 ;
