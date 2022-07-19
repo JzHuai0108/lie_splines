@@ -480,6 +480,17 @@ TEST(EuclideanBSplineTestSuite, testDiffManifoldBSplineFittingNsecTime) {
   testDiffManifoldBSplineFitting<TestSplineNsecTime>(numberOfSegments);
 }
 
+TEST(EuclideanBSplineTestSuite, getEvaluatorAt) {
+  // Euclidean B spline initialize B spline splineA,
+  // copy splineA to splineB
+  // choose some random parameters for some vertices
+  // rewrite A's some vertices with these parameters
+  // splineA.getEvaluatorAt(order, timestamp)
+  // splineB.getEvaluatorAt(order, timestamp, parameters, firstrelevantsegment, numvertices);
+  // compare the evalutor results from A and B
+  // expect they are the very close.
+}
+
 TEST(EuclideanBSplineTestSuite,
      testDiffManifoldBSplineFittingDenseSparseAgree) {
   const int numberOfSegments = 1;

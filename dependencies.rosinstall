@@ -22,3 +22,6 @@
 - git:
     local-name: ceres_catkin
     uri: https://github.com/ethz-asl/ceres_catkin.git
+- git:
+    local-name: vio_common
+    uri: https://github.com/JzHuai0108/vio_common.git

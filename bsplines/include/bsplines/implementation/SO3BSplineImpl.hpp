@@ -651,16 +651,40 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
     jacobian.resize(dim, dim * splineOrder);
 
   const auto &geo = this->_spline.getManifold();
+
+  //std::cout << "geo:" << geo << std::endl;
+
   auto range = this->getRange();
+
+  //std::cout << "range:" << range << std::endl;
+
   const point_t *lastControlVertex = range->front();
 
   point_t res = *lastControlVertex;
+
+  //std::cout << "res:" << res << std::endl;
+
   min_matrix_t J_helper;
   J_helper.setIdentity();
+
+
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+
+  //std::cout << "coeff:" << coeff << std::endl;
+
   for (int i = 0; i < splineOrder - 1; i++) {
+
+      //std::cout << "i:" << i << std::endl;
+
     auto block = jacobian.block(0, i * dim, dim, dim);
+
+    //std::cout << "block:" << block << std::endl;
+
+
     const point_t p0 = *lastControlVertex;
+
+    //std::cout << "p0:" << p0 << std::endl;
+
     const point_t *nextControlVertex = range->next();
     tangent_vector_t delta;
     geo.logInto(*lastControlVertex, *nextControlVertex, delta);

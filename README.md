@@ -6,6 +6,11 @@ aslam_splines
 B-spline implementations usable as design variables and expression sources for aslam_optimizer (https://github.com/ethz-asl/aslam_optimizer)
 
 ## Build from source
+### Dependencies
+
+```
+sudo apt-get install libgoogle-glog-dev
+```
 
 ### Workspace - OSX / Ubuntu 16.04 / Ubuntu 14.04
 ```bash
@@ -21,12 +26,13 @@ catkin config --cmake-args -DCMAKE_BUILD_TYPE=Release
 # Clone the repositories and its dependencies.
 cd src
 git clone --recursive https://bitbucket.org/JzHuai0108/aslam_splines.git
+
 wstool init
 wstool merge aslam_splines/dependencies.rosinstall
 wstool update -j 8
 
 cd ..
-catkin build bsplines bsplines_python
+catkin build bsplines bsplines_ceres bsplines_python
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
 catkin build --make-args tests -- bsplines bsplines_python # Build tests
@@ -45,7 +51,7 @@ source $CATKIN_WS/devel/setup.bash
 
 ```
 Open the CMakeLists.txt in bsplines/,
-Set the build directory to $CATKIN_WS/build/bsplines for Debug, Release, ReleaseWithDebInfo settings,
+Set the build directory to $CATKIN_WS/build/bsplines for Debug, Release, RelWithDebInfo settings,
 Then QtCreator will find the necessary cmake components for the project.
 If some packages are missing or not found, e.g., catkin_simple, clean the workspace via
 ```

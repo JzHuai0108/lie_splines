@@ -7,6 +7,7 @@
 
 #include "../NumericIntegrator.hpp"
 #include "DiffManifoldBSplineTools.hpp"
+#include<iostream>
 
 namespace bsplines {
 

@@ -4,6 +4,8 @@
 
 using namespace bsplines;
 using namespace boost::python;
+using namespace std;
+using namespace placeholders;
 
   // Function wrappers turn std::pairs into tuples.
 boost::python::tuple timeInterval1(const bsplines::BSpline * bs)
