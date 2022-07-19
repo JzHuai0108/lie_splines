@@ -481,7 +481,7 @@ TEST(EuclideanBSplineTestSuite, testDiffManifoldBSplineFittingNsecTime) {
 }
 
 TEST(EuclideanBSplineTestSuite, getEvaluatorAt) {
-  // Euclidean B spline initialize B spline splineA,
+  // initialize B spline splineA,
   // copy splineA to splineB
   // choose some random parameters for some vertices
   // rewrite A's some vertices with these parameters
@@ -489,6 +489,60 @@ TEST(EuclideanBSplineTestSuite, getEvaluatorAt) {
   // splineB.getEvaluatorAt(order, timestamp, parameters, firstrelevantsegment, numvertices);
   // compare the evalutor results from A and B
   // expect they are the very close.
+  constexpr int DIM = 4;
+  constexpr int N = 5;
+  constexpr bool kUniform = false;
+
+  int64_t interval(2e9);
+  int64_t minTime = 100 * 1e9;
+  int validSegments = 3 * N - N + 1;
+  int64_t maxTime = minTime + validSegments * interval;
+  bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> splineA;
+  splineA.initRandomSpline(minTime, maxTime,validSegments, false, kUniform);
+  bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> splineB = splineA;
+
+  double **parameters = new double*[N];
+  for(int i = 0; i < N; i++){
+      parameters[i] = new double[DIM]();
+  }
+  auto& manifold = splineA.getManifold();
+  for(int i = 0; i < N; i++){
+      bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::TYPE::point_t random_val;
+      manifold.randomizePoint(random_val);
+      for(int j = 0; j < DIM; j++){
+          parameters[i][j] = random_val[j];
+      }
+  }
+  int64_t measurement_time = minTime + 8 * interval;
+  bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator tiA = splineA.getSegmentIterator(measurement_time);
+  bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItA(splineA.getFirstRelevantSegmentByLast(tiA));
+  auto end = tiA;
+  end++;
+  int index = 0;
+  for(auto it = firstRelevantControlVertexItA; it!= end; ++it){
+      it->getControlVertex() = Eigen::Map<bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::TYPE::point_t>(parameters[index]);
+      index++;
+  }
+
+  bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator tiB = splineB.getSegmentIterator(measurement_time);
+  bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItB(splineB.getFirstRelevantSegmentByLast(tiB));
+  auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters,firstRelevantControlVertexItB,N);
+  auto evaluatorA = splineA.template getEvaluatorAt<2>(measurement_time);
+
+  for (int i = 0; i <= 2; ++i) {
+    bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::TYPE::point_t A, B;
+    A = evaluatorA.evalD(i);
+    B = evaluatorB.evalD(i);
+    EXPECT_TRUE(A.isApprox(B)) << "Order " << i << " A:" << A.transpose() << " B:" << B.transpose();
+    bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::TYPE::full_jacobian_t C, D;
+    evaluatorA.evalJacobian(i, C);
+    evaluatorB.evalJacobian(i, D);
+    EXPECT_TRUE(C.isApprox(D)) << "Order " << i << " C:" << C << " D:" << D;
+  }
+  for(int i = 0; i < N; i++){
+    delete[] parameters[i];
+  }
+  delete[] parameters;
 }
 
 TEST(EuclideanBSplineTestSuite,

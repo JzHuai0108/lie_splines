@@ -4,7 +4,7 @@
 #include <bsplines/BSplineFitter.hpp>
 #include <sm/eigen/NumericalDiff.hpp>
 #include <sm/eigen/gtest.hpp>
-#include <bsplines_ceres/VimapContainer.h>
+#include <vio/VimapContainer.h>
 #include <gtest/gtest.h>
 #include <bsplines_ceres/SO3RelMotion.hpp>
 #include <cstdlib>
