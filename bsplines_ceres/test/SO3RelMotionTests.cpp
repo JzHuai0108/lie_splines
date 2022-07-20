@@ -592,7 +592,7 @@ TEST(StereoInertialTestSuite, OneSegment) {
       t.push_back(vmap->vertices()[i].time_ns);
   }
   //int numberOfSegments=100;
-  int numberOfSegments=10 * 132;
+  int numberOfSegments=10 * 115;
   std::vector<TestSplineSO3::point_t, Eigen::aligned_allocator<TestSplineSO3::point_t>> tempR;
   for(size_t i=0;i<vmap->vertices().size();i++){
       double noise = gauss_rand(0,0.017);
@@ -721,8 +721,6 @@ TEST(StereoInertialTestSuite, OneSegment) {
           continue;
       }
       Eigen::Vector3d ma = vmap->imuData()[i].a_;
-      double noise = gauss_rand(0,1e-3);
-      ma[0] += noise; ma[1] += noise; ma[2] += noise;
       std::pair<AccelT*, std::vector<double*>> res = addAccelMeasurement(problem,splineR,splineT,measurementTime,ma);
   }
 

@@ -62,6 +62,7 @@ public:
         Eigen::Matrix<TScalar,3,1> g(0,0,-G_constant);
         Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb + g); // huai: a_wb - g; where are biases?
         res = predicted_a - measured_a;
+        std::cout<<"res="<<res<<std::endl;
 
         //计算R、T的雅可比矩阵
         if(jacobians){
