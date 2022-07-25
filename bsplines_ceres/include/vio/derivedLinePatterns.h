@@ -388,18 +388,16 @@ void loadCsvData(
   std::cout << "reader" << std::endl;
   CsvReader reader(csvFile, std::shared_ptr<LinePattern>(new Pattern()),
                    headerLines);
-  std::cout << "get next" << std::endl;
   while (reader.getNextObservation()) {
-    std::cout << "get time" << std::endl;
     double time = reader.currentRow()->timestamp();
     if (time < startTime) continue;
     if (time > finishTime) break;
-    std::cout << "push back row " << (*reader.currentRow()) << std::endl;
+//    std::cout << "push back row " << (*reader.currentRow()) << std::endl;
     auto ptr = std::static_pointer_cast<const Pattern>(reader.currentRow());
-    std::cout << "cast:" << ptr << ". val " << *ptr << "." << std::endl;
+//    std::cout << "cast:" << ptr << ". val " << *ptr << "." << std::endl;
     csvData.push_back(
         *std::static_pointer_cast<const Pattern>(reader.currentRow()));
-    std::cout << "last row " << std::endl;
+//    std::cout << "last row " << std::endl;
   }
 }
 

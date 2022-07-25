@@ -251,7 +251,8 @@ public:
       predicted_z[1]=y_dis;
       Eigen::Map<Eigen::Vector2d> res(residuals);
       res = predicted_z-measured_z_;
-      std::cout<<"res_reprojection:"<<res<<std::endl;
+
+//      std::cout<<"res_reprojection:"<<res.transpose()<<std::endl;
 
       Eigen::Matrix2d covariance ;
       covariance(0,0) = 4; covariance(0,1) = 0;
@@ -261,15 +262,7 @@ public:
       Eigen::LLT<Eigen::Matrix2d> lltofinformation(information);
       Eigen::Matrix2d squareRootinformation;
       squareRootinformation = lltofinformation.matrixL().transpose();
-      res = squareRootinformation * res ;
-
-      /*double noise = gauss_rand(0,2);
-      res[0] += noise;
-      res[1] += noise;*/
-
-
-       //std::cout<<"error occur after middle 1!"<<std::endl;
-
+      res = squareRootinformation * res;
 
 
       //接下来计算R、T的雅可比矩阵
@@ -325,12 +318,8 @@ public:
             testtemp = r1 * r3 * Cin * R_WB * Xinv ;
             //std::cout<<"testtemp:"<<testtemp<<std::endl;
             j = squareRootinformation * r1 * r3 * Cin * R_BC * R_WB * Xinv * jacs.template block<3, 3>(0, 3 * k);
-            //std::cout<<"j: "<<j<<std::endl<<std::endl;
-            Eigen::Matrix<TScalar,3,4> I;
-            I(0,0)=1; I(0,1)=0; I(0,2)=0; I(0,3)=0;
-            I(1,0)=0; I(1,1)=1; I(1,2)=0; I(1,3)=0;
-            I(2,0)=0; I(2,1)=0; I(2,2)=1; I(2,3)=0;
-            jR2=j * I;
+            jR2.template leftCols<3>() = j;
+            jR2.template col(3).setZero();
           }
         }
         for (; i < numControlVerticesR; ++i) {
@@ -399,7 +388,7 @@ public:
 
     void EvaluateNumericJacobian(TScalar **parameters, TScalar *residuals,
                                  TScalar **jacobians) const {
-        Evaluate(parameters, residuals,jacobians);
+        Evaluate(parameters, residuals, nullptr);
         const double initial_res_x = residuals[0];
         const double initial_res_y = residuals[1];
         const double eps = 1e-5;
@@ -409,7 +398,7 @@ public:
                 jacobians[i]);
             for (int k = 0 ; k < 3 ; k++) {
                 Eigen::Vector4d qblock (parameters[i][0],parameters[i][1],parameters[i][2],parameters[i][3]);
-                std::cout<<"q_block:"<<qblock<<std::endl;
+//                std::cout<<"q_block:"<<qblock.transpose()<<std::endl;
                 Eigen::Matrix<TScalar, 2, 1> residualplus;
                 Eigen::Vector4d oldvalue ;
                 oldvalue(0) = parameters[i][0];

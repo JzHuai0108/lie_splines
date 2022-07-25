@@ -14,7 +14,7 @@ bool CsvReader::getNextObservation() {
       return false;
     }
     std::stringstream line_str(tempStr);
-    std::cout << "pattern before " << *pattern_ << std::endl;
+//    std::cout << "pattern before " << *pattern_ << std::endl;
     line_str >> (*pattern_);
     return true;
   } else {
