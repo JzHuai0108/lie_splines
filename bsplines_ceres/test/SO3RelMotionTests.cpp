@@ -93,7 +93,7 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
   return summary;
 }
-std::pair<ReprojectionT *,std::vector<double *>> addPositionMeasurementSO3(ceres::Problem &problem,TestSplineSO3 &splineR,
+std::pair<ReprojectionT *,std::vector<double *>> addReprojectionFactor(ceres::Problem &problem,TestSplineSO3 &splineR,
                                                                            TestSpline &splineT,
                                                                            double &sensorDelay,
                                                                            Eigen::Vector3d &vectorX,
@@ -198,47 +198,11 @@ std::pair<ReprojectionT *,std::vector<double *>> addPositionMeasurementSO3(ceres
       RT->Evaluate(&vec[0], residual.data(), jacPointers);
       RT->EvaluateNumericJacobian(&vec[0], residualNumeric.data() , jacPointersNumeric);
 
-      for(int i = 0; i < 4 ; i++){
-          //std::cout<<"jacobians[i]:   "<<std::endl;
-          std::cout<<"jacobians"<<i<<":"<<std::endl;
-          for(size_t j=0; j < 4 ; j++){
-              std::cout<<jacPointers[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
-          for(size_t j=4; j < 8; j++){
-              std::cout<<jacPointers[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
-          std::cout<<"jacobiansNumeric"<<i<<":"<<std::endl;
-          for(size_t j=0; j < 4 ; j++){
-              std::cout<<jacPointersNumeric[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
-          for(size_t j=4; j < 8 ; j++){
-              std::cout<<jacPointersNumeric[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
+      for(int i = 0; i < 4 ; i++) {
+          EXPECT_TRUE(jacsR[i].isApprox(jacsNumericR[i], 1e-3)) << "rot jac " << i << "\n" << jacsR[i] << "\nnumeric\n" << jacsNumericR[i];
       }
-      for(int i = 4; i < 8 ; i++){
-          //std::cout<<"jacobians[i]:   "<<std::endl;
-          std::cout<<"jacobians"<<i<<":"<<std::endl;
-          for(size_t j=0; j < 3 ; j++){
-              std::cout<<jacPointers[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
-          for(size_t j=3; j < 6; j++){
-              std::cout<<jacPointers[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
-          std::cout<<"jacobiansNumeric"<<i<<":"<<std::endl;
-          for(size_t j=0; j < 3 ; j++){
-              std::cout<<jacPointersNumeric[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
-          for(size_t j=3; j < 6 ; j++){
-              std::cout<<jacPointersNumeric[i][j]<<"  ";
-          }
-          std::cout<<std::endl;
+      for(int i = 0; i < 4; i++) {
+          EXPECT_TRUE(jacsT[i].isApprox(jacsNumericT[i], 1e-3)) << "trans jac " << i << "\n" << jacsT[i] << "\nnumeric\n" << jacsNumericT[i];
       }
 
       delete []jacPointers;
@@ -407,7 +371,8 @@ TEST(EuclideanBSplineCeresTestSuite, OneSegment) {
       std::cout<<std::endl;
   }
 }
-TEST(ReprojectionErrorTestSuite, OneSegment2) {
+
+TEST(ReprojectionErrorTestSuite, LoadVimap) {
     std::string folder="/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH03";
     std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
     std::cout << "folder " << folder << std::endl;
@@ -415,7 +380,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment2) {
     std::cout << "load done!" << std::endl;
 }
 
-TEST(ReprojectionErrorTestSuite, OneSegment) {
+TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
   TestSpline splineT;
   TestSplineSO3 splineR;
   unsigned seed;
@@ -494,9 +459,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4 , temp);
   }
   for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd(); iter++, count++) {
-      //bsplines::RotationLocalParamization* temp=new bsplines::RotationLocalParamization();
     problem.AddParameterBlock(iter->getControlVertex().data(), 3 );
-    //delete temp;
   }
   //ASSERT_EQ(count, TestSpline::SplineOrder * 2);
 
@@ -509,8 +472,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
   TBC(1,0)= 0.999557249008; TBC(1,1)= 0.0149672133247;TBC(1,2)= 0.025715529948; TBC(1,3)= -0.064676986768 ;
   TBC(2,0)= -0.0257744366974; TBC(2,1)= 0.00375618835797;TBC(2,2)= 0.999660727178; TBC(2,3)= 0.00981073058949 ;
   TBC(3,0)= 0.0; TBC(3,1)= 0.0;TBC(3,2)= 0.0; TBC(3,3)= 1.0 ;
-  TBC=TBC.transpose().eval();
-  //TBC.setIdentity();
+  TBC=TBC.inverse().eval();
   Eigen::Matrix<double,3,3> RBC=TBC.block(0,0,3,3);
   Eigen::Matrix<double,3,1> tBC=TBC.block(0,3,3,1);
 
@@ -544,7 +506,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
               }
           }
           //Eigen::Map<Eigen::Vector3d> VectorXMap(VectorX);
-          std::pair<ReprojectionT *, std::vector<double *>> res=addPositionMeasurementSO3(problem, splineR, splineT, sensorDelay,
+          std::pair<ReprojectionT *, std::vector<double *>> res=addReprojectionFactor(problem, splineR, splineT, sensorDelay,
                                                                 *VectorX, distortion,RBC,tBC, measurementTime, mz);
 
           positionMeasurements.push_back(res.first);
@@ -574,7 +536,8 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
   }
   outcsv1.close();
 }
-TEST(StereoInertialTestSuite, OneSegment) {
+
+TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   TestSpline splineT;
   TestSplineSO3 splineR;
   unsigned seed;
@@ -745,7 +708,7 @@ TEST(StereoInertialTestSuite, OneSegment) {
               }
           }
           //Eigen::Map<Eigen::Vector3d> VectorXMap(VectorX);
-          std::pair<ReprojectionT *, std::vector<double *>> res=addPositionMeasurementSO3(problem, splineR, splineT, sensorDelay,
+          std::pair<ReprojectionT *, std::vector<double *>> res=addReprojectionFactor(problem, splineR, splineT, sensorDelay,
                                                                 *VectorX, distortion,RBC,tBC, measurementTime, mz);
 
           positionMeasurements.push_back(res.first);
@@ -795,7 +758,8 @@ TEST(StereoInertialTestSuite, OneSegment) {
   }
   outcsv1.close();
 }
-TEST(ReprojectionErrorTestSuite, OneSegment3) {
+
+TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
   TestSplineSO3 RSpline;
   TestSpline rbspline;
   std::vector<spline_time_t> timesV;
@@ -907,7 +871,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment3) {
           (*VectorX)[0] = X[0] + noise; (*VectorX)[1] = X[1] + noise; (*VectorX)[2] = X[2] + noise;
           VectorXArray.push_back(VectorX);
           //Eigen::Map<Eigen::Vector3d> VectorXMap(VectorX);
-          std::pair<ReprojectionT *, std::vector<double *>> res = addPositionMeasurementSO3(problem, RSpline , rbspline, sensorDelay,
+          std::pair<ReprojectionT *, std::vector<double *>> res = addReprojectionFactor(problem, RSpline , rbspline, sensorDelay,
                                                                 *VectorX, distortion,RBC,tBC, measurementTime, tempMz);
       }
     //positionMeasurements.push_back(res.first);

@@ -289,14 +289,10 @@ public:
         //雅可比矩阵的大小问题？在这里为什么是3，3*splineOrder？
         Eigen::Matrix<TScalar, 3, 3 * 4> jacs;
 
-        //std::cout<<"error occur at 1234"<<std::endl;
-
         //typename So3Spline::angular_jacobian_t J_spline;
         evaluatorR.evalJacobian(jacs);
 
         //std::cout<<"error occur at 123!"<<std::endl;
-
-        Eigen::Matrix<TScalar, 4, 1> vel = evaluatorR.evalD(1);
         int k = 0;
         for (; i < firstRelevantIndexR + 4; ++i, ++k) {
           if (jacobians[i]) {
@@ -344,16 +340,8 @@ public:
             jR3.setZero();
           }
         }
-        //这是什么意思？？
-        /*if (jacobians[i]) {
-          Eigen::Map<Eigen::Matrix<TScalar, 3, 1>> j(jacobians[i]);
-          j = vel;
-        }*/
 
         //然后计算T的
-
-        //std::cout<<"error occur after mid 12!"<<std::endl;
-
         int numControlVerticesT = sensorParameterIndexEu_;
         int firstRelevantIndexT = std::distance(
             firstVertexItEu_, evaluatorT.getFirstRelevantSegmentIterator());
@@ -368,10 +356,8 @@ public:
             jT1.setZero();
           }
         }
-        //雅可比矩阵的大小问题？在这里为什么是3，3*splineOrder？
         Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacsT;
         evaluatorT.evalJacobian(0,jacsT);
-        Eigen::Matrix<TScalar, 3, 1> velT = evaluatorT.evalD(1);
         k = 0;
         for (; i < firstRelevantIndexT + current + 4; ++i, ++k) {
           if (jacobians[i]) {
@@ -407,11 +393,6 @@ public:
             jT3.setZero();
           }
         }
-        //这是什么意思？？
-        /*if (jacobians[i]) {
-          Eigen::Map<Eigen::Matrix<TScalar, 3, 1>> j(jacobians[i]);
-          j = vel;
-        }*/
       }
       return true;
     }
@@ -424,8 +405,8 @@ public:
         const double eps = 1e-5;
 
         for (size_t i=0 ; i < 4 ; i++){
-
-
+            Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jT(
+                jacobians[i]);
             for (int k = 0 ; k < 3 ; k++) {
                 Eigen::Vector4d qblock (parameters[i][0],parameters[i][1],parameters[i][2],parameters[i][3]);
                 std::cout<<"q_block:"<<qblock<<std::endl;
@@ -445,8 +426,7 @@ public:
                 parameters[i][2] = qblock(2);
                 parameters[i][3] = qblock(3);
                 Evaluate(parameters,residualplus.data(),nullptr);
-               Eigen::Map<Eigen::Matrix<TScalar, 2, 4 , Eigen::RowMajor>> jT(
-                   jacobians[i]);
+
                Eigen::Matrix<TScalar,2,1> temp;
                //std::cout<<"residualplus:"<<residualplus[0]<<" "<<residualplus[1]<<std::endl;
                temp(0,0)=(residualplus[0]-initial_res_x)/eps;
@@ -457,23 +437,17 @@ public:
                parameters[i][1] = oldvalue(1);
                parameters[i][2] = oldvalue(2);
                parameters[i][3] = oldvalue(3);
-
-               //temp(0,0) = 0;
-               //temp(1,0) = 0;
-               //jT.col(4) = temp;
-               std::cout<<jacobians[i][0]<<" "<<jacobians[i][1]<<" "<<jacobians[i][2]<<" "<<jacobians[i][3]<<std::endl;
-               std::cout<<jacobians[i][4]<<" "<<jacobians[i][5]<<" "<<jacobians[i][6]<<" "<<jacobians[i][7]<<std::endl;
             }
         }
         for (size_t i = 4 ; i < 8 ; i++) {
             TScalar* block = parameters[i];
+            Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT(
+                jacobians[i]);
             for (size_t j=0 ; j < 3 ; j++) {
                 block[j] += eps;
                 Eigen::Matrix<TScalar, 2, 1> residualplus;
 
                 Evaluate(parameters, residualplus.data(),nullptr);
-                Eigen::Map<Eigen::Matrix<TScalar, 2, 3 , Eigen::RowMajor>> jT(
-                    jacobians[i]);
                 Eigen::Matrix<TScalar,2,1> temp;
                 temp(0,0)=(residualplus[0]-initial_res_x)/eps;
                 temp(1,0)=(residualplus[1]-initial_res_y)/eps;
