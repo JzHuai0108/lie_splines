@@ -49,9 +49,12 @@ public:
         auto evaluatorR = spline_.template getEvaluatorAt<2>(measurementTime_,parameters,firstVertexItSO3_,4);
         auto evaluatorT = euspline_.template getEvaluatorAt<2>(measurementTime_,parameters+4,firstVertexItEu_,4);
         //accbias = parameters[xx];
-        std::cout<<"enter evaluate!"<<std::endl;
+        //std::cout<<"enter evaluate!"<<std::endl;
         typename spline_t::point_t R = evaluatorR.eval();
+        typename Euspline_t::point_t T = evaluatorT.evalD(0);
         typename Euspline_t::point_t a = evaluatorT.evalD(2);
+        //std::cout<<"T:"<<T<<std::endl;
+        //std::cout<<"a:"<<a<<std::endl;
 
         Eigen::Matrix<TScalar,3,1> a_wb(a[0],a[1],a[2]);
         Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
@@ -60,8 +63,11 @@ public:
         Eigen::Map<Eigen::Vector3d> res(residuals);
         constexpr double G_constant = 9.80665;
         Eigen::Matrix<TScalar,3,1> g(0,0,-G_constant);
-        Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb + g); // huai: a_wb - g; where are biases?
+        Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - g); // huai: a_wb - g; where are biases?
+        //std::cout<<"R_WB.transpose():"<<R_WB.transpose()<<std::endl;
+        //std::cout<<"predicted_a:"<<predicted_a<<std::endl;
         res = predicted_a - measured_a;
+        //std::cout<<"measuer_a"<<measured_a<<std::endl;
         std::cout<<"res="<<res<<std::endl;
 
         //计算R、T的雅可比矩阵
@@ -85,7 +91,7 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,4,Eigen::RowMajor>> jR2(
                                 jacobians[i]);
-                    Eigen::Matrix<TScalar,3,1> acc_tmp = a_wb + g;
+                    Eigen::Matrix<TScalar,3,1> acc_tmp = a_wb - g;
                     Eigen::Matrix3d ainv(3,3);
                     ainv(0,0) = 0; ainv(0,1) = (-1) * acc_tmp[2]; ainv(0,2) = acc_tmp[1];
                     ainv(1,0) = acc_tmp[2]; ainv(1,1) = 0; ainv(1,2) = (-1) * acc_tmp[0];
@@ -140,6 +146,7 @@ public:
         }
         return true;
     }
+    ::ceres::LossFunction *cauchyLossFunctionPtr_;
 private:
     time_t measurementTime_; //time of measurement in sensor clock
     Eigen::Matrix<TScalar,3,1> measured_a;

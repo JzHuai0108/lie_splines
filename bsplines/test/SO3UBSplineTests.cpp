@@ -567,8 +567,8 @@ TEST(SplineTest, getEvaluatorAt) {
   auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters,firstRelevantControlVertexItB,N);
   auto evaluatorA = splineA.template getEvaluatorAt<2>(measurement_time);
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::TYPE::point_t A, B;
-  A = evaluatorA.eval();
-  B = evaluatorB.eval();
+  A = evaluatorA.evalD(2);
+  B = evaluatorB.evalD(2);
   EXPECT_TRUE(A.isApprox(B));
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::TYPE::angular_jacobian_t ja, jb;
   evaluatorA.evalJacobian(ja);

@@ -166,7 +166,7 @@ std::pair<ReprojectionT *,std::vector<double *>> addPositionMeasurementSO3(ceres
     problem.SetParameterBlockConstant(&sensorDelay);
     problem.SetParameterBlockConstant(vectorX.data());
 
-    /*{
+    {
       Eigen::VectorXd residual;
       Eigen::VectorXd residualNumeric;
       residual.setZero(2);
@@ -243,7 +243,7 @@ std::pair<ReprojectionT *,std::vector<double *>> addPositionMeasurementSO3(ceres
 
       delete []jacPointers;
       delete []jacPointersNumeric;
-    }*/
+    }
 
 
     return std::make_pair(RT, vec);
@@ -332,7 +332,8 @@ std::pair<AccelT*, std::vector<double*>> addAccelMeasurement(ceres::Problem &pro
         totalvertices++;
     }
     AT->SetNumResiduals(3);
-    problem.AddResidualBlock(AT,NULL,vec);
+    AT->cauchyLossFunctionPtr_ = new ::ceres::CauchyLoss(1);
+    problem.AddResidualBlock(AT,AT->cauchyLossFunctionPtr_ ? AT->cauchyLossFunctionPtr_ : NULL,vec);
 
     return std::make_pair(AT,vec);
 }
@@ -407,7 +408,7 @@ TEST(EuclideanBSplineCeresTestSuite, OneSegment) {
   }
 }
 TEST(ReprojectionErrorTestSuite, OneSegment2) {
-    std::string folder="/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data";
+    std::string folder="/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH03";
     std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
     std::cout << "folder " << folder << std::endl;
     vmap->loadVimapFromFolder(folder);
@@ -421,7 +422,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
   seed = 47; // time(0);
   srand(seed);
   double lambda=0.0;
-  std::string folder="/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data";
+  std::string folder="/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH03";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);
@@ -466,7 +467,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
   time_t max_time=t[t.size()-1]+buffer;
 
   bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
-      splineR, min_time, max_time, t, tempR, numberOfSegments, 0.0001,
+      splineR, min_time, max_time, t, tempR, numberOfSegments, 0.01,
       bsplines::FittingBackend::DENSE);
   //splineR.print();
   /*for(size_t i=0;i<t.size();i++){
@@ -478,7 +479,7 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
     std::cout<<std::endl;
     std::cout<<std::endl;
   bsplines::BSplineFitter<TestSpline>::initUniformSpline(
-      splineT, min_time, max_time, t, tempT, numberOfSegments, lambda,
+      splineT, min_time, max_time, t, tempT, numberOfSegments, 0.01,
       bsplines::FittingBackend::DENSE);
   /*for(size_t i=0;i<t.size();i++){
     auto evaluatorT = splineT.template getEvaluatorAt<5>(t[i]);
@@ -508,8 +509,8 @@ TEST(ReprojectionErrorTestSuite, OneSegment) {
   TBC(1,0)= 0.999557249008; TBC(1,1)= 0.0149672133247;TBC(1,2)= 0.025715529948; TBC(1,3)= -0.064676986768 ;
   TBC(2,0)= -0.0257744366974; TBC(2,1)= 0.00375618835797;TBC(2,2)= 0.999660727178; TBC(2,3)= 0.00981073058949 ;
   TBC(3,0)= 0.0; TBC(3,1)= 0.0;TBC(3,2)= 0.0; TBC(3,3)= 1.0 ;
-  //TBC=TBC.inverse().eval();
-  TBC.setIdentity();
+  TBC=TBC.transpose().eval();
+  //TBC.setIdentity();
   Eigen::Matrix<double,3,3> RBC=TBC.block(0,0,3,3);
   Eigen::Matrix<double,3,1> tBC=TBC.block(0,3,3,1);
 
@@ -592,7 +593,7 @@ TEST(StereoInertialTestSuite, OneSegment) {
       t.push_back(vmap->vertices()[i].time_ns);
   }
   //int numberOfSegments=100;
-  int numberOfSegments=10 * 115;
+  int numberOfSegments=5 * 115;
   std::vector<TestSplineSO3::point_t, Eigen::aligned_allocator<TestSplineSO3::point_t>> tempR;
   for(size_t i=0;i<vmap->vertices().size();i++){
       double noise = gauss_rand(0,0.017);
@@ -620,12 +621,12 @@ TEST(StereoInertialTestSuite, OneSegment) {
   }
   //如何把读进来的四元数转换为point_t??
   //problem: 如何得到times以及numofsegments还有temp呢？？
-  time_t buffer=3 * 1 / 10 * 1e9;
+  time_t buffer=3 * 1 / 5 * 1e9;
   time_t min_time=t[0]-buffer;
   time_t max_time=t[t.size()-1]+buffer;
 
   bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
-      splineR, min_time, max_time, t, tempR, numberOfSegments, 0.0001,
+      splineR, min_time, max_time, t, tempR, numberOfSegments, 0.001,
       bsplines::FittingBackend::DENSE);
   //splineR.print();
   /*for(size_t i=0;i<t.size();i++){
@@ -637,13 +638,58 @@ TEST(StereoInertialTestSuite, OneSegment) {
     std::cout<<std::endl;
     std::cout<<std::endl;
   bsplines::BSplineFitter<TestSpline>::initUniformSpline(
-      splineT, min_time, max_time, t, tempT, numberOfSegments, lambda,
+      splineT, min_time, max_time, t, tempT, numberOfSegments, 0.001,
       bsplines::FittingBackend::DENSE);
   /*for(size_t i=0;i<t.size();i++){
     auto evaluatorT = splineT.template getEvaluatorAt<5>(t[i]);
     std::cout<<evaluatorT.eval()<<std::endl;
     std::cout<<std::endl;
   }*/
+
+//  int64_t measurement_time = t[3];
+//  bsplines::EuclideanBSpline<4,3, bsplines::NsecTimePolicy>::SegmentIterator tiT = splineT.getSegmentIterator(measurement_time);
+//  bsplines::EuclideanBSpline<4,3, bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItT(splineT.getFirstRelevantSegmentByLast(tiT));
+//  tiT=splineT.getSegmentIterator(measurement_time);
+//  bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::SegmentIterator tiR = splineR.getSegmentIterator(measurement_time);
+//  bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItR(splineR.getFirstRelevantSegmentByLast(tiR));
+//  tiR = splineR.getSegmentIterator(measurement_time);
+//  double **parameters = new double*[2 * 4];
+//  for(int i = 0; i < 4; i++){
+//      parameters[i] = new double[4]();
+//  }
+//  for(int i = 4; i < 2 * 4; i++){
+//      parameters[i] = new double[3]();
+//  }
+//  auto end = tiR;
+//  end++;
+//  int index = 0;
+//  std::vector<Eigen::Quaterniond> q_W;
+//  std::vector<Eigen::Vector3d> t_W;
+//  for(auto it = firstRelevantControlVertexItR; it!= end; ++it){
+//      parameters[index][0] = it->getControlVertex()[0];
+//      parameters[index][1] = it->getControlVertex()[1];
+//      parameters[index][2] = it->getControlVertex()[2];
+//      parameters[index][3] = it->getControlVertex()[3];
+//      q_W.push_back(Eigen::Quaterniond(it->getControlVertex()[3],it->getControlVertex()[0],it->getControlVertex()[1],it->getControlVertex()[2]));
+//      index++;
+//  }
+//  auto endT = tiT;
+//  endT++;
+//  for(auto it = firstRelevantControlVertexItT; it!= endT; ++it){
+//      parameters[index][0] = it->getControlVertex()[0];
+//      parameters[index][1] = it->getControlVertex()[1];
+//      parameters[index][2] = it->getControlVertex()[2];
+//      t_W.push_back(Eigen::Vector3d(it->getControlVertex()[0],it->getControlVertex()[1],it->getControlVertex()[2]));
+//      index++;
+//  }
+//  auto evaluatorR = splineR.template getEvaluatorAt<2>(measurement_time/*,parameters,firstRelevantControlVertexItR,4*/);
+//  auto evaluatorT = splineT.template getEvaluatorAt<2>(measurement_time/*,parameters+4,firstRelevantControlVertexItT,4*/);
+//  typename bsplines::SO3BSpline<4,bsplines::NsecTimePolicy>::TYPE::point_t R = evaluatorR.eval();
+//  typename bsplines::EuclideanBSpline<4,3, bsplines::NsecTimePolicy>::TYPE::point_t T = evaluatorT.evalD(0);
+//  typename bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE::point_t a = evaluatorT.evalD(2);
+//  std::cout<<"T:"<<T<<std::endl;
+//  std::cout<<"a:"<<a<<std::endl;
+
 
   ceres::Problem problem;
   int count = 0;
@@ -671,7 +717,7 @@ TEST(StereoInertialTestSuite, OneSegment) {
 
   problem.AddParameterBlock(&sensorDelay, 1);
   std::vector<ReprojectionT*> positionMeasurements;
-  std::vector<std::vector<double*>> parameters;
+  //std::vector<std::vector<double*>> parameters;
   //这个numObservations 应该是关键帧的数量吧
   //int numObservations = 1;
 
@@ -703,7 +749,7 @@ TEST(StereoInertialTestSuite, OneSegment) {
                                                                 *VectorX, distortion,RBC,tBC, measurementTime, mz);
 
           positionMeasurements.push_back(res.first);
-          parameters.emplace_back(res.second);
+          //parameters.emplace_back(res.second);
       }
   }
 
@@ -720,8 +766,11 @@ TEST(StereoInertialTestSuite, OneSegment) {
       if(measurementTime < min_time || measurementTime > max_time){
           continue;
       }
-      Eigen::Vector3d ma = vmap->imuData()[i].a_;
-      std::pair<AccelT*, std::vector<double*>> res = addAccelMeasurement(problem,splineR,splineT,measurementTime,ma);
+      std::shared_ptr<Eigen::Vector3d> ma(new Eigen::Vector3d());
+      (*ma)[0] = vmap->imuData()[i].a_[0];
+      (*ma)[1] = vmap->imuData()[i].a_[1];
+      (*ma)[2] = vmap->imuData()[i].a_[2];
+      std::pair<AccelT*, std::vector<double*>> res = addAccelMeasurement(problem,splineR,splineT,measurementTime,*ma);
   }
 
   optimize(problem);
@@ -832,10 +881,11 @@ TEST(ReprojectionErrorTestSuite, OneSegment3) {
       auto evaluatorR = RSpline.template getEvaluatorAt<5>(tR[i]);
       TestSplineSO3::point_t R = evaluatorR.eval();
       Eigen::Map<Eigen::Quaternion<double>> q(R.data());
-      Eigen::Matrix3d R_cw = q.toRotationMatrix();
+      Eigen::Matrix3d R_bw = q.toRotationMatrix();
       Eigen::Matrix4d T ;
-      T.block(0,0,3,3) = R_cw;
-      T.block(0,3,3,1) = t;
+      T.block(0,0,3,3) = R_bw * RBC.transpose().eval();
+
+      T.block(0,3,3,1) = R_bw * -RBC.transpose() * t + t;
       T(3,0)=0 ; T(3,1) = 0; T(3,2) = 0; T(3,3) = 1;
 
       for(size_t j = 0; j < 10; j++){

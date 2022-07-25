@@ -184,8 +184,8 @@ public:
       //auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
       //problem1: 如何通过两个参数矩阵R、T来初始化evaluator呢？
       //auto evaluatorR = spline_template getEvalutorAt<3>(clampedTime,parameters,firstVertexItSO3_);
-      auto evaluatorR = spline_.template getEvaluatorAt<5>(measurementTime_, parameters, firstVertexItSO3_, 4);
-      auto evaluatorT = euspline_.template getEvaluatorAt<5>(measurementTime_, parameters + 4, firstVertexItEu_, 4);
+      auto evaluatorR = spline_.template getEvaluatorAt<2>(measurementTime_, parameters, firstVertexItSO3_, 4);
+      auto evaluatorT = euspline_.template getEvaluatorAt<2>(measurementTime_, parameters + 4, firstVertexItEu_, 4);
 
 
       //Eigen::Map<const Eigen::Vector3d> vectorX(parameters[sensorParameterIndexEu_+1]);
@@ -251,6 +251,7 @@ public:
       predicted_z[1]=y_dis;
       Eigen::Map<Eigen::Vector2d> res(residuals);
       res = predicted_z-measured_z_;
+      std::cout<<"res_reprojection:"<<res<<std::endl;
 
       Eigen::Matrix2d covariance ;
       covariance(0,0) = 4; covariance(0,1) = 0;
@@ -270,7 +271,7 @@ public:
        //std::cout<<"error occur after middle 1!"<<std::endl;
 
 
-       //std::cout<<"res="<<res<<std::endl;
+
       //接下来计算R、T的雅可比矩阵
       if (jacobians) {
         //首先计算R的
@@ -391,7 +392,7 @@ public:
             r3(1,1)=rp+2*distortion[5]*xp+4*distortion[4]*yp;
             Eigen::Matrix<TScalar,2,3> temp;
             //jT2 = r1 * r3 * Cin * jacsT.template block<3, 3>(0, 3 * k);
-            temp = squareRootinformation * r1 * r3 * Cin * -R_WB * jacsT.template block<3, 3>(0, 3 * k);
+            temp = squareRootinformation * r1 * r3 * Cin * R_BC * -R_WB * jacsT.template block<3, 3>(0, 3 * k);
             /*Eigen::Matrix<TScalar,3,4> I;
             I(0,0)=1; I(0,1)=0; I(0,2)=0; I(0,3)=0;
             I(1,0)=0; I(1,1)=1; I(1,2)=0; I(1,3)=0;
@@ -423,9 +424,11 @@ public:
         const double eps = 1e-5;
 
         for (size_t i=0 ; i < 4 ; i++){
-            //Eigen::Vector4d qblock (parameters[i]);
+
+
             for (int k = 0 ; k < 3 ; k++) {
-                Eigen::Vector4d qblock (parameters[i]);
+                Eigen::Vector4d qblock (parameters[i][0],parameters[i][1],parameters[i][2],parameters[i][3]);
+                std::cout<<"q_block:"<<qblock<<std::endl;
                 Eigen::Matrix<TScalar, 2, 1> residualplus;
                 Eigen::Vector4d oldvalue ;
                 oldvalue(0) = parameters[i][0];

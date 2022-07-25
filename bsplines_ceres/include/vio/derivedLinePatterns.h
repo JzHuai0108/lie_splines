@@ -215,8 +215,8 @@ class ImuOutputPattern : public LinePattern {
     std::istringstream ss2(residuals);
     ss2 >> nsec_;
     char delim;
-    is >> a_[0] >> delim >> a_[1] >> delim >> a_[2] >> delim
-       >> w_[0] >> delim >> w_[1] >> delim >> w_[2];
+    is >> w_[0] >> delim >> w_[1] >> delim >> w_[2] >> delim
+       >> a_[0] >> delim >> a_[1] >> delim >> a_[2];
     return is;
   }
 
