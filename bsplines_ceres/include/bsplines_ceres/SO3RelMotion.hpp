@@ -158,12 +158,12 @@ public:
   //构造函数
   Reprojectionfactor(time_t measurementTime,
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
-                     Eigen::Matrix<double, 8, 1> &distortion,
+                     Eigen::Matrix<double, 8, 1> &intrinsics,
                      Eigen::Matrix<double, 3, 3> _R_CB,
                      Eigen::Matrix<double, 3, 1> _p_CB, const spline_t &spline,
                      const Euspline_t &euspline)
       : spline_(spline), euspline_(euspline), measurementTime_(measurementTime), measured_z_(measured_z),
-        distortion(distortion), R_CB(_R_CB), p_CB(_p_CB) {}
+        intrinsics(intrinsics), R_CB(_R_CB), p_CB(_p_CB) {}
 
   void setControlVertexRange(
       typename spline_t::SegmentConstIterator firstVertexIter,
@@ -183,89 +183,57 @@ public:
                 TScalar **jacobians) const final {
     typename TTimePolicy::duration_t timeDelay =
         parameters[sensorParameterIndexEu_][0];
-    // auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
-    // problem1: 如何通过两个参数矩阵R、T来初始化evaluator呢？
-    // auto evaluatorR = spline_template
-    // getEvalutorAt<3>(clampedTime,parameters,firstVertexItSO3_);
+    auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
     auto evaluatorR = spline_.template getEvaluatorAt<2>(
-        measurementTime_, parameters, firstVertexItSO3_, 4);
+        clampedTime, parameters, firstVertexItSO3_, sensorParameterIndexSO3_);
     auto evaluatorT = euspline_.template getEvaluatorAt<2>(
-        measurementTime_, parameters + 4, firstVertexItEu_, 4);
+        clampedTime, parameters + sensorParameterIndexSO3_, firstVertexItEu_, 4);
 
-    // Eigen::Map<const Eigen::Vector3d>
-    // vectorX(parameters[sensorParameterIndexEu_+1]);
-    Eigen::Vector3d vectorX;
-    vectorX[0] = parameters[sensorParameterIndexEu_ + 1][0];
-    vectorX[1] = parameters[sensorParameterIndexEu_ + 1][1];
-    vectorX[2] = parameters[sensorParameterIndexEu_ + 1][2];
-    // std::cout<<"vectorX:"<<vectorX<<std::endl;
+    Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
+      vectorX(parameters[sensorParameterIndexEu_+1]);
 
-    // R*x = q*x;
-    typename spline_t::point_t R = evaluatorR.eval();
-    typename Euspline_t::point_t T = evaluatorT.eval();
+    typename spline_t::point_t q_WB = evaluatorR.eval();
+    typename Euspline_t::point_t p_WB = evaluatorT.eval();
 
-    // const TScalar* Rdata=R.data();
-    // const TScalar* Tdata=T.data();
-    //首先计算最小二乘重投影误差的residuals
-    Eigen::Matrix<TScalar, 3, 1> t(T[0], T[1], T[2]);
-    Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
-    // std::cout<<"q.x"<<q.x()<<"q.y:"<<q.y()<<"q.z:"<<q.z()<<"q.w:"<<q.w()<<std::endl;
-
-    Eigen::Matrix<TScalar, 3, 3> R_WB = q.toRotationMatrix();
+    Eigen::Matrix<TScalar, 3, 3> R_WB = hamilton::quat2r(q_WB);
     Eigen::Matrix<TScalar, 3, 3> R_BW = R_WB.transpose();
-    Eigen::Matrix<TScalar, 3, 1> t_BW = -R_BW * t;
+    Eigen::Matrix<TScalar, 3, 1> p_BW = -R_BW * p_WB;
+    Eigen::Matrix<TScalar, 3, 1> p = R_CB * R_BW * vectorX + R_CB * p_BW + p_CB;
 
-    // Rdata[0],[1],[2] are the angle-axis rotation
-    Eigen::Matrix<TScalar, 3, 1> p;
-    // ceres::AngleAxisRotatePoint(Rdata,vectorX,p);
-    // p=R_CB*R_BW*vectorX;
-    p = R_CB * R_BW * vectorX + R_CB * t_BW + p_CB;
-
-    // std::cout<<"new p:"<<p<<std::endl<<std::endl;
-    // Compute the center of distortion. The sign change comes from
-    // the camera model that Noah Snavely's Bundler assumes, whereby
-    // the camera coordinate system has a negative z axis.
-
-    TScalar xp = p[0] / p[2];
-    TScalar yp = p[1] / p[2];
+    TScalar invz = 1.0 / p[2];
+    TScalar xp = p[0] * invz;
+    TScalar yp = p[1] * invz;
     TScalar r2 = xp * xp + yp * yp;
-    // std::cout<<"xp,yp now:"<<xp<<" "<<yp<<std::endl;
-    // distortion[0],[1]->fx,fy; distortion[2],[3]-> k1,k2;
-    // distortion[4],[5]->p1,p2 ; distortion[6],[7]-> cx,cy Apply second and
-    // fourth order radial distortion.
-    const TScalar &l1 = distortion[2]; // k1
-    const TScalar &l2 = distortion[3]; // k2
+
+    const TScalar &l1 = intrinsics[2]; // k1
+    const TScalar &l2 = intrinsics[3]; // k2
     // Compute final projected point position
-    const TScalar &focal_x = distortion[0];
-    const TScalar &focal_y = distortion[1];
+    const TScalar &focal_x = intrinsics[0];
+    const TScalar &focal_y = intrinsics[1];
     // std::cout<<"xp:"<<xp<<" "<<"yp:"<<yp<<std::endl;
     TScalar x_dis = xp * (1.0 + r2 * (l1 + l2 * r2)) +
-                    2 * distortion[4] * xp * yp +
-                    distortion[5] * (r2 + 2 * xp * xp);
+                    2 * intrinsics[4] * xp * yp +
+                    intrinsics[5] * (r2 + 2 * xp * xp);
     TScalar y_dis = yp * (1.0 + r2 * (l1 + l2 * r2)) +
-                    2 * distortion[5] * xp * yp +
-                    distortion[4] * (r2 + 2 * yp * yp);
-    // std::cout<< "x_dis:"<<x_dis<<"y_dis:"<<y_dis<<std::endl;
-    x_dis = focal_x * x_dis + distortion[6];
-    y_dis = focal_y * y_dis + distortion[7];
-    // std::cout<<"x_dis:"<<x_dis<<" "<<"y_dis:"<<y_dis<<std::endl;
+                    2 * intrinsics[5] * xp * yp +
+                    intrinsics[4] * (r2 + 2 * yp * yp);
+    x_dis = focal_x * x_dis + intrinsics[6];
+    y_dis = focal_y * y_dis + intrinsics[7];
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     predicted_z[0] = x_dis;
     predicted_z[1] = y_dis;
-    Eigen::Map<Eigen::Vector2d> res(residuals);
+    Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
     res = predicted_z - measured_z_;
 
-    //      std::cout<<"res_reprojection:"<<res.transpose()<<std::endl;
-
-    Eigen::Matrix2d covariance;
+    Eigen::Matrix<TScalar, 2, 2> covariance;
     covariance(0, 0) = 4;
     covariance(0, 1) = 0;
     covariance(1, 0) = 0;
     covariance(1, 1) = 4;
-    Eigen::Matrix2d information;
+    Eigen::Matrix<TScalar, 2, 2> information;
     information = covariance.inverse().eval();
-    Eigen::LLT<Eigen::Matrix2d> lltofinformation(information);
-    Eigen::Matrix2d squareRootinformation;
+    Eigen::LLT<Eigen::Matrix<TScalar, 2, 2>> lltofinformation(information);
+    Eigen::Matrix<TScalar, 2, 2> squareRootinformation;
     squareRootinformation = lltofinformation.matrixL().transpose();
     res = squareRootinformation * res;
 
@@ -289,52 +257,47 @@ public:
       // typename So3Spline::angular_jacobian_t J_spline;
       evaluatorR.evalJacobian(jacs);
 
+      //在这里要计算链式求导的前半部分 公式是：r(p) * C(in)/R.z * (R)T *
+      TScalar rp = 1 + intrinsics[2] * r2 + intrinsics[3] * r2 * r2;
+      Eigen::Matrix<TScalar, 2, 3> Cin;
+      Cin(0, 0) = invz;
+      Cin(0, 1) = 0;
+      Cin(0, 2) = -p[0] * invz * invz;
+      Cin(1, 0) = 0;
+      Cin(1, 1) = invz;
+      Cin(1, 2) = -p[1] * invz * invz;
+      // std::cout<<"Cin:"<<Cin<<std::endl;
+      Eigen::Matrix<TScalar, 3, 3> Xinv;
+      Xinv(0, 0) = 0;
+      Xinv(0, 1) = -vectorX[2];
+      Xinv(0, 2) = vectorX[1];
+      Xinv(1, 0) = vectorX[2];
+      Xinv(1, 1) = 0;
+      Xinv(1, 2) = -vectorX[0];
+      Xinv(2, 0) = -vectorX[1];
+      Xinv(2, 1) = vectorX[0];
+      Xinv(2, 2) = 0;
+      Eigen::Matrix<TScalar, 2, 2> r1;
+      r1(0, 0) = focal_x;
+      r1(0, 1) = 0;
+      r1(1, 0) = 0;
+      r1(1, 1) = focal_y;
+
+      Eigen::Matrix<TScalar, 2, 2> r3;
+      // TODO(jhuai): shangjia, correct this.
+      r3(0, 0) = rp + 2 * intrinsics[4] * yp + 4 * intrinsics[5] * xp;
+      r3(0, 1) = 2 * intrinsics[4] * xp;
+      r3(1, 0) = 2 * intrinsics[5] * yp;
+      r3(1, 1) = rp + 2 * intrinsics[5] * xp + 4 * intrinsics[4] * yp;
+
       // std::cout<<"error occur at 123!"<<std::endl;
       int k = 0;
       for (; i < firstRelevantIndexR + 4; ++i, ++k) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jR2(
               jacobians[i]);
-          //在这里要计算链式求导的前半部分 公式是：r(p) * C(in)/R.z * (R)T *
-          //X的反对陈矩阵
-          // 如何求一个向量的反对陈矩阵??
-          TScalar rp = 1 + distortion[2] * r2 + distortion[3] * r2 * r2;
-          Eigen::Matrix<TScalar, 2, 3> Cin;
-          Cin(0, 0) = 1 / p[2];
-          Cin(0, 1) = 0;
-          Cin(0, 2) = (-1) * p[0] / p[2] / p[2];
-          Cin(1, 0) = 0;
-          Cin(1, 1) = 1 / p[2];
-          Cin(1, 2) = (-1) * p[1] / p[2] / p[2];
-          // std::cout<<"Cin:"<<Cin<<std::endl;
-          Eigen::Matrix3d Xinv(3, 3);
-          Xinv(0, 0) = 0;
-          Xinv(0, 1) = (-1) * vectorX[2];
-          Xinv(0, 2) = vectorX[1];
-          Xinv(1, 0) = vectorX[2];
-          Xinv(1, 1) = 0;
-          Xinv(1, 2) = (-1) * vectorX[0];
-          Xinv(2, 0) = (-1) * vectorX[1];
-          Xinv(2, 1) = vectorX[0];
-          Xinv(2, 2) = 0;
-          Eigen::Matrix<TScalar, 2, 2> r1;
-          r1(0, 0) = focal_x;
-          r1(0, 1) = 0;
-          r1(1, 0) = 0;
-          r1(1, 1) = focal_y;
-          Eigen::Matrix<TScalar, 2, 2> r3;
-          r3(0, 0) = rp + 2 * distortion[4] * yp + 4 * distortion[5] * xp;
-          r3(0, 1) = 2 * distortion[4] * xp;
-          r3(1, 0) = 2 * distortion[5] * yp;
-          r3(1, 1) = rp + 2 * distortion[5] * xp + 4 * distortion[4] * yp;
-          // std::cout<<"Xinv:"<<Xinv<<std::endl;
-          // std::cout<<"r3: "<<r3<<std::endl<<std::endl;
-          Eigen::Matrix<TScalar, 2, 3> j;
-          // std::cout<<"jac:"<<jacs.template block<3,3>(0,3*k)<<std::endl;
-          Eigen::Matrix<TScalar, 2, 3> testtemp;
-          testtemp = r1 * r3 * Cin * R_BW * Xinv;
-          // std::cout<<"testtemp:"<<testtemp<<std::endl;
-          j = squareRootinformation * r1 * r3 * Cin * R_CB * R_BW * Xinv *
+
+          Eigen::Matrix<TScalar, 2, 3> j = squareRootinformation * r1 * r3 * Cin * R_CB * R_BW * Xinv *
               jacs.template block<3, 3>(0, 3 * k);
           jR2.template leftCols<3>() = j;
           jR2.template col(3).setZero();
@@ -352,14 +315,10 @@ public:
       int numControlVerticesT = sensorParameterIndexEu_;
       int firstRelevantIndexT = std::distance(
           firstVertexItEu_, evaluatorT.getFirstRelevantSegmentIterator());
-
-      // std::cout << "firstrelevantIndexT:" << firstRelevantIndexT <<
-      // std::endl;
-
       int current = i;
-      for (i = current; i < firstRelevantIndexT + 4; ++i) {
+      for (i = current; i < firstRelevantIndexT + sensorParameterIndexSO3_; ++i) {
         if (jacobians[i]) {
-          Eigen::Map<Eigen::Matrix<double, 2, 3, Eigen::RowMajor>> jT1(
+          Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT1(
               jacobians[i]);
           jT1.setZero();
         }
@@ -367,30 +326,10 @@ public:
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacsT;
       evaluatorT.evalJacobian(0, jacsT);
       k = 0;
-      for (; i < firstRelevantIndexT + current + 4; ++i, ++k) {
+      for (; i < firstRelevantIndexT + current + sensorParameterIndexSO3_; ++i, ++k) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT2(
               jacobians[i]);
-          //在这里要计算链式求导的前半部分 公式是：r(p) * C(in)/P.z
-          TScalar rp = 1 + distortion[2] * r2 + distortion[3] * r2 * r2;
-          Eigen::Matrix<TScalar, 2, 3> Cin;
-          Cin(0, 0) = 1 / p[2];
-          Cin(0, 1) = 0;
-          Cin(0, 2) = (-1) * p[0] / p[2] / p[2];
-          Cin(1, 0) = 0;
-          Cin(1, 1) = 1 / p[2];
-          Cin(1, 2) = (-1) * p[1] / p[2] / p[2];
-          Eigen::Matrix<TScalar, 2, 2> r1;
-          r1(0, 0) = focal_x;
-          r1(0, 1) = 0;
-          r1(1, 0) = 0;
-          r1(1, 1) = focal_y;
-          Eigen::Matrix<TScalar, 2, 2> r3;
-          r3(0, 0) = rp + 2 * distortion[4] * yp + 4 * distortion[5] * xp;
-          r3(0, 1) = 2 * distortion[4] * xp;
-          r3(1, 0) = 2 * distortion[5] * yp;
-          r3(1, 1) = rp + 2 * distortion[5] * xp + 4 * distortion[4] * yp;
- 
           jT2 = squareRootinformation * r1 * r3 * Cin * R_CB * -R_BW *
                  jacsT.template block<3, 3>(0, 3 * k);
         }
@@ -419,14 +358,13 @@ public:
       for (int k = 0; k < 3; k++) {
         Eigen::Vector4d qblock(parameters[i][0], parameters[i][1],
                                parameters[i][2], parameters[i][3]);
-        //                std::cout<<"q_block:"<<qblock.transpose()<<std::endl;
         Eigen::Matrix<TScalar, 2, 1> residualplus;
-        Eigen::Vector4d oldvalue;
+        Eigen::Matrix<TScalar, 4, 1> oldvalue;
         oldvalue(0) = parameters[i][0];
         oldvalue(1) = parameters[i][1];
         oldvalue(2) = parameters[i][2];
         oldvalue(3) = parameters[i][3];
-        Eigen::Vector3d epsvec(0, 0, 0);
+        Eigen::Matrix<TScalar, 3, 1> epsvec(0, 0, 0);
         epsvec(k) = eps;
         // std::cout<<"qblock before:"<<qblock<<std::endl;
         qblock = hamilton::qplus(hamilton::axisAngle2quat(epsvec), qblock);
@@ -489,7 +427,7 @@ private:
                                   // parameters passed to the cost function.
 
   Eigen::Matrix<TScalar, 8, 1>
-      distortion; //纠正相机畸变的内参
+      intrinsics; //纠正相机畸变的内参
                   //（fx,fy,k1,k2,p1,p2,cx,cy)我们用到的数据中是考虑了相机的径向和切向畸变的
 
   Eigen::Matrix<TScalar, 3, 3> R_CB; // body frame到相机坐标系的旋转矩阵

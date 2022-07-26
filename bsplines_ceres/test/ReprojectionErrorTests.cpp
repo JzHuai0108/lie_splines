@@ -39,10 +39,10 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     ceres::Problem &problem, TestSplineSO3 &splineR, TestSpline &splineT,
     double &sensorDelay, Eigen::Vector3d &vectorX,
-    Eigen::Matrix<double, 8, 1> distortion, Eigen::Matrix<double, 3, 3> R_CB,
+    Eigen::Matrix<double, 8, 1> intrinsics, Eigen::Matrix<double, 3, 3> R_CB,
     Eigen::Matrix<double, 3, 1> p_CB, spline_time_t measurementTime,
     const Eigen::Vector2d &mz) {
-  ReprojectionT *RT(new ReprojectionT(measurementTime, mz, distortion, R_CB, p_CB,
+  ReprojectionT *RT(new ReprojectionT(measurementTime, mz, intrinsics, R_CB, p_CB,
                                       splineR, splineT));
   // find the necessary vertices
   // spline_duration_t buffer(0);
@@ -95,7 +95,7 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
   SM_ASSERT_EQ(std::runtime_error, addedBlockT, 4, "unequal order blocks T!");
   vec.emplace_back(&sensorDelay);
   RT->AddParameterBlock(1);
-  //然后插入X
+
   vec.emplace_back(vectorX.data());
   RT->AddParameterBlock(3);
 
@@ -146,7 +146,9 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     RT->Evaluate(&vec[0], residual.data(), jacPointers);
     RT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
                                 jacPointersNumeric);
-
+    if (!(residual - residualNumeric).isMuchSmallerThan(1, 1e-3)) {
+      std::cout << "residual: " << residual << ", numeric: " << residualNumeric << ".\n";
+    }
     for (int i = 0; i < 4; i++) {
       if (!(jacsR[i] - jacsNumericR[i]).isMuchSmallerThan(1, 1e-3)) {
         std::cout << "rot jac " << i << ".\n"
@@ -228,69 +230,119 @@ TEST(ReprojectionErrorTestSuite, LoadVimap) {
   std::cout << "load done!" << std::endl;
 }
 
-
-TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
-  TestSplineSO3 RSpline;
-  TestSpline rbspline;
-  std::vector<spline_time_t> timesV;
-  unsigned seed;
-  seed = 47; // time(0);
-  srand(seed);
-  std::default_random_engine generator;
-  std::normal_distribution<double> landmark_noise(0.0, 0.5);
-
-  std::vector<typename TestSpline::point_t,
-              Eigen::aligned_allocator<typename TestSpline::point_t>>
-      interpolationPointsV;
-  std::vector<time_t> tR;
-  const auto &manifold = rbspline.getManifold();
-  auto p = manifold.getIdentity();
+void generateData(std::vector<time_t> &t,
+                  std::vector<TestSplineSO3::point_t,
+                              Eigen::aligned_allocator<TestSplineSO3::point_t>>
+                      &tempR,
+                  std::vector<TestSpline::point_t,
+                              Eigen::aligned_allocator<TestSpline::point_t>>
+                      &tempT) {
+  TestSpline::point_t p;
+  p.setZero();
   int numberOfInterpolationPoints = 50;
-  int numberOfSegments = 100;
-  double lambda = 0.1;
   for (int i = 0; i < numberOfInterpolationPoints; i++) {
-    p = manifold.exp(p, 0.0 * TestSpline::tangent_vector_t::Random(
-                                  (int)manifold.getDimension()));
-    interpolationPointsV.push_back(p);
+    p = p + 0.1 * TestSpline::tangent_vector_t::Random(3);
+    tempT.push_back(p);
   }
 
-  std::vector<typename TestSplineSO3::point_t,
-              Eigen::aligned_allocator<typename TestSplineSO3::point_t>>
-      interpolationPointsR;
   for (int i = 0; i < numberOfInterpolationPoints; i++) {
     auto temp = Eigen::Quaternion<double>::UnitRandom();
-    interpolationPointsR.push_back(temp.coeffs());
-    tR.push_back(1e8 * i + 1e9);
+    tempR.push_back(temp.coeffs());
+    t.push_back(1e8 * i + 1e9);
   }
-  time_t buffer = 1.6e8;
-  spline_time_t minTimeR = tR[0] - buffer;
-  spline_time_t maxTimeR = tR[tR.size() - 1] + buffer;
+}
 
-  bsplines::BSplineFitter<TestSpline>::initUniformSpline(
-      rbspline, minTimeR, maxTimeR, tR, interpolationPointsV, numberOfSegments,
-      lambda, bsplines::FittingBackend::DENSE);
+void loadData(std::shared_ptr<vio::VimapContainer> vmap, std::vector<time_t> &t,
+    std::vector<TestSplineSO3::point_t,
+              Eigen::aligned_allocator<TestSplineSO3::point_t>>
+      &tempR,
+  std::vector<TestSpline::point_t,
+              Eigen::aligned_allocator<TestSpline::point_t>>
+      &tempT) {
+  std::string folder = "/media/jhuai/docker/bsplines_ws/src/aslam_splines/"
+                       "bsplines_ceres/test/data/MH03";
+
+  std::cout << "folder " << folder << std::endl;
+  vmap->loadVimapFromFolder(folder);
+  std::cout << "load done!" << std::endl;
+
+  for (size_t i = 0; i < vmap->vertices().size(); i++) {
+    t.push_back(vmap->vertices()[i].time_ns);
+  }
+
+  std::default_random_engine generator;
+  std::normal_distribution<double> rot_distribution(0, 0.017);
+  std::normal_distribution<double> trans_distribution(0, 0.02);
+  for (size_t i = 0; i < vmap->vertices().size(); i++) {
+    double noise = rot_distribution(generator);
+    Eigen::Matrix<double, 3, 1> delta;
+    TestSplineSO3::point_t r = vmap->vertices()[i].q_WS_.coeffs();
+    delta[0] = noise;
+    delta[1] = noise;
+    delta[2] = noise;
+    Eigen::Matrix<double, 4, 1> Rplus;
+    Rplus = hamilton::qplus(hamilton::axisAngle2quat(delta), r);
+
+    tempR.emplace_back(Rplus);
+  }
+
+  for (size_t i = 0; i < vmap->vertices().size(); i++) {
+    double noise = trans_distribution(generator);
+    TestSpline::point_t t = vmap->vertices()[i].p_WS_;
+    t[0] += noise;
+    t[1] += noise;
+    t[2] += noise;
+    tempT.emplace_back(t);
+  }
+}
+
+void initSpline(const std::vector<time_t> &t,
+    const std::vector<TestSplineSO3::point_t,
+              Eigen::aligned_allocator<TestSplineSO3::point_t>>
+      &tempR,
+  const std::vector<TestSpline::point_t,
+              Eigen::aligned_allocator<TestSpline::point_t>>
+      &tempT, int numberOfSegments, TestSplineSO3 &splineR, TestSpline &splineT) {
+  std::cout << "Times (ns):\n";
+  for (int i = 0; i < 5; ++i) {
+    std::cout << i << " " << t[i] << " " << tempR[i].transpose() << ".\n";
+  }
+  std::cout << t.size() - 1 << " " << t[t.size() - 1] << ".\n";
+  std::cout << std::endl;
+
+  double lambda = 0.01;
+  time_t buffer = 3e8;
+  time_t min_time = t[0] - buffer;
+  time_t max_time = t[t.size() - 1] + buffer;
+  std::cout << "buffer " << buffer << "\n";
 
   bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
-      RSpline, minTimeR, maxTimeR, tR, interpolationPointsR, numberOfSegments,
-      lambda, bsplines::FittingBackend::DENSE);
+      splineR, min_time, max_time, t, tempR, numberOfSegments, lambda,
+      bsplines::FittingBackend::DENSE);
+  bsplines::BSplineFitter<TestSpline>::initUniformSpline(
+      splineT, min_time, max_time, t, tempT, numberOfSegments, lambda,
+      bsplines::FittingBackend::DENSE);
+}
 
-  ceres::Problem problem;
+void  addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, TestSpline &splineT, double &sensorDelay) {
   int count = 0;
   bsplines::RotationLocalParamization *temp =
       new bsplines::RotationLocalParamization();
-  for (auto iter = RSpline.getAbsoluteBegin(); iter != RSpline.getAbsoluteEnd();
+  for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
        iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4, temp);
   }
-
-  for (auto iter = rbspline.getAbsoluteBegin();
-       iter != rbspline.getAbsoluteEnd(); iter++, count++) {
+  for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
+       iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 3);
   }
 
-  double sensorDelay = 0;
-  Eigen::Matrix<double, 8, 1> distortion;
-  distortion << 458.654, 457.296, 0.0, 0.0, 0.0, 0.0, 367.215, 248.375;
+  problem.AddParameterBlock(&sensorDelay, 1);
+}
+
+void initCameraParams(Eigen::Matrix<double, 3, 3> &R_CB,
+                          Eigen::Matrix<double, 3, 1> &p_CB,
+                      Eigen::Matrix<double, 8, 1> &intrinsics) {
   Eigen::Matrix<double, 4, 4> TBC;
   TBC(0, 0) = 0.0148655429818;
   TBC(0, 1) = -0.999880929698;
@@ -308,19 +360,57 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
   TBC(3, 1) = 0.0;
   TBC(3, 2) = 0.0;
   TBC(3, 3) = 1.0;
-
   Eigen::Matrix<double, 4, 4> T_CB = TBC.inverse();
-  Eigen::Matrix<double, 3, 3> R_CB = T_CB.block(0, 0, 3, 3);
-  Eigen::Matrix<double, 3, 1> p_CB = T_CB.block(0, 3, 3, 1);
+  R_CB = T_CB.block(0, 0, 3, 3);
+  p_CB = T_CB.block(0, 3, 3, 1);
 
+  // intrinsics << 458.654,457.296,-0.28340811,0.07395907,0.00019359,1.76187114*1e-5,367.215,248.375;
+  intrinsics << 458.654, 457.296, 0.0, 0.0, 0.0, 0.0, 367.215, 248.375;
+}
+
+TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
+  unsigned seed;
+  seed = 47; // time(0);
+  srand(seed);
+  std::default_random_engine generator;
+  std::normal_distribution<double> landmark_noise(0.0, 0.5);
+
+
+  std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
+  std::vector<time_t> times;
+  std::vector<TestSplineSO3::point_t,
+              Eigen::aligned_allocator<TestSplineSO3::point_t>>
+      tempR;
+  std::vector<TestSpline::point_t,
+              Eigen::aligned_allocator<TestSpline::point_t>>
+      tempT;
+
+//  loadData(vmap, times, tempR, tempT);
+  generateData(times, tempR, tempT);
+  int numberOfSegments = 100;
+
+  TestSplineSO3 splineR;
+  TestSpline splineT;
+  initSpline(times, tempR, tempT, numberOfSegments, splineR, splineT);
+
+  ceres::Problem problem;
+  double sensorDelay = 0;
+  addParameterBlocks(problem, splineR, splineT, sensorDelay);
+
+  Eigen::Matrix<double, 3, 3> R_CB;
+  Eigen::Matrix<double, 3, 1> p_CB;
+  Eigen::Matrix<double, 8, 1> intrinsics;
+  initCameraParams(R_CB, p_CB, intrinsics);
+
+  std::vector<ReprojectionT *> reprojectionErrors;
+  std::vector<std::vector<double *>> parameters;
   std::vector<std::shared_ptr<Eigen::Vector3d>> VectorXArray;
 
-  for (size_t i = 0; i < tR.size(); ++i) {
-    //基本思路是根据当前的关键帧ID定位相应的MapPoint和Keypoint以及当前的时间
-    spline_time_t measurementTime = tR[i];
-    auto evaluatorT = rbspline.template getEvaluatorAt<2>(tR[i]);
+  for (size_t i = 0; i < times.size(); ++i) {
+    spline_time_t measurementTime = times[i];
+    auto evaluatorT = splineT.template getEvaluatorAt<2>(times[i]);
     Eigen::Vector3d t = evaluatorT.eval();
-    auto evaluatorR = RSpline.template getEvaluatorAt<2>(tR[i]);
+    auto evaluatorR = splineR.template getEvaluatorAt<2>(times[i]);
     TestSplineSO3::point_t R = evaluatorR.eval();
     Eigen::Map<Eigen::Quaternion<double>> q(R.data());
     Eigen::Matrix3d R_WB = q.toRotationMatrix();
@@ -337,10 +427,10 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
       tempMz[0] = rand() % 750 + 1;
       tempMz[1] = rand() % 480 + 1;
       double tempDepth = rand() % 100 + 1;
-      double cu = distortion[6];
-      double cv = distortion[7];
-      double fx = distortion[0];
-      double fy = distortion[1];
+      double cu = intrinsics[6];
+      double cv = intrinsics[7];
+      double fx = intrinsics[0];
+      double fy = intrinsics[1];
       double x_dis = (tempMz[0] - cu) / fx;
       double y_dis = (tempMz[1] - cv) / fy;
       double Px = x_dis * tempDepth;
@@ -358,156 +448,77 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
       (*VectorX)[1] = X[1] + noise;
       (*VectorX)[2] = X[2] + noise;
       VectorXArray.push_back(VectorX);
-      // Eigen::Map<Eigen::Vector3d> VectorXMap(VectorX);
       std::pair<ReprojectionT *, std::vector<double *>> res =
-          addReprojectionFactor(problem, RSpline, rbspline, sensorDelay,
-                                *VectorX, distortion, R_CB, p_CB, measurementTime,
-                                tempMz);
+          addReprojectionFactor(problem, splineR, splineT, sensorDelay,
+                                *VectorX, intrinsics, R_CB, p_CB,
+                                measurementTime, tempMz);
+      reprojectionErrors.push_back(res.first);
+      parameters.emplace_back(res.second);
     }
   }
 
   optimize(problem);
 }
 
+
 TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
-  TestSpline splineT;
-  TestSplineSO3 splineR;
   unsigned seed;
   seed = 47; // time(0);
   srand(seed);
   std::default_random_engine generator;
-  std::normal_distribution<double> rot_distribution(0, 0.017);
-  std::normal_distribution<double> trans_distribution(0, 0.02);
   std::normal_distribution<double> image_noise(0.0, 2.0);
 
-  double lambda = 0.01;
-  std::string folder = "/media/jhuai/docker/bsplines_ws/src/aslam_splines/"
-                       "bsplines_ceres/test/data/MH03";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
-  std::cout << "folder " << folder << std::endl;
-  vmap->loadVimapFromFolder(folder);
-  std::cout << "load done!" << std::endl;
-  //  std::shared_ptr<vio::VimapContainer> vmap(new
-  //  vio::VimapContainer(folder));
-  // if(!vmap->createValidKeypoints())std::cout<<"create error!"<<std::endl;
-  std::vector<time_t> t;
-  for (size_t i = 0; i < vmap->vertices().size(); i++) {
-    t.push_back(vmap->vertices()[i].time_ns);
-  }
-  // int numberOfSegments=100;
-  int numberOfSegments = 10 * 132;
+  std::vector<time_t> times;
   std::vector<TestSplineSO3::point_t,
               Eigen::aligned_allocator<TestSplineSO3::point_t>>
       tempR;
-  for (size_t i = 0; i < vmap->vertices().size(); i++) {
-    double noise = rot_distribution(generator);
-    // double noise = 0;
-    Eigen::Matrix<double, 3, 1> delta;
-    TestSplineSO3::point_t r = vmap->vertices()[i].q_WS_.coeffs();
-    delta[0] = noise;
-    delta[1] = noise;
-    delta[2] = noise;
-    Eigen::Matrix<double, 4, 1> Rplus;
-    Rplus = hamilton::qplus(hamilton::axisAngle2quat(delta), r);
-
-    tempR.emplace_back(Rplus);
-  }
-
   std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
       tempT;
-  for (size_t i = 0; i < vmap->vertices().size(); i++) {
-    double noise = trans_distribution(generator);
-    // double noise = 0;
-    TestSpline::point_t t = vmap->vertices()[i].p_WS_;
-    t[0] += noise;
-    t[1] += noise;
-    t[2] += noise;
-    tempT.emplace_back(t);
-  }
+  loadData(vmap, times, tempR, tempT);
 
-  time_t buffer = 3 * 1 / 10 * 1e9;
-  time_t min_time = t[0] - buffer;
-  time_t max_time = t[t.size() - 1] + buffer;
-
-  bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
-      splineR, min_time, max_time, t, tempR, numberOfSegments, lambda,
-      bsplines::FittingBackend::DENSE);
-
-  bsplines::BSplineFitter<TestSpline>::initUniformSpline(
-      splineT, min_time, max_time, t, tempT, numberOfSegments, lambda,
-      bsplines::FittingBackend::DENSE);
+  TestSplineSO3 splineR;
+  TestSpline splineT;
+  int numberOfSegments = 200;
+  initSpline(times, tempR, tempT, numberOfSegments, splineR, splineT);
 
   ceres::Problem problem;
-  int count = 0;
-  bsplines::RotationLocalParamization *temp =
-      new bsplines::RotationLocalParamization();
-  for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
-       iter++, count++) {
-    problem.AddParameterBlock(iter->getControlVertex().data(), 4, temp);
-  }
-  for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
-       iter++, count++) {
-    problem.AddParameterBlock(iter->getControlVertex().data(), 3);
-  }
-
   double sensorDelay = 0;
-  // Eigen::Matrix<double,8,1>
-  // distortion(458.654,457.296,-0.28340811,0.07395907,0.00019359,1.76187114*1e-5,367.215,248.375);
-  Eigen::Matrix<double, 8, 1> distortion;
-  distortion << 458.654, 457.296, 0, 0, 0, 0, 367.215, 248.375;
-  Eigen::Matrix<double, 4, 4> TBC;
-  TBC(0, 0) = 0.0148655429818;
-  TBC(0, 1) = -0.999880929698;
-  TBC(0, 2) = 0.00414029679422;
-  TBC(0, 3) = -0.0216401454975;
-  TBC(1, 0) = 0.999557249008;
-  TBC(1, 1) = 0.0149672133247;
-  TBC(1, 2) = 0.025715529948;
-  TBC(1, 3) = -0.064676986768;
-  TBC(2, 0) = -0.0257744366974;
-  TBC(2, 1) = 0.00375618835797;
-  TBC(2, 2) = 0.999660727178;
-  TBC(2, 3) = 0.00981073058949;
-  TBC(3, 0) = 0.0;
-  TBC(3, 1) = 0.0;
-  TBC(3, 2) = 0.0;
-  TBC(3, 3) = 1.0;
-  Eigen::Matrix<double, 4, 4> T_CB = TBC.inverse();
-  Eigen::Matrix<double, 3, 3> R_CB = T_CB.block(0, 0, 3, 3);
-  Eigen::Matrix<double, 3, 1> p_CB = T_CB.block(0, 3, 3, 1);
+  addParameterBlocks(problem, splineR, splineT, sensorDelay);
 
-  problem.AddParameterBlock(&sensorDelay, 1);
+  Eigen::Matrix<double, 3, 3> R_CB;
+  Eigen::Matrix<double, 3, 1> p_CB;
+  Eigen::Matrix<double, 8, 1> intrinsics;
+  initCameraParams(R_CB, p_CB, intrinsics);
+
   std::vector<ReprojectionT *> reprojectionErrors;
   std::vector<std::vector<double *>> parameters;
 
   std::vector<std::shared_ptr<Eigen::Vector3d>> VectorXArray;
 
-  for (size_t i = 0; i < vmap->vertices().size(); ++i) {
+  for (size_t i = 0; i < times.size(); ++i) {
     //基本思路是根据当前的关键帧ID定位相应的MapPoint和Keypoint以及当前的时间
-    spline_time_t measurementTime = t[i];
+    spline_time_t measurementTime = times[i];
     for (size_t j = 0; j < vmap->validKeypoints()[i].corners.size(); j++) {
       Eigen::Vector2d mz = vmap->validKeypoints()[i].corners[j];
       double noise = image_noise(generator);
       mz[0] += noise;
       mz[1] += noise;
       size_t Xid = vmap->validKeypoints()[i].corner_ids[j];
-      // std::cout<<"Xid:"<<Xid<<std::endl;
-      // std::cout<<"Vmap->landmarks.size():"<<vmap->landmarks().size()<<std::endl;
       std::shared_ptr<Eigen::Vector3d> VectorX(new Eigen::Vector3d());
       for (size_t k = 0; k < vmap->landmarks().size(); k++) {
         if (Xid == vmap->landmarks()[k].landmark_index) {
           (*VectorX)[0] = vmap->landmarks()[k].position[0];
           (*VectorX)[1] = vmap->landmarks()[k].position[1];
           (*VectorX)[2] = vmap->landmarks()[k].position[2];
-          // std::cout<<"VectorX:"<<VectorX<<std::endl;
           VectorXArray.emplace_back(VectorX);
           break;
         }
       }
       std::pair<ReprojectionT *, std::vector<double *>> res =
           addReprojectionFactor(problem, splineR, splineT, sensorDelay,
-                                *VectorX, distortion, R_CB, p_CB, measurementTime,
+                                *VectorX, intrinsics, R_CB, p_CB, measurementTime,
                                 mz);
 
       reprojectionErrors.push_back(res.first);
@@ -526,10 +537,10 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
   outcsv1 << std::fixed;
 
   for (size_t i = 0; i < vmap->vertices().size(); ++i) {
-    outcsv1 << t[i] << " ";
+    outcsv1 << times[i] << " ";
 
-    auto evaluatorR = splineR.template getEvaluatorAt<5>(t[i]);
-    auto evaluatorT = splineT.template getEvaluatorAt<5>(t[i]);
+    auto evaluatorR = splineR.template getEvaluatorAt<5>(times[i]);
+    auto evaluatorT = splineT.template getEvaluatorAt<5>(times[i]);
     TestSplineSO3::point_t R = evaluatorR.eval();
     TestSpline::point_t T = evaluatorT.eval();
     outcsv1 << T[0] << " " << T[1] << " " << T[2] << " " << R[0] << " " << R[1]
@@ -560,9 +571,9 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   //  std::shared_ptr<vio::VimapContainer> vmap(new
   //  vio::VimapContainer(folder));
   // if(!vmap->createValidKeypoints())std::cout<<"create error!"<<std::endl;
-  std::vector<spline_time_t> t;
+  std::vector<spline_time_t> times;
   for (size_t i = 0; i < vmap->vertices().size(); i++) {
-    t.push_back(vmap->vertices()[i].time_ns);
+    times.push_back(vmap->vertices()[i].time_ns);
   }
   // int numberOfSegments=100;
   int numberOfSegments = 5 * 115;
@@ -598,11 +609,11 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   //如何把读进来的四元数转换为point_t??
   // problem: 如何得到times以及numofsegments还有temp呢？？
   time_t buffer = 3 * 1 / 5 * 1e9;
-  time_t min_time = t[0] - buffer;
-  time_t max_time = t[t.size() - 1] + buffer;
+  time_t min_time = times[0] - buffer;
+  time_t max_time = times[times.size() - 1] + buffer;
 
   bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
-      splineR, min_time, max_time, t, tempR, numberOfSegments, lambda,
+      splineR, min_time, max_time, times, tempR, numberOfSegments, lambda,
       bsplines::FittingBackend::DENSE);
   // splineR.print();
   /*for(size_t i=0;i<t.size();i++){
@@ -614,15 +625,15 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   std::cout << std::endl;
   std::cout << std::endl;
   bsplines::BSplineFitter<TestSpline>::initUniformSpline(
-      splineT, min_time, max_time, t, tempT, numberOfSegments, lambda,
+      splineT, min_time, max_time, times, tempT, numberOfSegments, lambda,
       bsplines::FittingBackend::DENSE);
-  /*for(size_t i=0;i<t.size();i++){
-    auto evaluatorT = splineT.template getEvaluatorAt<5>(t[i]);
+  /*for(size_t i=0;i<times.size();i++){
+    auto evaluatorT = splineT.template getEvaluatorAt<5>(times[i]);
     std::cout<<evaluatorT.eval()<<std::endl;
     std::cout<<std::endl;
   }*/
 
-  //  int64_t measurement_time = t[3];
+  //  int64_t measurement_time = times[3];
   //  bsplines::EuclideanBSpline<4,3, bsplines::NsecTimePolicy>::SegmentIterator
   //  tiT = splineT.getSegmentIterator(measurement_time);
   //  bsplines::EuclideanBSpline<4,3, bsplines::NsecTimePolicy>::SegmentIterator
@@ -688,8 +699,8 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   // ASSERT_EQ(count, TestSpline::SplineOrder * 2);
 
   double sensorDelay = 0;
-  Eigen::Matrix<double, 8, 1> distortion;
-  distortion << 458.654, 457.296, 0, 0, 0, 0, 367.215, 248.375;
+  Eigen::Matrix<double, 8, 1> intrinsics;
+  intrinsics << 458.654, 457.296, 0, 0, 0, 0, 367.215, 248.375;
   // camera extrinsics with repect to the body frame in MH03
   Eigen::Matrix<double, 4, 4> TBC;
   TBC(0, 0) = 0.0148655429818;
@@ -720,7 +731,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
 
   for (size_t i = 0; i < vmap->vertices().size(); ++i) {
     //基本思路是根据当前的关键帧ID定位相应的MapPoint和Keypoint以及当前的时间
-    spline_time_t measurementTime = t[i];
+    spline_time_t measurementTime = times[i];
     for (size_t j = 0; j < vmap->validKeypoints()[i].corners.size(); j++) {
       Eigen::Vector2d mz = vmap->validKeypoints()[i].corners[j];
       double noise = image_noise(generator);
@@ -743,7 +754,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
       // Eigen::Map<Eigen::Vector3d> VectorXMap(VectorX);
       std::pair<ReprojectionT *, std::vector<double *>> res =
           addReprojectionFactor(problem, splineR, splineT, sensorDelay,
-                                *VectorX, distortion, R_CB, p_CB, measurementTime,
+                                *VectorX, intrinsics, R_CB, p_CB, measurementTime,
                                 mz);
 
       reprojectionErrors.push_back(res.first);
@@ -782,10 +793,10 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   outcsv1 << std::fixed;
 
   for (size_t i = 0; i < vmap->vertices().size(); ++i) {
-    outcsv1 << t[i] << " ";
+    outcsv1 << times[i] << " ";
 
-    auto evaluatorR = splineR.template getEvaluatorAt<5>(t[i]);
-    auto evaluatorT = splineT.template getEvaluatorAt<5>(t[i]);
+    auto evaluatorR = splineR.template getEvaluatorAt<5>(times[i]);
+    auto evaluatorT = splineT.template getEvaluatorAt<5>(times[i]);
     TestSplineSO3::point_t R = evaluatorR.eval();
     TestSpline::point_t T = evaluatorT.eval();
     outcsv1 << T[0] << " " << T[1] << " " << T[2] << " " << R[0] << " " << R[1]
