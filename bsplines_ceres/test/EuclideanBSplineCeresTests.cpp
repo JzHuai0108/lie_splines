@@ -70,14 +70,12 @@ addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
         Eigen::Matrix<double, 3, 3, Eigen::RowMajor>,
         Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>>
         jacs(totalVertices + 1);
-    double **jacPointers = new double *[totalVertices + 1];
+    std::vector<double *> jacPointers(totalVertices + 1);
     for (int i = 0; i < totalVertices + 1; ++i) {
       jacPointers[i] = jacs[i].data();
     }
-    pp->Evaluate(&vec[0], residual.data(), jacPointers);
+    pp->Evaluate(&vec[0], residual.data(), jacPointers.data());
     std::cout << "initial residual " << residual.transpose() << std::endl;
-
-    delete[] jacPointers;
   }
   return std::make_pair(pp, vec);
 }

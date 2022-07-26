@@ -501,9 +501,11 @@ TEST(EuclideanBSplineTestSuite, getEvaluatorAt) {
   splineA.initRandomSpline(minTime, maxTime,validSegments, false, kUniform);
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy> splineB = splineA;
 
-  double **parameters = new double*[N];
+  std::vector<double *> parameters(N);
+  std::vector<double> data[N];
   for(int i = 0; i < N; i++){
-      parameters[i] = new double[DIM]();
+      data[i].resize(DIM);
+      parameters[i] = data[i].data();
   }
   auto& manifold = splineA.getManifold();
   for(int i = 0; i < N; i++){
@@ -530,7 +532,7 @@ TEST(EuclideanBSplineTestSuite, getEvaluatorAt) {
   }
   bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator tiB = splineB.getSegmentIterator(measurement_time);
   bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItB(splineB.getFirstRelevantSegmentByLast(tiB));
-  auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters,firstRelevantControlVertexItB,N);
+  auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters.data(),firstRelevantControlVertexItB,N);
   auto evaluatorA = splineA.template getEvaluatorAt<2>(measurement_time);
 
   for (int i = 0; i <= 2; ++i) {
@@ -543,10 +545,6 @@ TEST(EuclideanBSplineTestSuite, getEvaluatorAt) {
     evaluatorB.evalJacobian(i, D);
     EXPECT_TRUE(C.isApprox(D)) << "Order " << i << " C:" << C << " D:" << D;
   }
-  for(int i = 0; i < N; i++){
-    delete[] parameters[i];
-  }
-  delete[] parameters;
 }
 
 TEST(EuclideanBSplineTestSuite,

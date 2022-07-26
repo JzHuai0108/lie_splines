@@ -120,7 +120,7 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
         Eigen::Matrix<double, 2, 3, Eigen::RowMajor>,
         Eigen::aligned_allocator<Eigen::Matrix<double, 2, 3, Eigen::RowMajor>>>
         jacsT(4);
-    double **jacPointers = new double *[totalvertices];
+    std::vector<double *> jacPointers(totalvertices);
     for (int i = 0; i < 4; ++i) {
       jacPointers[i] = jacsR[i].data();
     }
@@ -135,7 +135,7 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
         Eigen::Matrix<double, 2, 3, Eigen::RowMajor>,
         Eigen::aligned_allocator<Eigen::Matrix<double, 2, 3, Eigen::RowMajor>>>
         jacsNumericT(4);
-    double **jacPointersNumeric = new double *[totalvertices];
+    std::vector<double *> jacPointersNumeric(totalvertices);
     for (int i = 0; i < 4; ++i) {
       jacPointersNumeric[i] = jacsNumericR[i].data();
     }
@@ -143,9 +143,9 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
       jacPointersNumeric[i] = jacsNumericT[i - 4].data();
     }
 
-    RT->Evaluate(&vec[0], residual.data(), jacPointers);
+    RT->Evaluate(&vec[0], residual.data(), jacPointers.data());
     RT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
-                                jacPointersNumeric);
+                                jacPointersNumeric.data());
     if (!(residual - residualNumeric).isMuchSmallerThan(1, 1e-3)) {
       std::cout << "residual: " << residual << ", numeric: " << residualNumeric << ".\n";
     }
@@ -153,7 +153,7 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
       if (!(jacsR[i] - jacsNumericR[i]).isMuchSmallerThan(1, 1e-3)) {
         std::cout << "rot jac " << i << ".\n"
                   << jacsR[i] << "\nnumeric\n"
-                  << jacsNumericR[i] << "\n";
+                  << jacsNumericR[i] << "\nresidual: " << residual.transpose() << ".\n";
       }
     }
     for (int i = 0; i < 4; i++) {
@@ -163,9 +163,6 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
                   << jacsNumericT[i] << "\n";
       }
     }
-
-    delete[] jacPointers;
-    delete[] jacPointersNumeric;
   }
   return std::make_pair(RT, vec);
 }
@@ -812,7 +809,7 @@ TEST(EigenTestSuite, reinterpretCast) {
   for (int i = 0; i < D; ++i) {
     v[i] = i + 1;
   }
-  double *a = new double[D];
+  std::vector<double> a(D);
   for (int i = 0; i < D; ++i) {
     a[i] = D + i + 1;
   }
@@ -821,7 +818,7 @@ TEST(EigenTestSuite, reinterpretCast) {
   Eigen::Matrix<double, D, 1> *vp1 =
       reinterpret_cast<Eigen::Matrix<double, D, 1> *>(p);
   Eigen::Matrix<double, D, 1> *vp2 =
-      reinterpret_cast<Eigen::Matrix<double, D, 1> *>(a);
+      reinterpret_cast<Eigen::Matrix<double, D, 1> *>(a.data());
   for (int i = 0; i < D; ++i) {
     EXPECT_EQ((*vp1)[i], p[i]);
     EXPECT_EQ((*vp2)[i], a[i]);
@@ -838,5 +835,4 @@ TEST(EigenTestSuite, reinterpretCast) {
   for (int i = 0; i < D; ++i) {
     EXPECT_EQ((*vp2)[i], c[i]);
   }
-  delete[] a;
 }

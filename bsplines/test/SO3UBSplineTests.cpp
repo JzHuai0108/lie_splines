@@ -536,10 +536,13 @@ TEST(SplineTest, getEvaluatorAt) {
   splineA.initRandomSpline(minTime, maxTime,validSegments, false, kUniform);
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> splineB = splineA;
 
-  double **parameters = new double*[N];
+  std::vector<double *> parameters(N);
+  std::vector<double> data[N];
   for(int i = 0; i < N; i++){
-      parameters[i] = new double[DIM]();
+      data[i].resize(DIM);
+      parameters[i] = data[i].data();
   }
+
   auto& manifold = splineA.getManifold();
   for(int i = 0; i < N; i++){
       bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::TYPE::point_t random_val ;
@@ -568,7 +571,7 @@ TEST(SplineTest, getEvaluatorAt) {
   }
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::SegmentIterator tiB = splineB.getSegmentIterator(measurement_time);
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItB(splineB.getFirstRelevantSegmentByLast(tiB));
-  auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters,firstRelevantControlVertexItB,N);
+  auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters.data(),firstRelevantControlVertexItB,N);
   auto evaluatorA = splineA.template getEvaluatorAt<2>(measurement_time);
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::TYPE::point_t A, B;
   A = evaluatorA.eval();
@@ -603,11 +606,6 @@ TEST(SplineTest, getEvaluatorAt) {
   G = evaluatorA.evalJerkLocal();
   H = evaluatorB.evalJerkLocal();
   EXPECT_TRUE(G.isApprox(H));
-
-  for(int i = 0; i < N; i++){
-    delete[] parameters[i];
-  }
-  delete[] parameters;
 }
 
 TEST(SplineTest, UBSplineEvaluateKnots5) {
