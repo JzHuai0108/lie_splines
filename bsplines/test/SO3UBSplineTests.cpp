@@ -562,13 +562,18 @@ TEST(SplineTest, getEvaluatorAt) {
       index++;
   }
 
+  // kill values of splineB
+  for (auto iter = splineB.getAbsoluteBegin(); iter != splineB.getAbsoluteEnd(); iter++) {
+    iter->getControlVertex().setZero();
+  }
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::SegmentIterator tiB = splineB.getSegmentIterator(measurement_time);
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItB(splineB.getFirstRelevantSegmentByLast(tiB));
   auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters,firstRelevantControlVertexItB,N);
   auto evaluatorA = splineA.template getEvaluatorAt<2>(measurement_time);
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::TYPE::point_t A, B;
-  A = evaluatorA.evalD(2);
-  B = evaluatorB.evalD(2);
+  A = evaluatorA.eval();
+  B = evaluatorB.eval();
+
   EXPECT_TRUE(A.isApprox(B));
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::TYPE::angular_jacobian_t ja, jb;
   evaluatorA.evalJacobian(ja);

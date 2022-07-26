@@ -524,6 +524,10 @@ TEST(EuclideanBSplineTestSuite, getEvaluatorAt) {
       index++;
   }
 
+  // kill values of splineB
+  for (auto iter = splineB.getAbsoluteBegin(); iter != splineB.getAbsoluteEnd(); iter++) {
+    iter->getControlVertex().setZero();
+  }
   bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator tiB = splineB.getSegmentIterator(measurement_time);
   bsplines::EuclideanBSpline<N,DIM,bsplines::NsecTimePolicy>::SegmentIterator firstRelevantControlVertexItB(splineB.getFirstRelevantSegmentByLast(tiB));
   auto evaluatorB = splineB.template getEvaluatorAt<2>(measurement_time,parameters,firstRelevantControlVertexItB,N);
