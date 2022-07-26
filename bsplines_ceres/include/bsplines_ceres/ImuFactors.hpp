@@ -51,10 +51,7 @@ public:
         //accbias = parameters[xx];
         //std::cout<<"enter evaluate!"<<std::endl;
         typename spline_t::point_t R = evaluatorR.eval();
-        typename Euspline_t::point_t T = evaluatorT.evalD(0);
         typename Euspline_t::point_t a = evaluatorT.evalD(2);
-        //std::cout<<"T:"<<T<<std::endl;
-        //std::cout<<"a:"<<a<<std::endl;
 
         Eigen::Matrix<TScalar,3,1> a_wb(a[0],a[1],a[2]);
         Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
