@@ -385,7 +385,6 @@ void loadCsvData(
     std::vector<Pattern, Eigen::aligned_allocator<Pattern>> &csvData,
     int headerLines = 1, double startTime = 0.0, double finishTime = 1e20) {
   if (finishTime <= 0) finishTime = 1e20;
-  std::cout << "reader" << std::endl;
   CsvReader reader(csvFile, std::shared_ptr<LinePattern>(new Pattern()),
                    headerLines);
   while (reader.getNextObservation()) {

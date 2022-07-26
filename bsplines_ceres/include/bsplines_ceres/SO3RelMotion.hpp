@@ -96,8 +96,7 @@ public:
           j.setZero();
         }
       }
-      //雅可比矩阵的大小问题？在这里为什么是3，3*splineOrder？
-      //那么在reprojectionfactor中是什么呢？
+
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacs;
       evaluator.evalJacobian(0, jacs);
       Eigen::Matrix<TScalar, 3, 1> vel = evaluator.evalD(1);
@@ -160,11 +159,11 @@ public:
   Reprojectionfactor(time_t measurementTime,
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
                      Eigen::Matrix<double, 8, 1> &distortion,
-                     Eigen::Matrix<double, 3, 3> RBC,
-                     Eigen::Matrix<double, 3, 1> TBC, const spline_t &spline,
+                     Eigen::Matrix<double, 3, 3> _R_CB,
+                     Eigen::Matrix<double, 3, 1> _p_CB, const spline_t &spline,
                      const Euspline_t &euspline)
       : spline_(spline), euspline_(euspline), measurementTime_(measurementTime), measured_z_(measured_z),
-        distortion(distortion), R_BC(RBC), T_BC(TBC) {}
+        distortion(distortion), R_CB(_R_CB), p_CB(_p_CB) {}
 
   void setControlVertexRange(
       typename spline_t::SegmentConstIterator firstVertexIter,
@@ -212,24 +211,16 @@ public:
     Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
     // std::cout<<"q.x"<<q.x()<<"q.y:"<<q.y()<<"q.z:"<<q.z()<<"q.w:"<<q.w()<<std::endl;
 
-    Eigen::Matrix3d R_WB = q.toRotationMatrix();
-    // std::cout<<"t:"<<t<<std::endl<<"R_WB " << R_WB << std::endl;
-    R_WB = R_WB.transpose().eval();
-    t = -R_WB * t;
+    Eigen::Matrix<TScalar, 3, 3> R_WB = q.toRotationMatrix();
+    Eigen::Matrix<TScalar, 3, 3> R_BW = R_WB.transpose();
+    Eigen::Matrix<TScalar, 3, 1> t_BW = -R_BW * t;
 
     // Rdata[0],[1],[2] are the angle-axis rotation
     Eigen::Matrix<TScalar, 3, 1> p;
     // ceres::AngleAxisRotatePoint(Rdata,vectorX,p);
-    // p=R_BC*R_WB*vectorX;
-    p = R_BC * R_WB * vectorX;
-    t = R_BC * t + T_BC;
-    // std::cout<<"p"<<p<<std::endl<<std::endl;
-    // Tdata[0],[1],[2] are the translation
-    // t=R_BC*t+T_BC;
-    // std::cout<<"t:"<<t<<std::endl<<std::endl;
-    p[0] += t[0];
-    p[1] += t[1];
-    p[2] += t[2];
+    // p=R_CB*R_BW*vectorX;
+    p = R_CB * R_BW * vectorX + R_CB * t_BW + p_CB;
+
     // std::cout<<"new p:"<<p<<std::endl<<std::endl;
     // Compute the center of distortion. The sign change comes from
     // the camera model that Noah Snavely's Bundler assumes, whereby
@@ -341,9 +332,9 @@ public:
           Eigen::Matrix<TScalar, 2, 3> j;
           // std::cout<<"jac:"<<jacs.template block<3,3>(0,3*k)<<std::endl;
           Eigen::Matrix<TScalar, 2, 3> testtemp;
-          testtemp = r1 * r3 * Cin * R_WB * Xinv;
+          testtemp = r1 * r3 * Cin * R_BW * Xinv;
           // std::cout<<"testtemp:"<<testtemp<<std::endl;
-          j = squareRootinformation * r1 * r3 * Cin * R_BC * R_WB * Xinv *
+          j = squareRootinformation * r1 * r3 * Cin * R_CB * R_BW * Xinv *
               jacs.template block<3, 3>(0, 3 * k);
           jR2.template leftCols<3>() = j;
           jR2.template col(3).setZero();
@@ -399,15 +390,9 @@ public:
           r3(0, 1) = 2 * distortion[4] * xp;
           r3(1, 0) = 2 * distortion[5] * yp;
           r3(1, 1) = rp + 2 * distortion[5] * xp + 4 * distortion[4] * yp;
-          Eigen::Matrix<TScalar, 2, 3> temp;
-          // jT2 = r1 * r3 * Cin * jacsT.template block<3, 3>(0, 3 * k);
-          temp = squareRootinformation * r1 * r3 * Cin * R_BC * -R_WB *
+ 
+          jT2 = squareRootinformation * r1 * r3 * Cin * R_CB * -R_BW *
                  jacsT.template block<3, 3>(0, 3 * k);
-          /*Eigen::Matrix<TScalar,3,4> I;
-          I(0,0)=1; I(0,1)=0; I(0,2)=0; I(0,3)=0;
-          I(1,0)=0; I(1,1)=1; I(1,2)=0; I(1,3)=0;
-          I(2,0)=0; I(2,1)=0; I(2,2)=1; I(2,3)=0;*/
-          jT2 = temp;
         }
       }
       for (; i < numControlVerticesT; ++i) {
@@ -507,8 +492,8 @@ private:
       distortion; //纠正相机畸变的内参
                   //（fx,fy,k1,k2,p1,p2,cx,cy)我们用到的数据中是考虑了相机的径向和切向畸变的
 
-  Eigen::Matrix<TScalar, 3, 3> R_BC; // body frame到相机坐标系的旋转矩阵
-  Eigen::Matrix<TScalar, 3, 1> T_BC; // body frame到相机坐标系的平移矩阵
+  Eigen::Matrix<TScalar, 3, 3> R_CB; // body frame到相机坐标系的旋转矩阵
+  Eigen::Matrix<TScalar, 3, 1> p_CB; // body frame到相机坐标系的平移矩阵
 };
 
 class RotationLocalParamization : public ceres::LocalParameterization {
