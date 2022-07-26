@@ -952,16 +952,6 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
       lBi.resize(splineOrder);
     computeLocalBiIntoT<NeedsCumulativeBasisMatrices>(lBi, derivativeOrder);
   }
-  if (_parameters) {
-    SM_ASSERT_EQ(Exception, _firstUsedBlock, 0,
-                 "The first block of parameters to Evaluator should be the "
-                 "first relevant control vertex.");
-    SM_ASSERT_EQ(Exception, _lastUsedBlock, splineOrder - 1,
-                 "Last used block of parameters by Evaluator should be the N-1 "
-                 "th control vertex.");
-    SM_ASSERT_EQ(Exception, numVertices, splineOrder,
-                 "Number of used parameter blocks should be the spline order.");
-  }
 }
 
 _TEMPLATE
