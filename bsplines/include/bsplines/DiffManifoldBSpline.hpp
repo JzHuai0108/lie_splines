@@ -668,6 +668,8 @@ public:
      * @param spline
      * @param t query time
      * @param parameters parameters of control vertices and other variables.
+     * If parameters are provided, Evaluator will use parameters instead of
+     * control vertices of spline to compute values and Jacobians of the B spline.
      * @param firstUsedSegment pointer to the segment corresponding to parameters[0] in the spline.
      * @param numVertices number of control vertices in parameters, starting from parameters[0].
      * The number of components in parameters must be no less than numVertices.
