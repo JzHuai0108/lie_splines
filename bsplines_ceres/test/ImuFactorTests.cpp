@@ -4,21 +4,6 @@
 #include <sm/eigen/NumericalDiff.hpp>
 #include <sm/eigen/gtest.hpp>
 
-double uniform_rand_acc(double lowerBndr, double upperBndr)
-{
-  return lowerBndr + ((double) std::rand() / (RAND_MAX + 1.0)) * (upperBndr - lowerBndr);
-}
-double gauss_rand_acc(double mean, double sigma)
-{
-  double x, y, r2;
-  do {
-    x = -1.0 + 2.0 * uniform_rand_acc(0.0, 1.0);
-    y = -1.0 + 2.0 * uniform_rand_acc(0.0, 1.0);
-    r2 = x * x + y * y;
-  } while (r2 > 1.0 || r2 == 0.0);
-  return mean + sigma * y * std::sqrt(-2.0 * log(r2) / r2);
-}
-
 TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
   // create an random Euclidean B spline, search for "getEvaluatorAt)" and refer to the implementation.
   constexpr int N = 4;
@@ -84,7 +69,10 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
   Eigen::Matrix3d R_WB = q.toRotationMatrix();
   constexpr double G_constant = 9.80665;
   Eigen::Matrix<double,3,1> g(0,0,-G_constant);
-  double noise = gauss_rand_acc(0,0.003);
+
+  std::default_random_engine generator;
+  std::normal_distribution<double> distribution(0, 0.003);
+  double noise = distribution(generator);
   Eigen::Matrix<double,3,1> ma = R_WB.transpose()*(a_wb + g) ;
   ma[0] += noise; ma[1] += noise; ma[2] += noise;
   // Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb + g);
