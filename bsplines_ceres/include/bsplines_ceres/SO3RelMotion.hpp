@@ -197,8 +197,8 @@ public:
 
     Eigen::Matrix<TScalar, 3, 3> R_WB = hamilton::quat2r(q_WB);
     Eigen::Matrix<TScalar, 3, 3> R_BW = R_WB.transpose();
-    Eigen::Matrix<TScalar, 3, 1> p_BW = -R_BW * p_WB;
-    Eigen::Matrix<TScalar, 3, 1> p = R_CB * R_BW * vectorX + R_CB * p_BW + p_CB;
+    Eigen::Matrix<TScalar, 3, 1> p_BX_W = vectorX - p_WB;
+    Eigen::Matrix<TScalar, 3, 1> p = R_CB * R_BW * p_BX_W + p_CB;
 
     TScalar invz = 1.0 / p[2];
     TScalar xp = p[0] * invz;
@@ -266,17 +266,8 @@ public:
       Cin(1, 0) = 0;
       Cin(1, 1) = invz;
       Cin(1, 2) = -p[1] * invz * invz;
-      // std::cout<<"Cin:"<<Cin<<std::endl;
-      Eigen::Matrix<TScalar, 3, 3> Xinv;
-      Xinv(0, 0) = 0;
-      Xinv(0, 1) = -vectorX[2];
-      Xinv(0, 2) = vectorX[1];
-      Xinv(1, 0) = vectorX[2];
-      Xinv(1, 1) = 0;
-      Xinv(1, 2) = -vectorX[0];
-      Xinv(2, 0) = -vectorX[1];
-      Xinv(2, 1) = vectorX[0];
-      Xinv(2, 2) = 0;
+      Eigen::Matrix<TScalar, 3, 3> Xinv = hamilton::skew(p_BX_W);
+
       Eigen::Matrix<TScalar, 2, 2> r1;
       r1(0, 0) = focal_x;
       r1(0, 1) = 0;
