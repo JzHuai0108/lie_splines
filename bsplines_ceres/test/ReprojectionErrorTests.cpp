@@ -475,7 +475,7 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
 
   TestSplineSO3 splineR;
   TestSpline splineT;
-  int numberOfSegments = 200;
+  int numberOfSegments = 1500;
   initSpline(times, tempR, tempT, numberOfSegments, splineR, splineT);
 
   ceres::Problem problem;
