@@ -150,15 +150,21 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
       std::cout << "residual: " << residual << ", numeric: " << residualNumeric << ".\n";
     }
     for (int i = 0; i < 4; i++) {
-      if (!(jacsR[i] - jacsNumericR[i]).isMuchSmallerThan(1, 1e-3)) {
-        std::cout << "rot jac " << i << ".\n"
+      Eigen::Matrix<double, 2, 4> jacDiff = jacsR[i] - jacsNumericR[i];
+      double maxColSum = jacDiff.lpNorm<1>();
+      if (maxColSum > 1e-2) {
+        std::cout << "rot jac " << i << " maxAbsColSum " << maxColSum
+                  << " residual: " << residual.transpose() << ".\n"
                   << jacsR[i] << "\nnumeric\n"
-                  << jacsNumericR[i] << "\nresidual: " << residual.transpose() << ".\n";
+                  << jacsNumericR[i] << "\n";
       }
     }
     for (int i = 0; i < 4; i++) {
-      if (!(jacsT[i] - jacsNumericT[i]).isMuchSmallerThan(1, 1e-3)) {
-        std::cout << "trans jac " << i << ".\n"
+      Eigen::Matrix<double, 2, 3> jacDiff = jacsT[i] - jacsNumericT[i];
+      double maxColSum = jacDiff.lpNorm<1>();
+      if (maxColSum > 1e-2) {
+        std::cout << "trans jac " << i << " maxAbsColSum " << maxColSum
+                  << " residual: " << residual.transpose() << ".\n"
                   << jacsT[i] << "\nnumeric\n"
                   << jacsNumericT[i] << "\n";
       }
@@ -300,18 +306,10 @@ void initSpline(const std::vector<time_t> &t,
   const std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
       &tempT, int numberOfSegments, TestSplineSO3 &splineR, TestSpline &splineT) {
-  std::cout << "Times (ns):\n";
-  for (int i = 0; i < 5; ++i) {
-    std::cout << i << " " << t[i] << " " << tempR[i].transpose() << ".\n";
-  }
-  std::cout << t.size() - 1 << " " << t[t.size() - 1] << ".\n";
-  std::cout << std::endl;
-
   double lambda = 0.01;
   time_t buffer = 3e8;
   time_t min_time = t[0] - buffer;
   time_t max_time = t[t.size() - 1] + buffer;
-  std::cout << "buffer " << buffer << "\n";
 
   bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
       splineR, min_time, max_time, t, tempR, numberOfSegments, lambda,
@@ -323,7 +321,7 @@ void initSpline(const std::vector<time_t> &t,
 
 void  addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, TestSpline &splineT, double &sensorDelay) {
   int count = 0;
-  bsplines::RotationLocalParamization *temp =
+  static bsplines::RotationLocalParamization *temp =
       new bsplines::RotationLocalParamization();
   for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
        iter++, count++) {
