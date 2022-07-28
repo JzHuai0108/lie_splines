@@ -276,10 +276,13 @@ public:
 
       Eigen::Matrix<TScalar, 2, 2> r3;
       // TODO(jhuai): shangjia, correct this.
-      r3(0, 0) = rp + 2 * intrinsics[4] * yp + 4 * intrinsics[5] * xp;
-      r3(0, 1) = 2 * intrinsics[4] * xp;
-      r3(1, 0) = 2 * intrinsics[5] * yp;
-      r3(1, 1) = rp + 2 * intrinsics[5] * xp + 4 * intrinsics[4] * yp;
+      int is_corrected = 0;
+      r3(0, 0) = rp + 2 * intrinsics[2] * xp * xp + 4 * intrinsics[3] * xp * xp * xp * xp + 4 * xp * xp * yp * yp * is_corrected +
+              2 * intrinsics[4] * yp + 6 * intrinsics[5] * xp;
+      r3(0, 1) = 2 * intrinsics[2] * yp + 4 * intrinsics[3] * yp * yp * yp + 4 * xp * xp * yp * is_corrected + 2 * intrinsics[4] * xp + 2 * intrinsics[5] * yp;
+      r3(1, 0) = 2 * intrinsics[2] * xp + 4 * intrinsics[3] * xp * xp * xp + 4 * xp * yp * yp * is_corrected + 2 * intrinsics[4] * xp + 2 * intrinsics[5] * yp;
+      r3(1, 1) = rp + 2 * intrinsics[2] * yp * yp + 4 * intrinsics[3] * yp * yp * yp * yp + 4 * xp * xp * yp * yp * is_corrected +
+              2 * intrinsics[4] * xp + 6 * intrinsics[5] * yp;
 
       // std::cout<<"error occur at 123!"<<std::endl;
       int k = 0;

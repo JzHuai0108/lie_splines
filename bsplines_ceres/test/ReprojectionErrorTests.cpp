@@ -24,6 +24,9 @@ using ReprojectionT = bsplines::Reprojectionfactor<TestSplineSO3::SplineOrder,
 using AccelT =
     bsplines::Accelfactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
+using GyroT =
+    bsplines::Gyrofactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+                          TestSplineSO3::scalar_t>;
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
   ceres::Solver::Options options;
   options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
@@ -108,7 +111,7 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
   problem.SetParameterBlockConstant(&sensorDelay);
   problem.SetParameterBlockConstant(vectorX.data());
 
-  {
+  /*{
     Eigen::Vector2d residual;
     Eigen::Vector2d residualNumeric;
 
@@ -169,13 +172,13 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
                   << jacsNumericT[i] << "\n";
       }
     }
-  }
+  }*/
   return std::make_pair(RT, vec);
 }
 
 std::pair<AccelT *, std::vector<double *>>
 addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
-                    TestSpline &splineT, spline_time_t measurementTime,
+                    TestSpline &splineT, spline_time_t measurementTime, Eigen::Vector3d &bias,
                     const Eigen::Vector3d &ma) {
   AccelT *AT(new AccelT(measurementTime, ma, splineR, splineT));
   TestSplineSO3::SegmentIterator tiR =
@@ -214,12 +217,52 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
     addedBlockT++;
     totalvertices++;
   }
+  vec.emplace_back(bias.data());
+  AT->AddParameterBlock(3);
   AT->SetNumResiduals(3);
   AT->cauchyLossFunctionPtr_ = new ::ceres::CauchyLoss(1);
   problem.AddResidualBlock(
       AT, AT->cauchyLossFunctionPtr_ ? AT->cauchyLossFunctionPtr_ : NULL, vec);
 
   return std::make_pair(AT, vec);
+}
+
+std::pair<GyroT *, std::vector<double *>>
+addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
+                    spline_time_t measurementTime, Eigen::Vector3d &bias,
+                    const Eigen::Vector3d &mw) {
+  GyroT *GT(new GyroT(measurementTime, mw, splineR));
+  TestSplineSO3::SegmentIterator tiR =
+      splineR.getSegmentIterator(measurementTime);
+  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
+      splineR.getFirstRelevantSegmentByLast(tiR));
+  tiR = splineR.getSegmentIterator(measurementTime);
+
+
+  GT->setControlVertexRange(firstRelevantControlVertexItR);
+  std::vector<double *> vec;
+  auto end = tiR;
+  ++end;
+  int addedBlockR = 0;
+  int totalvertices = 0;
+  for (auto it = firstRelevantControlVertexItR; it != end; ++it) {
+    vec.emplace_back(it->getControlVertex().data());
+    GT->AddParameterBlock(4);
+    ++addedBlockR;
+    totalvertices++;
+  }
+  if (addedBlockR != 4) {
+    std::cout << "unequalt order blocks R" << std::endl;
+  }
+
+  vec.emplace_back(bias.data());
+  GT->AddParameterBlock(3);
+  GT->SetNumResiduals(3);
+  GT->cauchyLossFunctionPtr_ = new ::ceres::CauchyLoss(1);
+  problem.AddResidualBlock(
+      GT, GT->cauchyLossFunctionPtr_ ? GT->cauchyLossFunctionPtr_ : NULL, vec);
+
+  return std::make_pair(GT, vec);
 }
 
 } // namespace
@@ -556,7 +599,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   std::normal_distribution<double> trans_distribution(0, 0.02);
   std::normal_distribution<double> image_noise(0.0, 2.0);
 
-  double lambda = 0.001;
+  double lambda = 0.0001;
   std::string folder =
       "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH03";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
@@ -571,7 +614,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
     times.push_back(vmap->vertices()[i].time_ns);
   }
   // int numberOfSegments=100;
-  int numberOfSegments = 5 * 115;
+  int numberOfSegments = 10 * 115;
   std::vector<TestSplineSO3::point_t,
               Eigen::aligned_allocator<TestSplineSO3::point_t>>
       tempR;
@@ -603,7 +646,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   }
   //如何把读进来的四元数转换为point_t??
   // problem: 如何得到times以及numofsegments还有temp呢？？
-  time_t buffer = 3 * 1 / 5 * 1e9;
+  time_t buffer = 3 * 1 / 10 * 1e9;
   time_t min_time = times[0] - buffer;
   time_t max_time = times[times.size() - 1] + buffer;
 
@@ -757,7 +800,9 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
     }
   }
 
-  //优化 accelfactor
+  //优化 accelfactor, Gyrofactor
+  std::vector<std::shared_ptr<Eigen::Vector3d>> accbiasArray;
+  std::vector<std::shared_ptr<Eigen::Vector3d>> gyrobiasArray;
   std::vector<spline_time_t> imu_t;
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
     // std::cout<<"imu_time:"<<vmap->imuData().size()<<std::endl;
@@ -773,8 +818,32 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
     (*ma)[0] = vmap->imuData()[i].a_[0];
     (*ma)[1] = vmap->imuData()[i].a_[1];
     (*ma)[2] = vmap->imuData()[i].a_[2];
+    std::shared_ptr<Eigen::Vector3d> accbias(new Eigen::Vector3d());
+    (*accbias)[0] = 0;
+    (*accbias)[1] = 0;
+    (*accbias)[2] = 0;
+    accbiasArray.emplace_back(accbias);
     std::pair<AccelT *, std::vector<double *>> res =
-        addAccelMeasurement(problem, splineR, splineT, measurementTime, *ma);
+        addAccelMeasurement(problem, splineR, splineT, measurementTime, *accbias, *ma);
+  }
+
+  for (size_t i = 0; i < vmap->imuData().size(); i++) {
+    spline_time_t measurementTime = imu_t[i];
+    if (measurementTime < min_time || measurementTime > max_time) {
+      continue;
+    }
+    std::shared_ptr<Eigen::Vector3d> mw(new Eigen::Vector3d());
+    (*mw)[0] = vmap->imuData()[i].w_[0];
+    (*mw)[1] = vmap->imuData()[i].w_[1];
+    (*mw)[2] = vmap->imuData()[i].w_[2];
+
+    std::shared_ptr<Eigen::Vector3d> gyrobias(new Eigen::Vector3d());
+    (*gyrobias)[0] = 0;
+    (*gyrobias)[1] = 0;
+    (*gyrobias)[2] = 0;
+    gyrobiasArray.emplace_back(gyrobias);
+    std::pair<GyroT *, std::vector<double *>> res_gyro =
+        addGyroMeasurement(problem,splineR,measurementTime,*gyrobias, *mw);
   }
 
   optimize(problem);
