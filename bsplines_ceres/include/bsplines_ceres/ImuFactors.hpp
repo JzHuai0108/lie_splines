@@ -54,6 +54,7 @@ public:
           accbias(parameters[sensorParameterIndexEu_]);
         typename spline_t::point_t R = evaluatorR.eval();
         typename Euspline_t::point_t a = evaluatorT.evalD(2);
+        //std::cout<<"a:"<<a<<std::endl;
 
         Eigen::Matrix<TScalar,3,1> a_wb(a[0],a[1],a[2]);
         Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
@@ -208,7 +209,7 @@ public:
         //std::cout<<"measured_w:"<<measured_w<<std::endl;
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w;
-        std::cout<<"gyro_res:"<<res<<std::endl;
+        //std::cout<<"gyro_res:"<<res<<std::endl;
         if(jacobians){
             int i = 0;
             int numControlVerticesR = sensorParameterIndexSO3_;
