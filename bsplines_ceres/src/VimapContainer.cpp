@@ -55,9 +55,7 @@ void VimapContainer::loadVimapFromFolder(std::string vimap_folder) {
     imu_csv = vimap_folder + "/imu0.csv";
   }
   if (fileExists(vertices_csv)) {
-    std::cout << "loading " << vertices_csv << std::endl;
     loadCsvData(vertices_csv, vertices_, 0);
-    std::cout << "loaded " << vertices_csv << std::endl;
   }
   if (fileExists(tracks_csv)) {
     loadCsvData(tracks_csv, tracks_, 0);
@@ -65,7 +63,6 @@ void VimapContainer::loadVimapFromFolder(std::string vimap_folder) {
   }
   if (fileExists(landmarks_csv)) {
     loadCsvData(landmarks_csv, landmarks_, 0);
-    checkLandmarkIndicesConsecutive();
   }
   if (fileExists(observations_csv)) {
     loadCsvData(observations_csv, observations_, 0);

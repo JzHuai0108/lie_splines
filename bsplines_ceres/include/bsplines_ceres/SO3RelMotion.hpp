@@ -136,14 +136,11 @@ private:
                                 // parameters passed to the cost function.
 };
 
-// TO DO shangjia: implement Reprojection factor, Accelerate factor, Gyro factor
-
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
 class Reprojectionfactor : public ::ceres::DynamicCostFunction {
 public:
-  // Eigen 字节对齐
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
   typedef ::ceres::CostFunction base_t;
@@ -310,7 +307,7 @@ public:
       int firstRelevantIndexT = std::distance(
           firstVertexItEu_, evaluatorT.getFirstRelevantSegmentIterator());
       int current = i;
-      for (i = current; i < firstRelevantIndexT + sensorParameterIndexSO3_; ++i) {
+      for (i = current; i < firstRelevantIndexT + (int)sensorParameterIndexSO3_; ++i) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT1(
               jacobians[i]);
@@ -320,7 +317,7 @@ public:
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacsT;
       evaluatorT.evalJacobian(0, jacsT);
       k = 0;
-      for (; i < firstRelevantIndexT + current + sensorParameterIndexSO3_; ++i, ++k) {
+      for (; i < firstRelevantIndexT + current + (int)sensorParameterIndexSO3_; ++i, ++k) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT2(
               jacobians[i]);

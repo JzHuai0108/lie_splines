@@ -33,7 +33,6 @@ CsvReader::CsvReader(const std::string file,
       getline(stream_, tempStr);
     }
   }
-  std::cout << "pattern " << *pattern << std::endl;
 }
 
 CsvReader::~CsvReader() {}

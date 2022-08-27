@@ -270,7 +270,7 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
 
 TEST(ReprojectionErrorTestSuite, LoadVimap) {
   std::string folder =
-      "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH03/Stereo";
+      "src/aslam_splines/bsplines_ceres/test/data/MH03/Stereo";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);
@@ -299,18 +299,16 @@ void generateData(std::vector<time_t> &t,
   }
 }
 
-void loadData(std::shared_ptr<vio::VimapContainer> vmap, std::vector<time_t> &t,
+void loadData(const std::string &folder,
+              std::shared_ptr<vio::VimapContainer> vmap, std::vector<time_t> &t,
     std::vector<TestSplineSO3::point_t,
               Eigen::aligned_allocator<TestSplineSO3::point_t>>
       &tempR,
   std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
       &tempT) {
-  std::string folder = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH02/Stereo";
-
-  std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);
-  std::cout << "load done!" << std::endl;
+  vmap->check();
 
   for (size_t i = 0; i < vmap->vertices().size(); i++) {
     t.push_back(vmap->vertices()[i].time_ns);
@@ -423,7 +421,6 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
               Eigen::aligned_allocator<TestSpline::point_t>>
       tempT;
 
-//  loadData(vmap, times, tempR, tempT);
   generateData(times, tempR, tempT);
   int numberOfSegments = 100;
 
@@ -498,10 +495,10 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
   optimize(problem);
 }
 
-
-TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
+void uniformVisualOptimization(const std::string &folder, int knotFrequency) {
+  std::cout << "folder: " << folder << ", knotFrequency " << knotFrequency << ".\n";
   unsigned seed;
-  seed = 47; // time(0);
+  seed = 47;
   srand(seed);
   std::default_random_engine generator;
   std::normal_distribution<double> image_noise(0.0, 2.0);
@@ -514,11 +511,12 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
   std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
       tempT;
-  loadData(vmap, times, tempR, tempT);
+  loadData(folder, vmap, times, tempR, tempT);
 
   TestSplineSO3 splineR;
   TestSpline splineT;
-  int numberOfSegments = int((times[times.size()-1] - times[0]) * 1e-8 * 2.0);
+  int numberOfSegments = int((times[times.size()-1] - times[0]) * knotFrequency * 1e-9);
+  std::cout << "Number of segments " << numberOfSegments << "\n";
   initSpline(times, tempR, tempT, numberOfSegments, splineR, splineT);
 
   ceres::Problem problem;
@@ -567,7 +565,7 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
   optimize(problem);
   std::ofstream outcsv1;
 
-  std::string pathfile = "vertices_after_optimiztion.txt";
+  std::string pathfile = "vertices_after_optimization.txt";
   outcsv1.open(pathfile, std::ios::out);
   if (!outcsv1) {
     std::cout << "文件打开失败！" << std::endl;
@@ -587,13 +585,15 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
   }
   outcsv1.close();
 }
-TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
+
+void nonuniformVisualOptimization(const std::string &folder, int initialKnotFrequency) {
+    std::cout << "folder: " << folder << ", initialKnotFrequency " << initialKnotFrequency << ".\n";
     TestSpline splineT;
     TestSplineSO3 splineR;
     TestSpline uniformSplineT;
     TestSplineSO3 uniformSplineR;
     unsigned seed;
-    seed = 47; // time(0);
+    seed = 47;
     srand(seed);
     std::default_random_engine generator;
     std::normal_distribution<double> rot_distribution(0, 0.017);
@@ -626,21 +626,17 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
     Eigen::Matrix<double, 3, 1> p_CB = T_CB.block(0, 3, 3, 1);
 
     double lambda = 0.0001;
-    std::string folder =
-        "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH02/Stereo";
     std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
-    std::cout << "folder " << folder << std::endl;
     vmap->loadVimapFromFolder(folder);
-    std::cout << "load done!" << std::endl;
     std::vector<spline_time_t> times;
     for (size_t i = 0; i < vmap->vertices().size(); i++) {
       times.push_back(vmap->vertices()[i].time_ns);
     }
-    time_t buffer = 3 * 1 / 10 * 1e9;
+    time_t buffer = 3 * 1e9 / 10;
     time_t min_time = times[0] - buffer;
     time_t max_time = times[times.size() - 1] + buffer;
-    int numberOfSegments = int((max_time - min_time) * 1e-8);
-    std::cout<<"numberOfSegments:"<<numberOfSegments<<std::endl;
+    int numberOfSegments = int((max_time - min_time) * initialKnotFrequency / 1e9);
+    std::cout<<"number of proposal segments:"<<numberOfSegments<<std::endl;
     std::vector<TestSplineSO3::point_t,
                 Eigen::aligned_allocator<TestSplineSO3::point_t>>
             uniformR;
@@ -668,8 +664,8 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
     std::vector<double> accs;
     std::vector<double> gyros;
     spline_time_t imu_index = 0;
-    std::cout<<"acc_metrics:"<<std::endl;
-    for (size_t i = 0; i < numberOfSegments; i++){
+//    std::cout<<"acc_metrics:"<<std::endl;
+    for (int i = 0; i < numberOfSegments; i++){
         time_t start = min_time + i * 1e8;
         time_t end = min_time + (i + 1) * 1e8;
         while(imu_t[imu_index] < start) imu_index++;
@@ -686,29 +682,23 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
             auto evaluatorT = uniformSplineT.template getEvaluatorAt<2>(imu_t[imu_index]);
             TestSpline::point_t a_w = evaluatorT.evalD(2);
             TestSpline::point_t w = evaluatorR.evalAngularVelocityLocal();
-            std::cout<<"a_w:"<<a_w<<std::endl;
-            std::cout<<"w:"<<w<<std::endl;
-            TestSplineSO3::point_t R = evaluatorR.eval();
-            Eigen::Map<Eigen::Quaternion<double>> q(R.data());
-            Eigen::Matrix3d R_WC = q.toRotationMatrix();
-            constexpr double G_constant = 9.80665;
-            Eigen::Matrix<double,3,1> g(0,0,-G_constant);
-            Eigen::Matrix<double,3,1> a = R_WC * R_CB * ma + g;
-            std::cout<<"a:"<<a<<std::endl;
+//            std::cout<<"a_w:"<<a_w.transpose()<<", w:"<<w.transpose()<<"\n";
             double norm_a = sqrt(a_w[0]*a_w[0] + a_w[1]*a_w[1] + a_w[2]*a_w[2]);
             double norm_w = sqrt(w[0]*w[0] + w[1]*w[1] + w[2]*w[2]);
-            //std::cout<<"norm_a:"<<norm_a<<std::endl;
             acc_metric += norm_a;
             gyro_metric += norm_w;
             num++;
             imu_index++;
+        }
+        if (num == 0) {
+          num = 1;
         }
         acc_metric /= num;
         gyro_metric /= num;
         accs.emplace_back(acc_metric);
         gyros.emplace_back(gyro_metric);
         acc_metrics[i] = acc_metric + gyro_metric;
-        std::cout<<acc_metric<<std::endl;
+//        std::cout<<acc_metric<<std::endl;
     }
     std::ofstream outcsv;
     std::string pathfile_knot = "knotdensity.txt";
@@ -721,7 +711,7 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
     std::vector<time_t> starttoendValidKnots;
     starttoendValidKnots.emplace_back(min_time);
     double n = 0;
-    for (size_t i = 0; i < numberOfSegments - 1; i++){
+    for (int i = 0; i < numberOfSegments - 1; i++){
         if((i%10)==0){
             outcsv<<n;
             outcsv<<std::endl;
@@ -747,7 +737,7 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
     }
     double temp_a = 0;
     double temp_g = 0;
-    for (size_t i = 0; i < numberOfSegments - 1; i++){
+    for (int i = 0; i < numberOfSegments - 1; i++){
         temp_a += accs[i];
         temp_g += gyros[i];
         if((i+1)%10 == 0){
@@ -762,11 +752,9 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
     outcsvacc.close();
     outcsvgyro.close();
     starttoendValidKnots.emplace_back(max_time);
-    std::cout<<"nonuniform knots number is:"<<starttoendValidKnots.size()<<std::endl;
+    std::cout<<"number of nonuniform knots is:"<<starttoendValidKnots.size()<<std::endl;
     bsplines::DeltaFreeKnotGenerator<TestSplineSO3::TimePolicy> knotGeneratorR(4,starttoendValidKnots);
     bsplines::DeltaFreeKnotGenerator<TestSpline::TimePolicy> knotGeneratorT(4,starttoendValidKnots);
-
-
 
     std::vector<TestSplineSO3::point_t,
                 Eigen::aligned_allocator<TestSplineSO3::point_t>>
@@ -869,7 +857,7 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
     optimize(problem);
     std::ofstream outcsv1;
 
-    std::string pathfile = "vertices_after_optimiztion_Stereo_nonuniform.txt";
+    std::string pathfile = "vertices_after_optimization_Stereo_nonuniform.txt";
     outcsv1.open(pathfile, std::ios::out);
     if (!outcsv1) {
       std::cout << "文件打开失败！" << std::endl;
@@ -890,6 +878,21 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
     outcsv1.close();
 }
 
+TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
+  std::string folder = "src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
+  nonuniformVisualOptimization(folder, 5);
+  nonuniformVisualOptimization(folder, 10);
+  nonuniformVisualOptimization(folder, 20);
+}
+
+TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
+  std::string folder = "src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
+  uniformVisualOptimization(folder, 5);
+  uniformVisualOptimization(folder, 10);
+  uniformVisualOptimization(folder, 20);
+  uniformVisualOptimization(folder, 40);
+}
+
 TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   TestSpline splineT;
   TestSplineSO3 splineR;
@@ -903,7 +906,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
 
   double lambda = 0.0001;
   std::string folder =
-      "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/V203/Stereo_inertial";
+      "src/aslam_splines/bsplines_ceres/test/data/V203/Stereo_inertial";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);
@@ -948,7 +951,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   }
   //如何把读进来的四元数转换为point_t??
   // problem: 如何得到times以及numofsegments还有temp呢？？
-  time_t buffer = 3 * 1 / 10 * 1e9;
+  time_t buffer = 3 * 1e9 / 10;
   time_t min_time = times[0] - buffer;
   time_t max_time = times[times.size() - 1] + buffer;
 
@@ -1095,7 +1098,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   optimize(problem);
   std::ofstream outcsv1;
 
-  std::string pathfile = "vertices_after_optimiztion_Stereo_Intertial.txt";
+  std::string pathfile = "vertices_after_optimization_Stereo_Intertial.txt";
   outcsv1.open(pathfile, std::ios::out);
   if (!outcsv1) {
     std::cout << "文件打开失败！" << std::endl;
@@ -1131,7 +1134,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
 
   double lambda = 0.0001;
   std::string folder =
-      "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/V203/Stereo_inertial";
+      "src/aslam_splines/bsplines_ceres/test/data/V203/Stereo_inertial";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);
@@ -1140,7 +1143,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   for (size_t i = 0; i < vmap->vertices().size(); i++) {
     times.push_back(vmap->vertices()[i].time_ns);
   }
-  time_t buffer = 3 * 1 / 10 * 1e9;
+  time_t buffer = 3 * 1e9 / 10;
   time_t min_time = times[0] - buffer;
   time_t max_time = times[times.size() - 1] + buffer;
   int numberOfSegments = int((max_time - min_time) * 1e-8);
@@ -1169,8 +1172,8 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   }
   std::vector<double> acc_metrics(numberOfSegments);
   spline_time_t imu_index = 0;
-  std::cout<<"acc_metrics:"<<std::endl;
-  for (size_t i = 0; i < numberOfSegments; i++){
+//  std::cout<<"acc_metrics:"<<std::endl;
+  for (int i = 0; i < numberOfSegments; i++){
       time_t start = min_time + i * 1e8;
       time_t end = min_time + (i + 1) * 1e8;
       while(imu_t[imu_index] < start) imu_index++;
@@ -1185,27 +1188,24 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
           auto evaluatorR = uniformSplineR.template getEvaluatorAt<2>(imu_t[imu_index]);
           auto evaluatorT = uniformSplineT.template getEvaluatorAt<2>(imu_t[imu_index]);
           TestSpline::point_t a_w = evaluatorT.evalD(2);
-          std::cout<<"a_w:"<<a_w<<std::endl;
-          TestSplineSO3::point_t R = evaluatorR.eval();
-          Eigen::Map<Eigen::Quaternion<double>> q(R.data());
-          Eigen::Matrix3d R_WB = q.toRotationMatrix();
-          constexpr double G_constant = 9.80665;
-          Eigen::Matrix<double,3,1> g(0,0,-G_constant);
-          Eigen::Matrix<double,3,1> a = R_WB * ma + g;
+          std::cout<<"a_w:"<<a_w.transpose()<<std::endl;
           double norm_a = sqrt(a_w[0]*a_w[0] + a_w[1]*a_w[1] + a_w[2]*a_w[2]);
-          //std::cout<<"norm_a:"<<norm_a<<std::endl;
+          // TODO(jhuai): shangjia, consider angular rate.
           acc_metric += norm_a;
           num++;
           imu_index++;
       }
+      if (num == 0) {
+        num = 1;
+      }
       acc_metric /= num;
       acc_metrics[i] = acc_metric;
-      std::cout<<acc_metric<<std::endl;
+//      std::cout<<acc_metric<<std::endl;
   }
   double threshold = 0.1; //acc_norm therehold
   std::vector<time_t> starttoendValidKnots;
   starttoendValidKnots.emplace_back(min_time);
-  for (size_t i = 0; i < numberOfSegments - 1; i++){
+  for (int i = 0; i < numberOfSegments - 1; i++){
       if(acc_metrics[i] < threshold) continue;
       spline_time_t validknot = min_time + (i + 1) * 1e8;
       starttoendValidKnots.emplace_back(validknot);
@@ -1382,7 +1382,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   optimize(problem);
   std::ofstream outcsv1;
 
-  std::string pathfile = "vertices_after_optimiztion_Stereo_Intertial_nonuniform.txt";
+  std::string pathfile = "vertices_after_optimization_Stereo_Intertial_nonuniform.txt";
   outcsv1.open(pathfile, std::ios::out);
   if (!outcsv1) {
     std::cout << "文件打开失败！" << std::endl;
