@@ -494,7 +494,7 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
 }
 
 void uniformVisualOptimization(const std::string &folder, int knotFrequency) {
-  std::cout << "folder: " << folder << ", knotFrequency " << knotFrequency << ".\n";
+  std::cout << "\nFolder: " << folder << ", knotFrequency " << knotFrequency << ".\n";
   unsigned seed;
   seed = 47;
   srand(seed);
@@ -514,7 +514,7 @@ void uniformVisualOptimization(const std::string &folder, int knotFrequency) {
   TestSplineSO3 splineR;
   TestSpline splineT;
   int numberOfSegments = int((times[times.size()-1] - times[0]) * knotFrequency * 1e-9);
-  std::cout << "Number of segments " << numberOfSegments << "\n";
+  std::cout << "Number of uniform segments " << numberOfSegments << "\n";
   initSpline(times, tempR, tempT, numberOfSegments, splineR, splineT);
 
   ceres::Problem problem;
@@ -587,7 +587,7 @@ void uniformVisualOptimization(const std::string &folder, int knotFrequency) {
 }
 
 void nonuniformVisualOptimization(const std::string &folder, int initialKnotFrequency) {
-    std::cout << "folder: " << folder << ", initialKnotFrequency " << initialKnotFrequency << ".\n";
+    std::cout << "\nFolder: " << folder << ", initialKnotFrequency " << initialKnotFrequency << ".\n";
     TestSpline splineT;
     TestSplineSO3 splineR;
     TestSpline uniformSplineT;
@@ -786,37 +786,23 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
       tempT.emplace_back(t);
     }
 
-
-
     bsplines::BSplineFitter<TestSplineSO3>::initSpline(
         splineR, knotGeneratorR, times, tempR, lambda,
         bsplines::FittingBackend::DENSE);
-
-    std::cout << std::endl;
-    std::cout << std::endl;
-    std::cout << std::endl;
     bsplines::BSplineFitter<TestSpline>::initSpline(
         splineT, knotGeneratorT, times, tempT, lambda,
         bsplines::FittingBackend::DENSE);
-
     ceres::Problem problem;
     int count = 0;
-    bsplines::RotationLocalParamization *temp =
+    bsplines::RotationLocalParamization *so3manifold =
         new bsplines::RotationLocalParamization();
     for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
          iter++, count++) {
-      problem.AddParameterBlock(iter->getControlVertex().data(), 4, temp);
+      problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
     }
-    for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
-         iter++, count++) {
-      problem.AddParameterBlock(iter->getControlVertex().data(), 3);
-    }
-    // ASSERT_EQ(count, TestSpline::SplineOrder * 2);
 
-
-    problem.AddParameterBlock(&sensorDelay, 1);
     std::vector<ReprojectionT *> reprojectionErrors;
-    // std::vector<std::vector<double*>> parameters;
+    std::vector<std::vector<double*>> parameters;
 
     std::vector<std::shared_ptr<Eigen::Vector3d>> VectorXArray;
     R_CB.setIdentity();
@@ -851,9 +837,10 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
                                   mz);
 
         reprojectionErrors.push_back(res.first);
-        // parameters.emplace_back(res.second);
+        parameters.emplace_back(res.second);
       }
     }
+    std::cout << "Optimizing the problem...\n";
     optimize(problem);
     std::ofstream outcsv1;
 
@@ -862,8 +849,8 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
     if (!outcsv1) {
       std::cout << "文件打开失败！" << std::endl;
     }
+    std::cout << "Saving optimized vertices...\n";
     outcsv1 << std::fixed;
-
     for (size_t i = 0; i < vmap->vertices().size(); ++i) {
       outcsv1 << times[i] * 1e-9 << " ";
 

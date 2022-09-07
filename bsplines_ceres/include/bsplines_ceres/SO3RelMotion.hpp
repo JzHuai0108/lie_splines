@@ -143,6 +143,7 @@ class Reprojectionfactor : public ::ceres::DynamicCostFunction {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
+  // TODO(jhuai): the spline order is assumed to be 4 by the Reprojectionfactor.
   typedef ::ceres::CostFunction base_t;
 
   typedef bsplines::SO3BSpline<4, TTimePolicy> spline_t; // stands for matrix R
