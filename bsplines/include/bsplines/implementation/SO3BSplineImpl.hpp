@@ -652,39 +652,25 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
 
   const auto &geo = this->_spline.getManifold();
 
-  //std::cout << "geo:" << geo << std::endl;
-
   auto range = this->getRange();
-
-  //std::cout << "range:" << range << std::endl;
-
   const point_t *lastControlVertex = range->front();
-
-  point_t res = *lastControlVertex;
-
-  //std::cout << "res:" << res << std::endl;
+  //  point_t res = *lastControlVertex; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
+  point_t res;
+  for (int i = 0; i < res.size(); ++i) {
+    res[i] = (*lastControlVertex)[i];
+  }
 
   min_matrix_t J_helper;
   J_helper.setIdentity();
 
-
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
-
-  //std::cout << "coeff:" << coeff << std::endl;
-
   for (int i = 0; i < splineOrder - 1; i++) {
-
-      //std::cout << "i:" << i << std::endl;
-
     auto block = jacobian.block(0, i * dim, dim, dim);
-
-    //std::cout << "block:" << block << std::endl;
-
-
-    const point_t p0 = *lastControlVertex;
-
-    //std::cout << "p0:" << p0 << std::endl;
-
+    //  point_t p0 = *lastControlVertex_t; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
+    point_t p0;
+    for (int i = 0; i < p0.size(); ++i) {
+      p0[i]  = (*lastControlVertex)[i];
+    }
     const point_t *nextControlVertex = range->next();
     tangent_vector_t delta;
     geo.logInto(*lastControlVertex, *nextControlVertex, delta);

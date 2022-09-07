@@ -1179,7 +1179,11 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalGeneric() const {
   auto range = this->getRange();
   const point_t *lastControlVertex_t = range->front();
 
-  point_t p = *lastControlVertex_t;
+//  point_t p = *lastControlVertex_t; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
+  point_t p;
+  for (int i = 0; i < p.size(); ++i) {
+    p[i] = (*lastControlVertex_t)[i];
+  }
   tangent_vector_t vec;
 
   auto &manifold = _spline.getManifold();

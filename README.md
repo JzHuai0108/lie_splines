@@ -35,7 +35,7 @@ cd ..
 catkin build bsplines bsplines_ceres
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
-catkin build --make-args tests -- bsplines bsplines_ceres # bsplines_python # Build tests
+catkin build --make-args tests -- bsplines bsplines_ceres -DUSE_SANITIZER=Address # bsplines_python # Build tests
 catkin build --make-args test -- bsplines # bsplines_python # Run tests
 
 ### run one gtest.
