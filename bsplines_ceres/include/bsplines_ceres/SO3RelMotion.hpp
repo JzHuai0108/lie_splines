@@ -425,7 +425,7 @@ private:
   Eigen::Matrix<TScalar, 3, 1> p_CB; // body frame到相机坐标系的平移矩阵
 };
 
-class RotationLocalParamization : public ceres::LocalParameterization {
+class RotationLocalParamization : public ::ceres::Manifold {
 public:
   ~RotationLocalParamization() {}
   bool Plus(const double *x, const double *delta,
@@ -437,15 +437,38 @@ public:
 
     return true;
   }
-  bool ComputeJacobian(const double * /*x*/, double *jacobian) const final {
+  bool PlusJacobian(const double * /*x*/, double *jacobian) const final {
     Eigen::Map<Eigen::Matrix<double, 4, 3, Eigen::RowMajor>> Jp(jacobian);
     Jp.setIdentity();
     return true;
   }
-  int GlobalSize() const { return 4; }
 
-  // Size of delta.
-  int LocalSize() const { return 3; }
+  bool RightMultiplyByPlusJacobian(const double * /*x*/, const int num_rows,
+                                   const double *ambient_matrix,
+                                   double *tangent_matrix) const final {
+    Eigen::Map<const Eigen::Matrix<double, -1, 4, Eigen::RowMajor>> am(ambient_matrix, num_rows, 4);
+    Eigen::Map<Eigen::Matrix<double, -1, 3, Eigen::RowMajor>> tm(tangent_matrix, num_rows, 3);
+    tm = am.leftCols<3>();
+    return true;
+  }
+
+  bool Minus(const double* y, const double* x, double* y_minus_x) const final {
+    Eigen::Map<const Eigen::Matrix<double, 4, 1>> ym(y);
+    Eigen::Map<const Eigen::Matrix<double, 4, 1>> xm(x);
+    Eigen::Map<Eigen::Matrix<double, 3, 1>> delta(y_minus_x);
+    delta = hamilton::quat2AxisAngle(hamilton::qplus(ym, hamilton::quatInv(xm)));
+    return true;
+  }
+
+  bool MinusJacobian(const double* /*x*/, double* jacobian) const final {
+    Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> Jp(jacobian);
+    Jp.setIdentity();
+    return true;
+  }
+
+  int AmbientSize() const { return 4; }
+
+  int TangentSize() const { return 3; }
 };
 
 } // namespace bsplines
