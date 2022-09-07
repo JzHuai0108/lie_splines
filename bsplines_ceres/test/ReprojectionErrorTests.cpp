@@ -672,7 +672,7 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
         double acc_metric = 0;
         double gyro_metric = 0;
         int num = 0;
-        while(imu_t[imu_index] < end){
+        while(imu_index < (int)imu_t.size() && imu_t[imu_index] < end){
             //计算1个segment里面的所有imu数据的加速度模的平均值作为量度来判断是否这个segment需要设置节点
             Eigen::Matrix<double,3,1> ma;
             ma[0] = vmap->imuData()[imu_index].a_[0];
@@ -1166,7 +1166,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
       while(imu_t[imu_index] < start) imu_index++;
       double acc_metric = 0;
       int num = 0;
-      while(imu_t[imu_index] < end){
+      while(imu_index < (int)imu_t.size() && imu_t[imu_index] < end){
           //计算1个segment里面的所有imu数据的加速度模的平均值作为量度来判断是否这个segment需要设置节点
           Eigen::Matrix<double,3,1> ma;
           ma[0] = vmap->imuData()[imu_index].a_[0];
