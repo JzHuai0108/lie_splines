@@ -57,13 +57,11 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
   // delay - buffer); spline_time_t endTimeT = splineR.clampTime(measurementTime
   // + delay + buffer);
 
-  // auto evaluatorR = splineR.template getEvaluatorAt<5>(measurementTime);
-  // auto evaluatorT = splineT.template getEvaluatorAt<4>(measurementTime);
   TestSplineSO3::SegmentIterator tiR =
       splineR.getSegmentIterator(measurementTime);
   TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
       splineR.getFirstRelevantSegmentByLast(tiR));
-  tiR = splineR.getSegmentIterator(measurementTime);
+
   TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(measurementTime);
   TestSpline::SegmentIterator firstRelevantControlVertexItT(
       splineT.getFirstRelevantSegmentByLast(tiT));
@@ -78,7 +76,6 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
   int addedBlockR = 0;
   int totalvertices = 0;
   for (auto it = firstRelevantControlVertexItR; it != end; ++it) {
-    //疑问：这里的data是转换成了旋转角的形式吗？因为原本的vertex也就是point_t是3*3的旋转矩阵。我怀疑是转换成了四元数的格式。
     vec.emplace_back(it->getControlVertex().data());
     RT->AddParameterBlock(4);
     ++addedBlockR;
@@ -293,8 +290,8 @@ void generateData(std::vector<time_t> &t,
   }
 
   for (int i = 0; i < numberOfInterpolationPoints; i++) {
-    auto temp = Eigen::Quaternion<double>::UnitRandom();
-    tempR.push_back(temp.coeffs());
+    auto q = Eigen::Quaternion<double>::UnitRandom();
+    tempR.push_back(q.coeffs());
     t.push_back(1e8 * i + 1e9);
   }
 }
@@ -360,13 +357,12 @@ void initSpline(const std::vector<time_t> &t,
       bsplines::FittingBackend::DENSE);
 }
 
-void  addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, TestSpline &splineT, double &sensorDelay) {
+void  addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, bsplines::RotationLocalParamization *so3manifold,
+                         TestSpline &splineT, double &sensorDelay) {
   int count = 0;
-  static bsplines::RotationLocalParamization *temp =
-      new bsplines::RotationLocalParamization();
   for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
        iter++, count++) {
-    problem.AddParameterBlock(iter->getControlVertex().data(), 4, temp);
+    problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
   }
   for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
        iter++, count++) {
@@ -430,7 +426,9 @@ TEST(ReprojectionErrorTestSuite, OptimizeWithRandomInit) {
 
   ceres::Problem problem;
   double sensorDelay = 0;
-  addParameterBlocks(problem, splineR, splineT, sensorDelay);
+  bsplines::RotationLocalParamization *so3manifold =
+      new bsplines::RotationLocalParamization();
+  addParameterBlocks(problem, splineR, so3manifold, splineT, sensorDelay);
 
   Eigen::Matrix<double, 3, 3> R_CB;
   Eigen::Matrix<double, 3, 1> p_CB;
@@ -521,7 +519,9 @@ void uniformVisualOptimization(const std::string &folder, int knotFrequency) {
 
   ceres::Problem problem;
   double sensorDelay = 0;
-  addParameterBlocks(problem, splineR, splineT, sensorDelay);
+  bsplines::RotationLocalParamization *so3manifold =
+      new bsplines::RotationLocalParamization();
+  addParameterBlocks(problem, splineR, so3manifold, splineT, sensorDelay);
 
   Eigen::Matrix<double, 3, 3> R_CB;
   Eigen::Matrix<double, 3, 1> p_CB;
@@ -973,11 +973,11 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
 
   ceres::Problem problem;
   int count = 0;
-  bsplines::RotationLocalParamization *temp =
+  bsplines::RotationLocalParamization *so3manifold =
       new bsplines::RotationLocalParamization();
   for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
        iter++, count++) {
-    problem.AddParameterBlock(iter->getControlVertex().data(), 4, temp);
+    problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
   }
   for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
        iter++, count++) {
@@ -1262,11 +1262,11 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
 
   ceres::Problem problem;
   int count = 0;
-  bsplines::RotationLocalParamization *temp =
+  bsplines::RotationLocalParamization *so3manifold =
       new bsplines::RotationLocalParamization();
   for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
        iter++, count++) {
-    problem.AddParameterBlock(iter->getControlVertex().data(), 4, temp);
+    problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
   }
   for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
        iter++, count++) {

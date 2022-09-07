@@ -189,7 +189,7 @@ public:
     Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
       vectorX(parameters[sensorParameterIndexEu_+1]);
 
-    typename spline_t::point_t q_WB = evaluatorR.eval();
+    typename spline_t::point_t q_WB = evaluatorR.evalGeneric();
     typename Euspline_t::point_t p_WB = evaluatorT.eval();
 
     Eigen::Matrix<TScalar, 3, 3> R_WB = hamilton::quat2r(q_WB);

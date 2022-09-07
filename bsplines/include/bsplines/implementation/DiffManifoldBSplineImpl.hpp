@@ -943,6 +943,15 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
       _firstUsedBlock(parameters ? std::distance(firstUsedSegment, _firstRelevantControlVertexIt) : -1),
       _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1),
       _numVertexInParameters(numVertices) {
+  if (parameters) {
+    std::stringstream ss;
+    ss << "First used parameter block " << _firstUsedBlock << " not in parameters!";
+    SM_ASSERT_GE(Exception, _firstUsedBlock, 0, ss.str());
+
+    ss << "Last used parameter block " << _lastUsedBlock << " not in parameters!";
+    SM_ASSERT_GE(Exception, _lastUsedBlock, 0, ss.str());
+    SM_ASSERT_GT(Exception, numVertices, _lastUsedBlock, ss.str());
+  }
   const auto splineOrder = _spline.getSplineOrder();
   // TODO optimize : set cache while calculating the u
   for (int derivativeOrder = 0; derivativeOrder < NumberOfPreparedDerivatives;

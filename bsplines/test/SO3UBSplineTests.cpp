@@ -192,8 +192,8 @@ void testVelSo3(const bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> &spline,
   double old_time_us =
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
-  std::cout << "Elapsed time for VelSO3 (us): baseline " << old_time_us
-            << ", efficient way " << time_us << ".\n";
+//  std::cout << "Elapsed time for VelSO3 (us): baseline " << old_time_us
+//            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
@@ -275,8 +275,8 @@ void testAccelSo3(
   double old_time_us =
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
-  std::cout << "Elapsed time for AccelSo3(us): baseline " << old_time_us
-            << ", efficient way " << time_us << ".\n";
+//  std::cout << "Elapsed time for AccelSo3(us): baseline " << old_time_us
+//            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
@@ -321,8 +321,8 @@ void testJerkSo3(
   double old_time_us =
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
-  std::cout << "Elapsed time for jerkSo3(us): baseline " << old_time_us
-            << ", efficient way " << time_us << ".\n";
+//  std::cout << "Elapsed time for jerkSo3(us): baseline " << old_time_us
+//            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(d_res_d_t.isApprox(d_res_d_t2));
 
   Eigen::Matrix<double, 1, 1> x0;
@@ -368,8 +368,8 @@ void testEvaluateSo3Vel(
   double old_time_us =
       std::chrono::duration_cast<std::chrono::microseconds>(stop - start)
           .count();
-  std::cout << "Elapsed time for EvaluateSo3Vel(us): baseline " << old_time_us
-            << ", efficient way " << time_us << ".\n";
+//  std::cout << "Elapsed time for EvaluateSo3Vel(us): baseline " << old_time_us
+//            << ", efficient way " << time_us << ".\n";
   EXPECT_TRUE(J_spline.isApprox(J_spline2, 1e-8));
 
   typename TSpline::SegmentConstIterator absBegin = spline.getAbsoluteBegin();
