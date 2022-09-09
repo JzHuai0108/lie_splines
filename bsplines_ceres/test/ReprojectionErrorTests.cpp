@@ -267,7 +267,7 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
 
 TEST(ReprojectionErrorTestSuite, LoadVimap) {
   std::string folder =
-      "src/aslam_splines/bsplines_ceres/test/data/MH03/Stereo";
+      "src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);
@@ -893,7 +893,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
 
   double lambda = 0.0001;
   std::string folder =
-      "src/aslam_splines/bsplines_ceres/test/data/V203/Stereo_inertial";
+      "src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo_inertial";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);
@@ -1121,7 +1121,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
 
   double lambda = 0.0001;
   std::string folder =
-      "src/aslam_splines/bsplines_ceres/test/data/V203/Stereo_inertial";
+      "src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo_inertial";
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::cout << "folder " << folder << std::endl;
   vmap->loadVimapFromFolder(folder);

@@ -666,7 +666,7 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
   for (int i = 0; i < splineOrder - 1; i++) {
     auto block = jacobian.block(0, i * dim, dim, dim);
-    //  point_t p0 = *lastControlVertex_t; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
+    //  point_t p0 = *lastControlVertex; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
     point_t p0;
     for (int i = 0; i < p0.size(); ++i) {
       p0[i]  = (*lastControlVertex)[i];
