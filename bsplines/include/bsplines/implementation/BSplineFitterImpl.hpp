@@ -44,6 +44,19 @@ inline void _CLASS::initUniformSpline(TSpline &spline, time_t minT, time_t maxT,
 }
 
 _TEMPLATE
+inline void _CLASS::initUniformSplineWithInterpolation(TSpline &spline, time_t minT, time_t maxT,
+                                      const std::vector<time_t> &times,
+                                      const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points,
+                                      int numSegments) {
+  spline.assertConstructing();
+  SM_ASSERT_GE(Exception, times.front(), minT, "Times must all be >= minT");
+  SM_ASSERT_LE(Exception, times.back(), maxT, "Times must all be <= maxT");
+  IntervalUniformKnotGenerator<TimePolicy> knotGenerator(
+      spline.getSplineOrder(), minT, maxT, numSegments);
+  initSplineWithInterpolation(spline, knotGenerator, times, points);
+}
+
+_TEMPLATE
 inline DeltaUniformKnotGenerator<typename _CLASS::TimePolicy>
 _CLASS::initUniformSplineWithKnotDelta(TSpline &spline,
                                        const std::vector<time_t> &times,
@@ -140,6 +153,111 @@ void _CLASS::initSpline(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
                             std::function<scalar_t(int)>(), lambda, 0,
                             fittingBackend);
 }
+
+_TEMPLATE
+void _CLASS::initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
+                        const std::vector<time_t> &times,
+                        const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points) {
+  spline.assertConstructing();
+  const size_t numPoints = points.size();
+
+  SM_ASSERT_EQ(Exception, times.size(), numPoints,
+               "The number of times and the number of points must be equal");
+  SM_ASSERT_GE(Exception, numPoints, 2,
+               "There must be at least two time point pairs");
+  internal::checkTimesBounds<Exception>(times);
+
+  internal::PointerGuard<const KnotIndexResolver<time_t>> resolverPtr;
+
+  std::vector<time_t> knots;
+  if (knotGenerator.hasKnotIndexResolver()) {
+    for (size_t i = 0; knotGenerator.hasNextKnot(); i++) {
+      time_t temp = knotGenerator.getNextKnot();
+      spline.addKnot(temp);
+      knots.emplace_back(temp);
+    }
+    resolverPtr.init(&knotGenerator.getKnotIndexResolver(), false);
+  } else {
+    auto mapResolver = new internal::MapKnotIndexResolver<time_t>();
+    resolverPtr.init(mapResolver, true);
+    for (size_t i = 0; knotGenerator.hasNextKnot(); i++) {
+      time_t nextKnot = knotGenerator.getNextKnot();
+      spline.addKnot(nextKnot);
+      knots.emplace_back(nextKnot);
+      mapResolver->knots.insert(std::make_pair(nextKnot, i));
+    }
+  }
+
+  spline.init();
+
+  //采用线性插值的方式进行控制点的赋值
+  //遍历knots，然后使用二分查找定位到t_i ; t_(i+1); 满足 t_i < knot < t_(i+1)
+  //然后定位到 points[i] 和 points[i+1], 采用线性插值的方法得到该knots对应的control points的值
+  time_t mintime = spline.getMinTime();
+  time_t maxtime = spline.getMaxTime();
+  for(int i = 0; i < knots.size(); i++){
+      time_t knotstime = knots[i];
+      if(knotstime < mintime || knotstime > maxtime) continue;
+      typename TSpline::SegmentIterator itR = spline.getSegmentIterator(knotstime);
+      typename TSpline::SegmentIterator it(spline.getFirstRelevantSegmentByLast(itR));
+      //二分查找找到最近的times
+      int start = 0; int end = times.size()-1;
+      while(start < end){
+          int middle = (start + end) / 2;
+          if(knotstime <= times[middle]){
+              end = middle -1;
+          }
+          else if (knotstime > times[middle]){
+              start = middle + 1;
+          }
+      }
+      //这种情况不需要插值
+      std::cout<<"start:"<<times[start]<<std::endl;
+      std::cout<<"knotstime:"<<knotstime<<std::endl;
+      std::cout<<"previous vertex:"<<it->getControlVertex().data()[3];
+      std::cout<<"their differences:"<<(times[start] - knotstime)*1e-9 << std::endl;
+      if(times[start] == knotstime || start == 0 || start == times.size() - 1){
+          typename TSpline::point_t p = points[start];
+          if(p.size() == 4){
+              p.normalize();
+          }
+          it->setControlVertex(p);
+          std::cout<<"current vertex:"<<it->getControlVertex().data()[3];
+          //spline.setControlVertices(p,knotstime);
+      }
+      else if(times[start] < knotstime){
+          time_t left = times[start];
+          time_t right = times[start + 1];
+          typename TSpline::point_t p1 = points[start];
+          typename TSpline::point_t p2 = points[start + 1];
+          double delta_t = right - left;
+          double x = knotstime - left;
+          double y = delta_t - x;
+          typename TSpline::point_t p = (x/delta_t)*p1 + (y/delta_t)*p2;
+
+          if(p.size() == 4){
+             p.normalize();
+          }
+          it->setControlVertex(p);
+      }
+      else{
+          time_t left = times[start - 1];
+          time_t right = times[start];
+          typename TSpline::point_t p1 = points[start - 1];
+          typename TSpline::point_t p2 = points[start];
+          double delta_t = right - left;
+          double x = knotstime - left;
+          double y = delta_t - x;
+          typename TSpline::point_t p = (x/delta_t)*p1 + (y/delta_t)*p2;
+          if(p.size() == 4){
+             p.normalize();
+          }
+          it->setControlVertex(p);
+      }
+  }
+}
+
+
 
 _TEMPLATE
 void _CLASS::fitSpline(TSpline &spline, const std::vector<time_t> &times,

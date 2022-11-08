@@ -61,6 +61,10 @@ public:
              const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, double lambda,
              FittingBackend fittingBackend = FittingBackend::DEFAULT);
   static void
+  initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
+             const std::vector<time_t> &times,
+             const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points);
+  static void
   initUniformSpline(TSpline &spline, time_t minT, time_t maxT,
                     const std::vector<time_t> &times,
                     const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, int numSegments,
@@ -71,6 +75,10 @@ public:
                     const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, int numSegments,
                     double lambda,
                     FittingBackend backend = FittingBackend::DEFAULT);
+  static void
+  initUniformSplineWithInterpolation(TSpline &spline, time_t minT, time_t maxT,
+                    const std::vector<time_t> &times,
+                    const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, int numSegments);
   static DeltaUniformKnotGenerator<TimePolicy> initUniformSplineWithKnotDelta(
       TSpline &spline, const std::vector<time_t> &times,
       const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, const duration_t knotDelta,

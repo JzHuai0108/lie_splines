@@ -9,7 +9,8 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <vio/VimapContainer.h>
-
+#include <string>
+#include <vector>
 namespace {
 typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE
     TestSpline;
@@ -649,12 +650,11 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
     for(size_t i = 0; i < vmap->vertices().size(); i++){
         uniformT.emplace_back(vmap->vertices()[i].p_WS_);
     }
-    bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
-        uniformSplineR, min_time, max_time, times, uniformR, int(numberOfSegments * 0.7), lambda,
-        bsplines::FittingBackend::DENSE);
-    bsplines::BSplineFitter<TestSpline>::initUniformSpline(
-        uniformSplineT, min_time, max_time, times, uniformT, int(numberOfSegments * 0.7), lambda,
-        bsplines::FittingBackend::DENSE);
+    bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
+        uniformSplineR, min_time, max_time, times, uniformR, int(numberOfSegments * 0.7));
+    bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
+        uniformSplineT, min_time, max_time, times, uniformT, int(numberOfSegments * 0.7));
+    std::cout<<"uniform spline initializition done!"<<std::endl;
     std::vector<spline_time_t> imu_t;
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       imu_t.push_back(vmap->imuData()[i].sec_ * 1e9 + vmap->imuData()[i].nsec_);
@@ -668,7 +668,7 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
     for (int i = 0; i < numberOfSegments; i++){
         time_t start = min_time + i * 1e8;
         time_t end = min_time + (i + 1) * 1e8;
-        while(imu_t[imu_index] < start) imu_index++;
+        while(imu_index < (int)imu_t.size() && imu_t[imu_index] < start) imu_index++;
         double acc_metric = 0;
         double gyro_metric = 0;
         int num = 0;
@@ -786,12 +786,11 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
       tempT.emplace_back(t);
     }
 
-    bsplines::BSplineFitter<TestSplineSO3>::initSpline(
-        splineR, knotGeneratorR, times, tempR, lambda,
-        bsplines::FittingBackend::DENSE);
-    bsplines::BSplineFitter<TestSpline>::initSpline(
-        splineT, knotGeneratorT, times, tempT, lambda,
-        bsplines::FittingBackend::DENSE);
+    bsplines::BSplineFitter<TestSplineSO3>::initSplineWithInterpolation(
+        splineR, knotGeneratorR, times, tempR);
+    bsplines::BSplineFitter<TestSpline>::initSplineWithInterpolation(
+        splineT, knotGeneratorT, times, tempT);
+    std::cout<<"Nonuniform spline initializition done!"<<std::endl;
     ceres::Problem problem;
     int count = 0;
     bsplines::RotationLocalParamization *so3manifold =
@@ -807,13 +806,14 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
     std::vector<std::shared_ptr<Eigen::Vector3d>> VectorXArray;
     R_CB.setIdentity();
     p_CB.setZero();
-
+   
     for (size_t i = 0; i < vmap->vertices().size(); ++i) {
-      //基本思路是根据当前的关键帧ID定位相应的MapPoint和Keypoint以及当前的时间
+      //基本思路是根据当前的关键帧ID定位相应的MapPoint和Keypoint以及当前的时间  
       spline_time_t measurementTime = times[i];
       for (size_t j = 0; j < vmap->validKeypoints()[i].corners.size(); j++) {
         Eigen::Vector2d mz = vmap->validKeypoints()[i].corners[j];
-        double noise = image_noise(generator);
+        //double noise = image_noise(generator);
+        double noise = 0;
         mz[0] += noise;
         mz[1] += noise;
         size_t Xid = vmap->validKeypoints()[i].corner_ids[j];
@@ -866,7 +866,7 @@ void nonuniformVisualOptimization(const std::string &folder, int initialKnotFreq
 }
 
 TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
-  std::string folder = "src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
+  std::string folder = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
   nonuniformVisualOptimization(folder, 5);
   nonuniformVisualOptimization(folder, 10);
   nonuniformVisualOptimization(folder, 20);
@@ -1422,3 +1422,389 @@ TEST(EigenTestSuite, reinterpretCast) {
     EXPECT_EQ((*vp2)[i], c[i]);
   }
 }
+TEST(SplineTest, initsplineWithInterpolation){
+    std::string folder = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
+    int initialKnotFrequency = 10;
+    TestSpline splineT;
+    TestSplineSO3 splineR;
+    TestSpline uniformSplineT;
+    TestSplineSO3 uniformSplineR;
+    unsigned seed;
+    seed = 47;
+    srand(seed);
+    std::default_random_engine generator;
+    std::normal_distribution<double> rot_distribution(0, 0.017);
+    std::normal_distribution<double> trans_distribution(0, 0.02);
+    std::normal_distribution<double> image_noise(0.0, 2.0);
+
+    double sensorDelay = 0;
+    Eigen::Matrix<double, 8, 1> intrinsics;
+    intrinsics << 458.654, 457.296, 0, 0, 0, 0, 367.215, 248.375;
+    // camera extrinsics with repect to the body frame in MH03
+    Eigen::Matrix<double, 4, 4> TBC;
+    TBC(0, 0) = 0.0148655429818;
+    TBC(0, 1) = -0.999880929698;
+    TBC(0, 2) = 0.00414029679422;
+    TBC(0, 3) = -0.0216401454975;
+    TBC(1, 0) = 0.999557249008;
+    TBC(1, 1) = 0.0149672133247;
+    TBC(1, 2) = 0.025715529948;
+    TBC(1, 3) = -0.064676986768;
+    TBC(2, 0) = -0.0257744366974;
+    TBC(2, 1) = 0.00375618835797;
+    TBC(2, 2) = 0.999660727178;
+    TBC(2, 3) = 0.00981073058949;
+    TBC(3, 0) = 0.0;
+    TBC(3, 1) = 0.0;
+    TBC(3, 2) = 0.0;
+    TBC(3, 3) = 1.0;
+    Eigen::Matrix<double, 4, 4> T_CB = TBC.inverse();
+    Eigen::Matrix<double, 3, 3> R_CB = T_CB.block(0, 0, 3, 3);
+    Eigen::Matrix<double, 3, 1> p_CB = T_CB.block(0, 3, 3, 1);
+
+    double lambda = 0.0001;
+    std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
+    vmap->loadVimapFromFolder(folder);
+    std::vector<spline_time_t> times;
+    for (size_t i = 0; i < vmap->vertices().size(); i++) {
+      times.push_back(vmap->vertices()[i].time_ns);
+    }
+    time_t buffer = 3 * 1e9 / 10;
+    time_t min_time = times[0] - buffer;
+    time_t max_time = times[times.size() - 1] + buffer;
+    int numberOfSegments = int((max_time - min_time) * initialKnotFrequency / 1e9);
+    std::cout<<"number of proposal segments:"<<numberOfSegments<<std::endl;
+    std::vector<TestSplineSO3::point_t,
+                Eigen::aligned_allocator<TestSplineSO3::point_t>>
+            uniformR;
+    for(size_t i = 0; i < vmap->vertices().size(); i++){
+        uniformR.emplace_back(vmap->vertices()[i].q_WS_.coeffs());
+    }
+    std::vector<TestSpline::point_t,
+                Eigen::aligned_allocator<TestSpline::point_t>>
+            uniformT;
+    for(size_t i = 0; i < vmap->vertices().size(); i++){
+        uniformT.emplace_back(vmap->vertices()[i].p_WS_);
+    }
+    bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
+        uniformSplineR, min_time, max_time, times, uniformR, int(numberOfSegments));
+    bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
+        uniformSplineT, min_time, max_time, times, uniformT, int(numberOfSegments));
+    for (size_t i = 0; i < vmap->vertices().size(); ++i) {
+
+      auto evaluatorR = uniformSplineR.template getEvaluatorAt<1>(times[i]);
+      auto evaluatorT = uniformSplineT.template getEvaluatorAt<1>(times[i]);
+      TestSplineSO3::point_t R = evaluatorR.eval();
+      TestSpline::point_t T = evaluatorT.eval();
+      std::cout << T[0] << " " << T[1] << " " << T[2] << " " << R[0] << " " << R[1]
+              << " " << R[2] << " " << R[3];
+      std::cout << std::endl;
+    }
+}
+TEST(SplineTest,IMUAccAndGyro){
+    //read data file and initiate  bsplines R and T
+    typedef bsplines::EuclideanBSpline<4,3,bsplines::NsecTimePolicy>::TYPE
+            TestSpline;
+    typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
+    typedef TestSpline::TimePolicy::time_t spline_time_t;
+    TestSplineSO3 splineR;
+    TestSpline splineT;
+    std::string datapath = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/traj_1004_GT.txt";
+    std::ifstream infile(datapath);
+    if(!infile){
+        std::cout<<"there is not a file!"<<std::endl;
+    }
+    std::string line;
+    std::getline(infile,line);
+    std::vector<spline_time_t> times;
+    std::vector<TestSplineSO3::point_t,
+            Eigen::aligned_allocator<TestSplineSO3::point_t>>
+            Rdata;
+    std::vector<TestSpline::point_t,
+            Eigen::aligned_allocator<TestSpline::point_t>>
+            Tdata;
+    while(std::getline(infile,line)){
+        std::stringstream ss(line);
+        //stringstream 默认按照空格分割字符串
+        TestSplineSO3::point_t tempR;
+        TestSpline::point_t tempT;
+        double time;
+        spline_time_t tempt;
+        ss >> time >> tempT[0] >> tempT[1] >> tempT[2] >> tempR[0] >> tempR[1] >> tempR[2] >> tempR[3];
+        tempt = time * 1e9;
+        times.emplace_back(tempt);
+        Rdata.emplace_back(tempR);
+        Tdata.emplace_back(tempT);
+    }
+    std::cout<<"data load done!"<<std::endl;
+
+    //Eigen::Vector4d dR = hamilton::qplus(hamilton::quatInv(Rdata[0]),Rdata[1]);
+    //dR.normalize();
+    //Eigen::Vector3d omega = hamilton::quat2AxisAngle(dR) * 24;
+    //std::cout << "omega:" << omega.transpose() << std::endl;
+
+    int KnotFrequency = 10;
+    int numberOfSegments = int((times[times.size()-1]-times[0])* KnotFrequency  * 1e-9);
+    time_t buffer = 3/10 * 1e9;
+    time_t min_time = times[0] - buffer;
+    time_t max_time = times[times.size()-1] + buffer;
+    //bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
+        //splineR, min_time, max_time, times, Rdata, numberOfSegments);
+    //bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
+        //splineT, min_time, max_time, times, Tdata, numberOfSegments);
+    bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
+        splineR, min_time, max_time, times, Rdata, numberOfSegments,0.1,bsplines::FittingBackend::DENSE);
+    bsplines::BSplineFitter<TestSpline>::initUniformSpline(
+        splineT, min_time, max_time, times, Tdata, numberOfSegments,0.1,bsplines::FittingBackend::DENSE);
+    //calculate accleration and Angular Velocity
+    std::vector<Eigen::Vector3d> accs;
+    std::vector<Eigen::Vector3d> gyros;
+    for(int i = 0; i < times.size(); i++){
+        time_t time = times[i];
+        auto evaluatorR = splineR.template getEvaluatorAt<2>(time);
+        auto evaluatorT = splineT.template getEvaluatorAt<2>(time);
+        TestSpline::point_t a_w = evaluatorT.evalD(2);
+        a_w[2] -= 9.80;
+        TestSpline::point_t w = evaluatorR.evalAngularVelocityLocal();
+        accs.emplace_back(a_w);
+        gyros.emplace_back(w);
+    }
+
+    //Save the result
+    std::ofstream out;
+    std::string pathfile = "IMU_Acc_Gyro.txt";
+    out.open(pathfile, std::ios::out);
+    if(!out){
+        std::cout<<"file open error!"<<std::endl;
+    }
+    std::cout<<"Saving results ... "<<std::endl;
+    out<< std::fixed;
+    out << "#" << "timestamp(ns)"<<" "<<"ax"<<" "<<"ay"<<" "<<"az"<<" "<<"wx"<<" "<<"wy"<<" "<<"wz"<<std::endl;
+    for(int i = 0; i < times.size(); i++){
+        out << times[i] <<" "<< accs[i][0] << " " << accs[i][1] << " " << accs[i][2] << " ";
+        out << gyros[i][0] << " " <<gyros[i][1] << " " << gyros[i][2] << std::endl;
+    }
+    out.close();
+}
+
+TEST(SplineTest,OutDensePoses){
+    //read timestamps, R,T,bg,ba from pos_log.txt; read imu_data from imu.txt
+    typedef bsplines::EuclideanBSpline<4,3,bsplines::NsecTimePolicy>::TYPE
+            TestSpline;
+    typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
+    TestSpline splineT;
+    TestSplineSO3 splineR;
+    std::vector<spline_time_t> times;
+    std::vector<spline_time_t> keytimes;
+    std::vector<spline_time_t> imu_t;
+    std::vector<TestSplineSO3::point_t,
+            Eigen::aligned_allocator<TestSplineSO3::point_t>> Rdata;
+    std::vector<TestSpline::point_t,
+            Eigen::aligned_allocator<TestSpline::point_t>> Tdata;
+    std::vector<TestSplineSO3::point_t,
+            Eigen::aligned_allocator<TestSplineSO3::point_t>> keyRdata;
+    std::vector<TestSpline::point_t,
+            Eigen::aligned_allocator<TestSpline::point_t>> keyTdata;
+    std::vector<std::shared_ptr<Eigen::Vector3d>> acc_bias;
+    std::vector<std::shared_ptr<Eigen::Vector3d>> gyro_bias;
+    std::vector<std::shared_ptr<Eigen::Vector3d>> acc_datas;
+    std::vector<std::shared_ptr<Eigen::Vector3d>> gyro_datas;
+    std::string pose_path = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/Optimized_poses/odometry.txt";
+    std::string imu_path = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/Optimized_poses/imu.txt";
+    std::string key_pose_path = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/Optimized_poses/optimized_poses.txt";
+    std::ifstream infile(pose_path);
+    if(!infile){
+        std::cout<<"There is not a pose file!"<<std::endl;
+    }
+    std::string line;
+    while(std::getline(infile,line)){
+        //默认按照空格分割字符
+        std::stringstream ss(line);
+        TestSplineSO3::point_t tempR;
+        TestSpline::point_t tempT;
+        Eigen::Vector3d jump;
+        std::shared_ptr<Eigen::Vector3d> gyro_bia(new Eigen::Vector3d());
+        std::shared_ptr<Eigen::Vector3d> acc_bia(new Eigen::Vector3d());
+        double tempt;
+        ss >> tempt >> tempT[0] >> tempT[1] >> tempT[2] >> tempR[0] >> tempR[1] >> tempR[2] >> tempR[3];
+        ss >> jump[0] >> jump[1] >> jump[2] >> (*gyro_bia)[0] >> (*gyro_bia)[1] >> (*gyro_bia)[2] >> (*acc_bia)[0] >> (*acc_bia)[1] >> (*acc_bia)[2];
+        spline_time_t t = tempt * 1e9;
+        times.emplace_back(t);
+        Rdata.emplace_back(tempR);
+        Tdata.emplace_back(tempT);
+        acc_bias.emplace_back(acc_bia);
+        gyro_bias.emplace_back(gyro_bia);
+    }
+    infile.close();
+    std::ifstream inkey(key_pose_path);
+    if(!inkey){
+        std::cout<<"There is not a key pose file!"<<std::endl;
+    }
+    std::string keyline;
+    while(std::getline(inkey,keyline)){
+        std::stringstream ss(keyline);
+        TestSplineSO3::point_t tempR;
+        TestSpline::point_t tempT;
+        double tempt;
+        ss >> tempt >> tempT[0] >> tempT[1] >> tempT[2] >> tempR[0] >> tempR[1] >> tempR[2] >> tempR[3];
+        spline_time_t t = tempt * 1e9;
+        keytimes.emplace_back(t);
+        keyRdata.emplace_back(tempR);
+        keyTdata.emplace_back(tempT);
+    }
+    inkey.close();
+    std::ifstream in(imu_path);
+    if(!in){
+        std::cout<<"There is not a imu file!"<<std::endl;
+    }
+    std::string linestr;
+    std::getline(in,linestr);
+    while(std::getline(in,linestr)){
+        std::stringstream ss(linestr);
+        std::shared_ptr<Eigen::Vector3d> gyro_data(new Eigen::Vector3d());
+        std::shared_ptr<Eigen::Vector3d> acc_data(new Eigen::Vector3d());
+        double tempt;
+        ss >> tempt >> (*gyro_data)[0] >> (*gyro_data)[1] >> (*gyro_data)[2] >> (*acc_data)[0] >> (*acc_data)[1] >> (*acc_data)[2];
+        spline_time_t t = tempt * 1e9;
+        imu_t.emplace_back(t);
+        acc_datas.emplace_back(acc_data);
+        gyro_datas.emplace_back(gyro_data);
+    }
+    int cur = 0;
+    for(int i = 0; i < keytimes.size(); i++){
+        while(times[cur] < keytimes[i])cur++;
+        Rdata[cur] = keyRdata[i];
+        Tdata[cur] = keyTdata[i];
+    }
+    //initialize 50hz uniform bsplines R,T using pos_log data
+    int frequency = 50;
+    time_t buffer = 3 * 1e9 / frequency;
+    time_t min_time = times[0] - buffer;
+    time_t max_time = times[times.size()-1] + buffer;
+    int numOfSegments = long(times[times.size()-1] - times[0]) * frequency * 1e-9;
+    bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
+        splineR, min_time, max_time, times, Rdata, numOfSegments);
+    bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
+        splineT, min_time, max_time, times, Tdata, numOfSegments);
+
+    ceres::Problem problem;
+    int count = 0;
+    bsplines::RotationLocalParamization *so3manifold =
+        new bsplines::RotationLocalParamization();
+    for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
+         iter++, count++) {
+      problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
+    }
+    for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
+         iter++, count++) {
+      problem.AddParameterBlock(iter->getControlVertex().data(), 3);
+    }
+    //optimize accelfactor, Gyrofactor
+    std::vector<std::shared_ptr<Eigen::Vector3d>> accbiasArray;
+    std::vector<std::shared_ptr<Eigen::Vector3d>> gyrobiasArray;
+    // Add imu random walk noise parameters
+    std::default_random_engine generator;
+    std::normal_distribution<double> standard_gauss(0, 1);
+    int current_pose = 0;
+    Eigen::Vector3d lastbias = (*acc_bias[current_pose]);
+    for (size_t i = 0; i < acc_datas.size(); i++) {
+      spline_time_t measurementTime = imu_t[i];
+      if (measurementTime < times[0] || measurementTime > times[times.size()-1]) {
+        continue;
+      }
+      std::shared_ptr<Eigen::Vector3d> accbias(new Eigen::Vector3d());
+      if (measurementTime >  times[current_pose] && measurementTime < times[current_pose + 1]){
+          double noise = standard_gauss(generator);
+          double sigma_ba = 0.1;
+          double delta_t = (imu_t[i] - imu_t[i-1])*1e-9;
+          (*accbias)[0] = lastbias[0] + sigma_ba * sqrt(delta_t) * noise;
+          (*accbias)[1] = lastbias[1] + sigma_ba * sqrt(delta_t) * noise;
+          (*accbias)[2] = lastbias[2] + sigma_ba * sqrt(delta_t) * noise;
+          lastbias = (*accbias);
+      }
+      else if(current_pose < acc_bias.size() - 1){
+          current_pose++;
+          (*accbias)[0] = (*acc_bias[current_pose])[0];
+          (*accbias)[1] = (*acc_bias[current_pose])[1];
+          (*accbias)[2] = (*acc_bias[current_pose])[2];
+          lastbias = (*acc_bias[current_pose]);
+      }
+      else{
+          (*accbias)[0] = 0;
+          (*accbias)[1] = 0;
+          (*accbias)[2] = 0;
+      }
+      accbiasArray.emplace_back(accbias);
+      std::shared_ptr<Eigen::Vector3d> ma(new Eigen::Vector3d());
+      (*ma)[0] = (*acc_datas[i])[0];
+      (*ma)[1] = (*acc_datas[i])[1];
+      (*ma)[2] = (*acc_datas[i])[2];
+
+      std::pair<AccelT *, std::vector<double *>> res =
+          addAccelMeasurement(problem, splineR, splineT, measurementTime, *accbias, *ma);
+    }
+    current_pose = 0;
+    lastbias = (*gyro_bias[current_pose]);
+    for (size_t i = 0; i < gyro_datas.size(); i++) {
+      spline_time_t measurementTime = imu_t[i];
+      if (measurementTime < times[0] || measurementTime > times[times.size()-1]) {
+        continue;
+      }
+      std::shared_ptr<Eigen::Vector3d> gyrobias(new Eigen::Vector3d());
+      if (measurementTime >  times[current_pose] && measurementTime < times[current_pose + 1]){
+          double noise = standard_gauss(generator);
+          double sigma_bg = 0.03;
+          double delta_t = (imu_t[i] - imu_t[i-1])*1e-9;
+          (*gyrobias)[0] = lastbias[0] + sigma_bg * sqrt(delta_t) * noise;
+          (*gyrobias)[1] = lastbias[1] + sigma_bg * sqrt(delta_t) * noise;
+          (*gyrobias)[2] = lastbias[2] + sigma_bg * sqrt(delta_t) * noise;
+          lastbias = (*gyrobias);
+      }
+      else if(current_pose < gyro_bias.size() - 1){
+          current_pose++;
+          (*gyrobias)[0] = (*gyro_bias[current_pose])[0];
+          (*gyrobias)[1] = (*gyro_bias[current_pose])[1];
+          (*gyrobias)[2] = (*gyro_bias[current_pose])[2];
+          lastbias = (*gyro_bias[current_pose]);
+      }
+      else{
+          (*gyrobias)[0] = 0;
+          (*gyrobias)[1] = 0;
+          (*gyrobias)[2] = 0;
+      }
+      gyrobiasArray.emplace_back(gyrobias);
+      std::shared_ptr<Eigen::Vector3d> mw(new Eigen::Vector3d());
+      (*mw)[0] = (*gyro_datas[i])[0];
+      (*mw)[1] = (*gyro_datas[i])[1];
+      (*mw)[2] = (*gyro_datas[i])[2];
+      std::pair<GyroT *, std::vector<double *>> res_gyro =
+          addGyroMeasurement(problem,splineR,measurementTime,*gyrobias, *mw);
+    }
+    optimize(problem);
+    //saving the results
+
+    std::ofstream out;
+
+    std::string pathfile = "dense_poses_400hz.txt";
+    out.open(pathfile, std::ios::out);
+    if (!out) {
+      std::cout << "文件打开失败！" << std::endl;
+    }
+    out << std::fixed;
+    time_t start = times[0];
+    time_t end = times[times.size()-1];
+    time_t current = start;
+    while(current <= end){
+        auto evaluatorR = splineR.template getEvaluatorAt<2>(current);
+        auto evaluatorT = splineT.template getEvaluatorAt<2>(current);
+        TestSplineSO3::point_t R = evaluatorR.eval();
+        TestSpline::point_t t = evaluatorT.eval();
+        out << current <<" ";
+        out << t[0] << " " << t[1] << " " << t[2] << " " << R[0] << " " << R[1] << " " << R[2] << " "
+                       << R[2] << " " << R[3];
+        out << std::endl;
+        current += 1e9/400;
+    }
+    out.close();
+}
+

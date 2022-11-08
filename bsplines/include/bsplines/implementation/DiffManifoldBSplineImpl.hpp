@@ -74,7 +74,6 @@ _TEMPLATE
 inline size_t _CLASS::getAbsoluteNumberOfSegments() const {
   return _segments->size();
 }
-
 _TEMPLATE
 inline typename _CLASS::segment_data_t
 _CLASS::createSegmentData(const time_t &time, const point_t &p) const {
