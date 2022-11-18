@@ -45,8 +45,8 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
   auto end = tiR;
   end++;
   int index = 0;
-  std::vector<Eigen::Quaterniond> q_W;
-  std::vector<Eigen::Vector3d> t_W;
+  std::vector<Eigen::Quaterniond, Eigen::aligned_allocator<Eigen::Quaterniond>> q_W;
+  std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>> t_W;
   for (auto it = firstRelevantControlVertexItR; it != end; ++it) {
     parameters[index][0] = it->getControlVertex()[0];
     parameters[index][1] = it->getControlVertex()[1];
@@ -106,8 +106,8 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
   double *jacobians[] = {JR1.data(), JR2.data(), JR3.data(), JR4.data(),
                          JT1.data(), JT2.data(), JT3.data(), JT4.data()};
   Eigen::Vector3d residuals;
-  std::vector<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> estJR(4);
-  std::vector<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>> estJT(4);
+  std::vector<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>, Eigen::aligned_allocator<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>>> estJR(4);
+  std::vector<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>, Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>> estJT(4);
   // evaluate value and analytic Jacobian using these parameters
   AF->setControlVertexRange(firstRelevantControlVertexItR,
                             firstRelevantControlVertexItT);
@@ -219,7 +219,7 @@ TEST(ImuFactorTestSuite, GyroFactorEvaluate) {
   auto end = tiR;
   end++;
   int index = 0;
-  std::vector<Eigen::Quaterniond> q_W;
+  std::vector<Eigen::Quaterniond, Eigen::aligned_allocator<Eigen::Quaterniond>> q_W;
   for (auto it = firstRelevantControlVertexItR; it != end; ++it) {
     parameters[index][0] = it->getControlVertex()[0];
     parameters[index][1] = it->getControlVertex()[1];
@@ -259,7 +259,7 @@ TEST(ImuFactorTestSuite, GyroFactorEvaluate) {
 
   double *jacobians[] = {JR1.data(), JR2.data(), JR3.data(), JR4.data(),JB.data()};
   Eigen::Vector3d residuals;
-  std::vector<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> estJR(4);
+  std::vector<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>, Eigen::aligned_allocator<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>>> estJR(4);
   Eigen::Matrix<double,3,4,Eigen::RowMajor> estJB;
   // evaluate value and analytic Jacobian using these parameters
   GF->setControlVertexRange(firstRelevantControlVertexItR);

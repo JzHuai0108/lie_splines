@@ -739,7 +739,7 @@ private:
   // Eigen::MatrixXd coefficients_;
 
   /// The basis matrices for each time segment the B-spline is defined over.
-  std::vector<Eigen::MatrixXd> basisMatrices_;
+  std::vector<Eigen::MatrixXd, Eigen::aligned_allocator<Eigen::MatrixXd>> basisMatrices_;
 };
 
 } // namespace bsplines

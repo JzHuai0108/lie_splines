@@ -592,8 +592,8 @@ class OPTBSplineTestSuiteT2 : public ::testing::Test  {
 		const double posNoiseMagnitude = 0.001;
 
 		std::vector<time_t> times;
-		std::vector<Vec> points;
-		std::vector<Vec> velMeasurements;
+		std::vector<Vec, Eigen::aligned_allocator<Eigen::Vector2d>> points;
+		std::vector<Vec, Eigen::aligned_allocator<Eigen::Vector2d>> velMeasurements;
 		for(int i = 0; i < numPoints; i++){
 			times.push_back(TestBSpline::TimePolicy::linearlyInterpolate(0, endTime, numPoints, i));
 			double phase = M_PI * i / (numPoints -1);

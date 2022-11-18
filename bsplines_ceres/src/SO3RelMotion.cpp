@@ -17,7 +17,7 @@ bool SO3RelMotion::Evaluate(double const* const * parameters, double* residuals,
     res = aa.axis() * aa.angle();
     if (jacobians) {
         //LogDiffMat inverse of the left Jacobian of the Hamilton quaternion.
-        //property 1. logDiffMat(vec) of Hamilton = logDiffMat(-vec) of JPL.  ???what is JPL
+        //property 1. logDiffMat(vec) of Hamilton = logDiffMat(-vec) of JPL.
         //property 2. rightJacobianInvSO3(vec) = leftJacobianInvSO3(-vec).
         Eigen::Matrix3d leftInvJ = hamilton::logDiffMat<double>(res);
         Eigen::Matrix3d R_BW = q_WB.conjugate().toRotationMatrix();
