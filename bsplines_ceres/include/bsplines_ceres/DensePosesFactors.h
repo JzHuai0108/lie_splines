@@ -237,8 +237,7 @@ public:
     std::cout << "meas time curr " << measurementTimeCur_ << " meas time next " << measurementTimeNext_
               << " sensor param index " << sensorParameterIndex_
               << " start " << splineb_.getMinTime() << " end " << splineb_.getMaxTime() << std::endl;
-    std::cout << "range " << evaluatorBCur.getRange()->firstIndex()
-              << " last " << evaluatorBCur.getRange()->lastIndex() << std::endl;
+
     Eigen::Matrix<TScalar,6,1> b_cur = evaluatorBCur.eval();
     std::cout << "bias factor eval next" << std::endl;
     Eigen::Matrix<TScalar,6,1> b_next = evaluatorBNext.eval();

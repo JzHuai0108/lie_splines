@@ -1437,7 +1437,7 @@ TEST(SplineTest, initsplineWithInterpolation){
     std::normal_distribution<double> trans_distribution(0, 0.02);
     std::normal_distribution<double> image_noise(0.0, 2.0);
 
-    double sensorDelay = 0;
+    // double sensorDelay = 0;
     Eigen::Matrix<double, 8, 1> intrinsics;
     intrinsics << 458.654, 457.296, 0, 0, 0, 0, 367.215, 248.375;
     // camera extrinsics with repect to the body frame in MH03
@@ -1459,10 +1459,10 @@ TEST(SplineTest, initsplineWithInterpolation){
     TBC(3, 2) = 0.0;
     TBC(3, 3) = 1.0;
     Eigen::Matrix<double, 4, 4> T_CB = TBC.inverse();
-    Eigen::Matrix<double, 3, 3> R_CB = T_CB.block(0, 0, 3, 3);
-    Eigen::Matrix<double, 3, 1> p_CB = T_CB.block(0, 3, 3, 1);
+    // Eigen::Matrix<double, 3, 3> R_CB = T_CB.block(0, 0, 3, 3);
+    // Eigen::Matrix<double, 3, 1> p_CB = T_CB.block(0, 3, 3, 1);
 
-    double lambda = 0.0001;
+    // double lambda = 0.0001;
     std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
     vmap->loadVimapFromFolder(folder);
     std::vector<spline_time_t> times;

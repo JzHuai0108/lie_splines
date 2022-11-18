@@ -195,7 +195,7 @@ void _CLASS::initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> 
   //然后定位到 points[i] 和 points[i+1], 采用线性插值的方法得到该knots对应的control points的值
   time_t mintime = spline.getMinTime();
   time_t maxtime = spline.getMaxTime();
-  for(int i = 0; i < knots.size(); i++){
+  for(size_t i = 0; i < knots.size(); i++){
       time_t knotstime = knots[i];
       if(knotstime < mintime || knotstime > maxtime) continue;
       typename TSpline::SegmentIterator itR = spline.getSegmentIterator(knotstime);
@@ -216,7 +216,7 @@ void _CLASS::initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> 
       std::cout<<"knotstime:"<<knotstime<<std::endl;
       std::cout<<"previous vertex:"<<it->getControlVertex().data()[3];
       std::cout<<"their differences:"<<(times[start] - knotstime)*1e-9 << std::endl;
-      if(times[start] == knotstime || start == 0 || start == times.size() - 1){
+      if(times[start] == knotstime || start == 0 || start == (int)times.size() - 1){
           typename TSpline::point_t p = points[start];
           if(p.size() == 4){
               p.normalize();
