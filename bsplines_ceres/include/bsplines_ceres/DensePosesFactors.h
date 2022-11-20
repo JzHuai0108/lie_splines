@@ -675,16 +675,11 @@ public:
         auto evaluatorR = spline_.template getEvaluatorAt<2>(measurementTime_,parameters,firstVertexItSO3_,ISplineOrder);
         auto evaluatorT = euspline_.template getEvaluatorAt<2>(measurementTime_,parameters+ISplineOrder,firstVertexItEu_,ISplineOrder);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(measurementTime_,parameters+2*ISplineOrder,firstVertexItBias_,ISplineOrder);
-        //accbias = parameters[xx];
-        //std::cout<<"enter evaluate!"<<std::endl;
         typename biaspline::point_t bias = evaluatorB.eval();
-//        Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
-//          accbias(parameters[sensorParameterIndexEu_]);
         Eigen::Matrix<TScalar,3,1> accbias;
         accbias[0] = bias[0]; accbias[1] = bias[1]; accbias[2] = bias[2];
         typename spline_t::point_t R = evaluatorR.eval();
         typename Euspline_t::point_t a = evaluatorT.evalD(2);
-        //std::cout<<"a:"<<a<<std::endl;
 
         Eigen::Matrix<TScalar,3,1> a_wb(a[0],a[1],a[2]);
         Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
@@ -694,11 +689,7 @@ public:
         constexpr double G_constant = 9.80665;
         Eigen::Matrix<TScalar,3,1> g(0,0,-G_constant);
         Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - g) + accbias; // huai: a_wb - g; where are biases?
-        //std::cout<<"R_WB.transpose():"<<R_WB.transpose()<<std::endl;
-        //std::cout<<"predicted_a:"<<predicted_a<<std::endl;
         res = predicted_a - measured_a;
-        //std::cout<<"measuer_a"<<measured_a<<std::endl;
-        //std::cout<<"res="<<res<<std::endl;
 
         //计算R、T、bias的雅可比矩阵
         if(jacobians){

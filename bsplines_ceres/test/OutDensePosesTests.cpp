@@ -169,8 +169,6 @@ addRelativeMotionFactor(ceres::Problem &problem, TestSplineBias &splineb,Eigen::
   problem.AddResidualBlock(
       RMF, NULL,
       /*RT->cauchyLossFunctionPtr_ ? RT->cauchyLossFunctionPtr_ : NULL,*/ vec);
-//  Eigen::Matrix<double, 6, 1> res;
-//  RMF->Evaluate(vec.data(), res.data(), nullptr);
   return std::make_pair(RMF, vec);
 }
 std::pair<RelativeRotationFactor*, std::vector<double *>>
@@ -220,8 +218,6 @@ addRelativeRotationFactor(ceres::Problem &problem, TestSplineSO3 &spliner,Eigen:
   problem.AddResidualBlock(
       RRF, NULL,
       /*RT->cauchyLossFunctionPtr_ ? RT->cauchyLossFunctionPtr_ : NULL,*/ vec);
-//  Eigen::Matrix<double, 3, 1> res;
-//  RRF->Evaluate(vec.data(), res.data(), nullptr);
   return std::make_pair(RRF, vec);
 }
 std::pair<RelativePositionFactor*, std::vector<double *>>
@@ -281,8 +277,6 @@ addRelativePositionFactor(ceres::Problem &problem, TestSplineSO3 &spliner, TestS
   problem.AddResidualBlock(
       RPF, NULL,
       /*RT->cauchyLossFunctionPtr_ ? RT->cauchyLossFunctionPtr_ : NULL,*/ vec);
-//  Eigen::Matrix<double, 3, 1> res;
-//  RPF->Evaluate(vec.data(), res.data(), nullptr);
   return std::make_pair(RPF, vec);
 }
 
@@ -560,13 +554,6 @@ TEST(SplineTest,OutDensePoses){
 
     ::ceres::Problem::Options problemOptions;
 
-//      problemOptions.manifold_ownership =
-//          ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
-//      problemOptions.loss_function_ownership =
-//          ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
-//      problemOptions.cost_function_ownership =
-//          ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
-//      //problemOptions.enable_fast_parameter_block_removal = true;
       ::ceres::Problem problem(problemOptions);
 
     int count = 0;
@@ -628,24 +615,24 @@ TEST(SplineTest,OutDensePoses){
     }
     //optimize accelfactor, Gyrofactor
 
-//    for (size_t i = 0; i < acc_datas.size(); i++) {
-//      spline_time_t measurementTime = imu_t[i];
-//      if (measurementTime < times[0] || measurementTime > times[times.size()-1]) {
-//        continue;
-//      }
-//      std::pair<AccelT *, std::vector<double *>> res =
-//          addAccelMeasurement(problem, splineR, splineT, splinebias, measurementTime, *acc_datas[i]);
-//    }
+    for (size_t i = 0; i < acc_datas.size(); i++) {
+      spline_time_t measurementTime = imu_t[i];
+      if (measurementTime < times[0] || measurementTime > times[times.size()-1]) {
+        continue;
+      }
+      std::pair<AccelT *, std::vector<double *>> res =
+          addAccelMeasurement(problem, splineR, splineT, splinebias, measurementTime, *acc_datas[i]);
+    }
 
-//    for (size_t i = 0; i < gyro_datas.size(); i++) {
-//      spline_time_t measurementTime = imu_t[i];
-//      if (measurementTime < times[0] || measurementTime > times[times.size()-1]) {
-//        continue;
-//      }
+    for (size_t i = 0; i < gyro_datas.size(); i++) {
+      spline_time_t measurementTime = imu_t[i];
+      if (measurementTime < times[0] || measurementTime > times[times.size()-1]) {
+        continue;
+      }
 
-//      std::pair<GyroT *, std::vector<double *>> res_gyro =
-//          addGyroMeasurement(problem,splineR,splinebias,measurementTime, *gyro_datas[i]);
-//    }
+      std::pair<GyroT *, std::vector<double *>> res_gyro =
+          addGyroMeasurement(problem,splineR,splinebias,measurementTime, *gyro_datas[i]);
+    }
     std::cout << "start optimization" << std::endl;
     optimize(problem);
     std::cout << "finished optimize" << std::endl;
