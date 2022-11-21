@@ -155,9 +155,10 @@ void _CLASS::initSpline(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
 }
 
 _TEMPLATE
-void _CLASS::initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
-                        const std::vector<time_t> &times,
-                        const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points) {
+void _CLASS::initSplineWithInterpolation(
+    TSpline &spline, KnotGenerator<time_t> &knotGenerator,
+    const std::vector<time_t> &times,
+    const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points) {
   spline.assertConstructing();
   const size_t numPoints = points.size();
 
@@ -169,12 +170,10 @@ void _CLASS::initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> 
 
   internal::PointerGuard<const KnotIndexResolver<time_t>> resolverPtr;
 
-  std::vector<time_t> knots;
   if (knotGenerator.hasKnotIndexResolver()) {
     for (size_t i = 0; knotGenerator.hasNextKnot(); i++) {
       time_t temp = knotGenerator.getNextKnot();
       spline.addKnot(temp);
-      knots.emplace_back(temp);
     }
     resolverPtr.init(&knotGenerator.getKnotIndexResolver(), false);
   } else {
@@ -183,81 +182,61 @@ void _CLASS::initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> 
     for (size_t i = 0; knotGenerator.hasNextKnot(); i++) {
       time_t nextKnot = knotGenerator.getNextKnot();
       spline.addKnot(nextKnot);
-      knots.emplace_back(nextKnot);
       mapResolver->knots.insert(std::make_pair(nextKnot, i));
     }
   }
 
   spline.init();
 
-  //采用线性插值的方式进行控制点的赋值
-  //遍历knots，然后使用二分查找定位到t_i ; t_(i+1); 满足 t_i < knot < t_(i+1)
-  //然后定位到 points[i] 和 points[i+1], 采用线性插值的方法得到该knots对应的control points的值
-  time_t mintime = spline.getMinTime();
-  time_t maxtime = spline.getMaxTime();
-  for(size_t i = 0; i < knots.size(); i++){
-      time_t knotstime = knots[i];
-      if(knotstime < mintime || knotstime > maxtime) continue;
-      typename TSpline::SegmentIterator itR = spline.getSegmentIterator(knotstime);
-      typename TSpline::SegmentIterator it(spline.getFirstRelevantSegmentByLast(itR));
-      //二分查找找到最近的times
-      int start = 0; int end = times.size()-1;
-      while(start < end){
-          int middle = (start + end) / 2;
-          if(knotstime <= times[middle]){
-              end = middle -1;
-          }
-          else if (knotstime > times[middle]){
-              start = middle + 1;
-          }
-      }
-      //这种情况不需要插值
-      std::cout<<"start:"<<times[start]<<std::endl;
-      std::cout<<"knotstime:"<<knotstime<<std::endl;
-      std::cout<<"previous vertex:"<<it->getControlVertex().data()[3];
-      std::cout<<"their differences:"<<(times[start] - knotstime)*1e-9 << std::endl;
-      if(times[start] == knotstime || start == 0 || start == (int)times.size() - 1){
-          typename TSpline::point_t p = points[start];
-          if(p.size() == 4){
-              p.normalize();
-          }
-          it->setControlVertex(p);
-          std::cout<<"current vertex:"<<it->getControlVertex().data()[3];
-          //spline.setControlVertices(p,knotstime);
-      }
-      else if(times[start] < knotstime){
-          time_t left = times[start];
-          time_t right = times[start + 1];
-          typename TSpline::point_t p1 = points[start];
-          typename TSpline::point_t p2 = points[start + 1];
-          double delta_t = right - left;
-          double x = knotstime - left;
-          double y = delta_t - x;
-          typename TSpline::point_t p = (x/delta_t)*p1 + (y/delta_t)*p2;
+  typename TSpline::SegmentIterator it = spline.firstRelevantSegment();
+  typename TSpline::SegmentIterator itEnd(spline.end());
+  typename std::vector<time_t>::const_iterator timeIt = times.begin();
+  auto secondIt = it; ++secondIt;
+  const int splineOrder = spline.getSplineOrder();
+  duration_t preambleTime = (secondIt->getTime() - it->getTime()) * (splineOrder - 1);
 
-          if(p.size() == 4){
-             p.normalize();
-          }
-          it->setControlVertex(p);
-      }
-      else{
-          time_t left = times[start - 1];
-          time_t right = times[start];
-          typename TSpline::point_t p1 = points[start - 1];
-          typename TSpline::point_t p2 = points[start];
-          double delta_t = right - left;
-          double x = knotstime - left;
-          double y = delta_t - x;
-          typename TSpline::point_t p = (x/delta_t)*p1 + (y/delta_t)*p2;
-          if(p.size() == 4){
-             p.normalize();
-          }
-          it->setControlVertex(p);
-      }
+  for (; it != itEnd; ++it) {
+    time_t t = it->getTime() + preambleTime;
+    while (timeIt != times.end() && t > *timeIt) {
+      ++timeIt;
+    }
+    if (timeIt == times.begin()) { // t <= times[0]
+      // extrapolate, assuming constant velocity
+      duration_t dt = times[1] - times[0];
+      duration_t dr = t - times[0]; // This is negative.
+      const auto &geo = spline.getManifold();
+      typename TSpline::tangent_vector_t delta;
+      geo.logInto(points[0], points[1], delta);
+      typename TSpline::point_t p = geo.exp(points[0], delta * dr / dt);
+      it->setControlVertex(p);
+    } else if (timeIt == times.end()) { // t > times[n-1]
+      // extrapolate, assuming constant velocity
+      size_t n = times.size();
+      duration_t dt = times[n - 1] - times[n - 2];
+      duration_t dr = t - times[n - 1];
+      const auto &geo = spline.getManifold();
+      typename TSpline::tangent_vector_t delta;
+      geo.logInto(points[n - 2], points[n - 1], delta);
+      typename TSpline::point_t p = geo.exp(points[n - 1], delta * dr / dt);
+      it->setControlVertex(p);
+      --timeIt; // backstep to ensure next segment's time is greater than
+                // *timeIt
+    } else {    // *(timeIt - 1) < t <= *timeIt
+      auto ltimeIt = timeIt;
+      --ltimeIt;
+      duration_t dt = *timeIt - *ltimeIt;
+      duration_t dr = t - *ltimeIt;
+      size_t d = std::distance(times.begin(), timeIt);
+      const auto &geo = spline.getManifold();
+      typename TSpline::tangent_vector_t delta;
+      geo.logInto(points[d - 1], points[d], delta);
+      typename TSpline::point_t p = geo.exp(points[d - 1], delta * dr / dt);
+      it->setControlVertex(p);
+      --timeIt; // backstep to ensure next segment's time is greater than
+                // *timeIt
+    }
   }
 }
-
-
 
 _TEMPLATE
 void _CLASS::fitSpline(TSpline &spline, const std::vector<time_t> &times,

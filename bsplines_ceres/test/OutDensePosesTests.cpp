@@ -456,13 +456,15 @@ TEST(SplineTest,OutDensePoses){
             Eigen::aligned_allocator<TestSpline::point_t>> keyTdata;
     std::vector<std::shared_ptr<Eigen::Vector3d>> acc_datas;
     std::vector<std::shared_ptr<Eigen::Vector3d>> gyro_datas;
-    std::string pose_path = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/Optimized_poses/odometry.txt";
-    std::string imu_path = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/Optimized_poses/imu.txt";
-    std::string key_pose_path = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/Optimized_poses/optimized_poses.txt";
+    std::string output_dir = "aslam_splines/bsplines_ceres/test/data/Optimized_poses";
+    std::string pose_path = "aslam_splines/bsplines_ceres/test/data/Optimized_poses/scan_states.txt";
+    std::string imu_path = "aslam_splines/bsplines_ceres/test/data/Optimized_poses/imu0.txt";
+    std::string key_pose_path = "aslam_splines/bsplines_ceres/test/data/Optimized_poses/keyscan_optimized_poses.txt";
     std::ifstream infile(pose_path);
     if(!infile){
         std::cout<<"There is not a pose file!"<<std::endl;
     }
+    spline_duration_t onesec = TestSpline::TimePolicy::getOne();
     std::string line;
     while(std::getline(infile,line)){
         //默认按照空格分割字符
@@ -480,9 +482,9 @@ TEST(SplineTest,OutDensePoses){
         ss >> tempT[0] >> tempT[1] >> tempT[2] >> tempR[0] >> tempR[1] >> tempR[2] >> tempR[3];
         ss >> jump[0] >> jump[1] >> jump[2] >> tempbias[3] >> tempbias[4] >> tempbias[5] >> tempbias[0] >> tempbias[1] >> tempbias[2];
 
-        spline_time_t t = (spline_time_t)ptime.first * 1000000000 + (spline_time_t)ptime.second;
+        spline_time_t t = (spline_time_t)ptime.first * onesec + (spline_time_t)ptime.second;
         times.emplace_back(t);
-        Rdata.emplace_back(tempR);
+        Rdata.emplace_back(tempR.normalized());
         Tdata.emplace_back(tempT);
         biasdata.emplace_back(tempbias);
     }
@@ -503,7 +505,7 @@ TEST(SplineTest,OutDensePoses){
         ss  >> tempT[0] >> tempT[1] >> tempT[2] >> tempR[0] >> tempR[1] >> tempR[2] >> tempR[3];
         spline_time_t t = (spline_time_t)ptime.first * 1000000000 + (spline_time_t)ptime.second;
         keytimes.emplace_back(t);
-        keyRdata.emplace_back(tempR);
+        keyRdata.emplace_back(tempR.normalized());
         keyTdata.emplace_back(tempT);
     }
     inkey.close();
@@ -531,30 +533,27 @@ TEST(SplineTest,OutDensePoses){
     //initialize 50hz uniform bsplines R,T using pos_log data
     //initialize 20hz uniform dimension6 biasspline using pos_log data
     int frequency = 50;
-    time_t buffer = 4 * 1e9 / frequency;
-    time_t min_time = times[0] - buffer;
-    time_t max_time = times[times.size()-1] + buffer;
+    spline_duration_t buffer = 4 * 1e9 / frequency;
+    spline_time_t min_time = times[0] - buffer;
+    spline_time_t max_time = times[times.size()-1] + buffer;
     int numOfSegments = long(times[times.size()-1] - times[0]) * frequency / 1000000000;
     int biasfrequency = 20;
     int numOfSegmentsbias = long(times[times.size()-1] - times[0]) * biasfrequency / 1000000000;
     bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
         splineR, min_time, max_time, times, Rdata, numOfSegments);
-    //splineR.initConstantUniformSpline(min_time, max_time, numOfSegments, Eigen::Quaterniond::Identity().coeffs());
 
     bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
         splineT, min_time, max_time, times, Tdata, numOfSegments);
-    //splineT.initConstantUniformSpline(min_time, max_time, numOfSegments, Eigen::Vector3d::Zero());
 
-    time_t bbuffer =  1000000000 / biasfrequency * 5;
-    time_t bmin_time = times[0] - bbuffer;
-    time_t bmax_time = times[times.size()-1] + bbuffer;
+    spline_duration_t bbuffer =  1000000000 / biasfrequency * 5;
+    spline_time_t bmin_time = times[0] - bbuffer;
+    spline_time_t bmax_time = times[times.size()-1] + bbuffer;
     bsplines::BSplineFitter<TestSplineBias>::initUniformSplineWithInterpolation(
-        splinebias,min_time, max_time, times, biasdata, numOfSegments);
-    //splinebias.initConstantUniformSpline(bmin_time, bmax_time, numOfSegmentsbias, Eigen::Matrix<double, 6, 1>::Zero());
+        splinebias, bmin_time, bmax_time, times, biasdata, numOfSegmentsbias);
 
     ::ceres::Problem::Options problemOptions;
 
-      ::ceres::Problem problem(problemOptions);
+    ::ceres::Problem problem(problemOptions);
 
     int count = 0;
     bsplines::RotationLocalParamization *so3manifold =
@@ -640,26 +639,28 @@ TEST(SplineTest,OutDensePoses){
 
     std::ofstream out;
 
-    std::string pathfile = "dense_poses_400hz.txt";
+    std::string pathfile = output_dir + "/imu_poses.txt";
     out.open(pathfile, std::ios::out);
     if (!out) {
       std::cout << "文件打开失败！" << std::endl;
     }
     out << std::fixed;
-    time_t start = splineT.getMinTime() + 1000000000;
-    time_t end = splineT.getMaxTime() - 1000000000;
-    time_t current = start;
+
+    spline_time_t start = splineT.getMinTime();
+    spline_time_t end = splineT.getMaxTime();
+    spline_time_t current = start;
+    spline_duration_t tinterval = onesec / 400;
     while(current <= end){
         auto evaluatorR = splineR.template getEvaluatorAt<2>(current);
         auto evaluatorT = splineT.template getEvaluatorAt<2>(current);
         TestSplineSO3::point_t R = evaluatorR.eval();
         TestSpline::point_t t = evaluatorT.eval();
-        out << current <<" ";
-        out << t[0] << " " << t[1] << " " << t[2] << " " ;
-        out << R[0] << " " << R[1] << " " << R[2] << " "
-                        << R[3];
-        out << std::endl;
-        current += 1000000000/400;
+        size_t sec = current / onesec;
+        size_t nsec = current % onesec;
+        out << sec << "." << std::setw(9) << std::setfill('0') << nsec;
+        out << " " << t[0] << " " << t[1] << " " << t[2];
+        out << " " << R[0] << " " << R[1] << " " << R[2] << " " << R[3] << "\n";
+        current += tinterval;
     }
     out.close();
 }

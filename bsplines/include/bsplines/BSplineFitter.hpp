@@ -64,6 +64,17 @@ public:
   initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
              const std::vector<time_t> &times,
              const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points);
+  /**
+   * @brief initUniformSpline
+   * @param spline the spline to be initialized
+   * @param minT min valid time of the spline
+   * @param maxT max valid time of the spline
+   * @param times times for points to initialize the bspline
+   * @param points points
+   * @param numSegments how many valid time segments to be available in the spline
+   * @param lambda
+   * @param backend
+   */
   static void
   initUniformSpline(TSpline &spline, time_t minT, time_t maxT,
                     const std::vector<time_t> &times,
@@ -75,6 +86,16 @@ public:
                     const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, int numSegments,
                     double lambda,
                     FittingBackend backend = FittingBackend::DEFAULT);
+  /**
+   * @brief initUniformSplineWithInterpolation initialize a uniform B spline by
+   *  assigning control vertices the interpolated points.
+   * @param spline
+   * @param minT min valid time of the spline
+   * @param maxT max valid time of the spline
+   * @param times
+   * @param points
+   * @param numSegments
+   */
   static void
   initUniformSplineWithInterpolation(TSpline &spline, time_t minT, time_t maxT,
                     const std::vector<time_t> &times,

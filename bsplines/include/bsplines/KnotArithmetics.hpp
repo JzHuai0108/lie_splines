@@ -43,7 +43,9 @@ public:
 };
 
 namespace knot_arithmetics {
-
+// For instance, for a 4th order bspline of one valid time segment, the number of required
+// control vertices is 4, and the number of required knots is 8. This can be easily visualized
+// on a graph, noting that one b spline function is nonzero over 4 time segments.
 inline int getNumControlVerticesRequired(int numTimeSegments, int splineOrder) {
   return numTimeSegments + splineOrder - 1;
 }

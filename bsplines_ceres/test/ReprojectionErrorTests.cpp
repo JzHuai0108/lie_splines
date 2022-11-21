@@ -1423,7 +1423,7 @@ TEST(EigenTestSuite, reinterpretCast) {
   }
 }
 TEST(SplineTest, initsplineWithInterpolation){
-    std::string folder = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
+    std::string folder = "aslam_splines/bsplines_ceres/test/data/MH05/Stereo";
     int initialKnotFrequency = 10;
     TestSpline splineT;
     TestSplineSO3 splineR;
@@ -1478,7 +1478,7 @@ TEST(SplineTest, initsplineWithInterpolation){
                 Eigen::aligned_allocator<TestSplineSO3::point_t>>
             uniformR;
     for(size_t i = 0; i < vmap->vertices().size(); i++){
-        uniformR.emplace_back(vmap->vertices()[i].q_WS_.coeffs());
+        uniformR.emplace_back(vmap->vertices()[i].q_WS_.coeffs().normalized());
     }
     std::vector<TestSpline::point_t,
                 Eigen::aligned_allocator<TestSpline::point_t>>

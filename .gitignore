@@ -16,3 +16,5 @@ build
 .pydevproject
 
 *.user
+
+bsplines_ceres/test/data/Optimized_poses/imu_poses.txt
