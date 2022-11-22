@@ -153,7 +153,6 @@ public:
 
   virtual ~Reprojectionfactor() {}
 
-  //构造函数
   Reprojectionfactor(time_t measurementTime,
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
                      Eigen::Matrix<double, 8, 1> &intrinsics,

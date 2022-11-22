@@ -26,7 +26,6 @@ public:
 
     virtual ~Accelfactor(){}
 
-    //构造函数
     Accelfactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a, const spline_t &spline, const Euspline_t &euspline):
         measurementTime_(measurementTime),measured_a(measured_a), spline_(spline),euspline_(euspline){}
     void setControlVertexRange(
@@ -177,7 +176,6 @@ public:
 
     virtual ~Gyrofactor(){}
 
-    //构造函数
     Gyrofactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_w, const spline_t &spline):
         measurementTime_(measurementTime),measured_w(measured_w), spline_(spline){}
     void setControlVertexRange(
@@ -198,11 +196,10 @@ public:
         auto evaluatorR = spline_.template getEvaluatorAt<2>(measurementTime_,parameters,firstVertexItSO3_,4);
         Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
           gyro_bias(parameters[sensorParameterIndexSO3_]);
-        Eigen::Matrix<TScalar,3,1> w_world= evaluatorR.evalAngularVelocityLocal();
+        Eigen::Matrix<TScalar,3,1> w_body = evaluatorR.evalAngularVelocityLocal();
         typename spline_t::point_t R = evaluatorR.eval();
         Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
         Eigen::Matrix3d R_WB = q.toRotationMatrix();
-        Eigen::Matrix<TScalar,3,1> w_body = R_WB.transpose()*w_world;
 
         Eigen::Matrix<TScalar,3,1> predicted_w = w_body + gyro_bias;
         //std::cout<<"predicted_w:"<<predicted_w<<std::endl;
@@ -231,21 +228,8 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,4,Eigen::RowMajor>> jR2(
                                 jacobians[i]);
-                    Eigen::Matrix<TScalar,3,1> gyro_tmp = w_world;
-                    Eigen::Matrix3d ginv(3,3);
-                    ginv(0,0) = 0; ginv(0,1) = (-1) * gyro_tmp[2]; ginv(0,2) = gyro_tmp[1];
-                    ginv(1,0) = gyro_tmp[2]; ginv(1,1) = 0; ginv(1,2) = (-1) * gyro_tmp[0];
-                    ginv(2,0) = (-1) * gyro_tmp[1]; ginv(2,1) = gyro_tmp[0]; ginv(2,2) = 0;
-                    Eigen::Matrix<TScalar,3,3> tmp = R_WB.transpose()*ginv;
-                    Eigen::Matrix<TScalar,3,3> j1;
-                    j1 = tmp * jacs.template block<3,3>(0,3*k);
-                    Eigen::Matrix<TScalar,3,3> j2;
-                    j2 = R_WB.transpose() * jacsOmega.template block<3,3>(0,3*k);
-                    Eigen::Matrix<TScalar,3,4> I;
-                    I(0,0) = 1; I(0,1) = 0; I(0,2) = 0; I(0,3) = 0;
-                    I(1,0) = 0; I(1,1) = 1; I(1,2) = 0; I(1,3) = 0;
-                    I(2,0) = 0; I(2,1) = 0; I(2,2) = 1; I(2,3) = 0;
-                    jR2 = (j1+j2) * I;
+                    jR2.template leftCols<3>() = jacsOmega.template block<3,3>(0,3*k);
+                    jR2.template rightCols<1>().setZero();
                 }
             }
             for(; i < numControlVerticesR; ++i){
