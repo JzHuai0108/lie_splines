@@ -14,11 +14,10 @@
 
 #include <iostream>
 
-#include "basalt/utils/test_utils.h"
 #include "gtest/gtest.h"
 
 #include "bsplines/NsecTimePolicy.hpp"
-#include <sophus/so3.hpp>
+#include "test_utils.h"
 
 constexpr bool kUniform = false; // This controls whether to test uniform or
                                  // nonuniform bsplines in the following tests.

@@ -1,6 +1,6 @@
-#include "basalt/utils/sophus_utils.hpp"
+
 #include <bsplines/hamilton_quaternion.h>
-#include <sophus/so3.hpp>
+// #include <sophus/so3.hpp>
 
 #include <sm/eigen/NumericalDiff.hpp>
 #include <sm/eigen/gtest.hpp>
@@ -29,10 +29,10 @@ TEST(SO3TestSuite, logDiffMat) {
     estinvJl.col(c) = (v.angle() * v.axis() - phi) / h;
   }
 
-  Eigen::Matrix3d invJl;
-  Sophus::leftJacobianInvSO3(phi, invJl);
-  sm::eigen::assertNear(estinvJl, invJl, 1e-6, SM_SOURCE_FILE_POS,
-                        "numeric Jacobian and leftJacobianInvSO3 not convertible");
+  // Eigen::Matrix3d invJl;
+  // Sophus::leftJacobianInvSO3(phi, invJl);
+  // sm::eigen::assertNear(estinvJl, invJl, 1e-6, SM_SOURCE_FILE_POS,
+  //                       "numeric Jacobian and leftJacobianInvSO3 not convertible");
 
   Eigen::Matrix3d invJl2;
   invJl2 = hamilton::logDiffMat(phi);
@@ -40,17 +40,17 @@ TEST(SO3TestSuite, logDiffMat) {
                         "numeric Jacobian and logDiffMat not convertible");
 }
 
-TEST(SO3TestSuite, logDiffMat2) {
-  Eigen::Vector3d phi = Eigen::Vector3d::Random();
-  Eigen::Matrix3d invJl;
-  Sophus::leftJacobianInvSO3(phi, invJl);
+// TEST(SO3TestSuite, logDiffMat2) {
+//   Eigen::Vector3d phi = Eigen::Vector3d::Random();
+//   Eigen::Matrix3d invJl;
+//   Sophus::leftJacobianInvSO3(phi, invJl);
 
-  Eigen::Matrix3d invJrneg;
-  Sophus::rightJacobianInvSO3(-phi, invJrneg);
-  sm::eigen::assertNear(
-      invJl, invJrneg, 1e-6, SM_SOURCE_FILE_POS,
-      "leftJacobianInvSO3(v) and rightJacobianInvSO3(-v) not equal!");
-}
+//   Eigen::Matrix3d invJrneg;
+//   Sophus::rightJacobianInvSO3(-phi, invJrneg);
+//   sm::eigen::assertNear(
+//       invJl, invJrneg, 1e-6, SM_SOURCE_FILE_POS,
+//       "leftJacobianInvSO3(v) and rightJacobianInvSO3(-v) not equal!");
+// }
 
 TEST(SO3TestSuite, expDiffMat) {
   Eigen::Vector4d q;
@@ -73,10 +73,10 @@ TEST(SO3TestSuite, expDiffMat) {
     estJl.col(c) = aa.angle() * aa.axis() / h;
   }
 
-  Eigen::Matrix3d Jl;
-  Sophus::leftJacobianSO3(phi, Jl);
-  sm::eigen::assertNear(estJl, Jl, 1e-6, SM_SOURCE_FILE_POS,
-                        "numeric Jacobian and leftJacobianSO3 not convertible");
+  // Eigen::Matrix3d Jl;
+  // Sophus::leftJacobianSO3(phi, Jl);
+  // sm::eigen::assertNear(estJl, Jl, 1e-6, SM_SOURCE_FILE_POS,
+  //                       "numeric Jacobian and leftJacobianSO3 not convertible");
 
   Eigen::Matrix3d Jl2;
   Jl2 = hamilton::expDiffMat(phi);
@@ -84,17 +84,17 @@ TEST(SO3TestSuite, expDiffMat) {
                         "numeric Jacobian and expDiffMat not convertible");
 }
 
-TEST(SO3TestSuite, expDiffMat2) {
-  Eigen::Vector3d phi = Eigen::Vector3d::Random();
-  Eigen::Matrix3d Jl;
-  Sophus::leftJacobianSO3(phi, Jl);
+// TEST(SO3TestSuite, expDiffMat2) {
+//   Eigen::Vector3d phi = Eigen::Vector3d::Random();
+//   Eigen::Matrix3d Jl;
+//   Sophus::leftJacobianSO3(phi, Jl);
 
-  Eigen::Matrix3d Jrneg;
-  Sophus::rightJacobianSO3(-phi, Jrneg);
-  sm::eigen::assertNear(
-      Jl, Jrneg, 1e-6, SM_SOURCE_FILE_POS,
-      "leftJacobianSO3(v) and rightJacobianSO3(-v) not equal!");
-}
+//   Eigen::Matrix3d Jrneg;
+//   Sophus::rightJacobianSO3(-phi, Jrneg);
+//   sm::eigen::assertNear(
+//       Jl, Jrneg, 1e-6, SM_SOURCE_FILE_POS,
+//       "leftJacobianSO3(v) and rightJacobianSO3(-v) not equal!");
+// }
 
 TEST(SO3TestSuite, Dx_exp_x) {
   Eigen::Vector4d q;
@@ -115,10 +115,10 @@ TEST(SO3TestSuite, Dx_exp_x) {
     estJ.col(c) = (qnew.coeffs() - q) / h;
   }
 
-  Eigen::Matrix<double, 4, 3> J;
-  J = Sophus::SO3d::Dx_exp_x(phi);
-  sm::eigen::assertNear(estJ, J, 1e-6, SM_SOURCE_FILE_POS,
-                        "numeric Jacobian and Dx_exp_x not convertible");
+  // Eigen::Matrix<double, 4, 3> J;
+  // J = Sophus::SO3d::Dx_exp_x(phi);
+  // sm::eigen::assertNear(estJ, J, 1e-6, SM_SOURCE_FILE_POS,
+  //                       "numeric Jacobian and Dx_exp_x not convertible");
 
   Eigen::Matrix<double, 4, 3> J2;
   J2 = hamilton::Dx_exp_x(phi);
