@@ -44,6 +44,11 @@ using AccelT =
 using GyroT =
     bsplines::GyroFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                          TestSplineSO3::scalar_t>;
+size_t rpid = 1;
+size_t rmid = 1;
+size_t rrid = 1;
+size_t aid = 1;
+size_t gid = 1;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
   ceres::Solver::Options options;
@@ -142,9 +147,10 @@ addRelativeMotionFactor(ceres::Problem &problem, TestSplineBias &splineb,
       splineb.getFirstRelevantSegmentByLast(tiNext));
   int stride = std::distance(tiCur, tiNext);
   int so = splineb.getSplineOrder();
+  int numBlocks = stride >= so ? so * 2 : so + stride;
   RMF->setControlVertexRange(
       firstRelevantControlVertexItCur, firstRelevantControlVertexItNext,
-      stride > so ? so : stride);
+      stride > so ? so : stride, rmid++, numBlocks);
   std::vector<double *> vec;
   TestSplineBias::SegmentIterator end = tiCur;
   ++end;
@@ -167,7 +173,7 @@ addRelativeMotionFactor(ceres::Problem &problem, TestSplineBias &splineb,
     RMF->AddParameterBlock(6);
     ++addedBlocks;
   }
-  int numBlocks = stride >= so ? so * 2 : so + stride;
+
   SM_ASSERT_EQ(std::runtime_error, addedBlocks, numBlocks,
                "unequal order blocks bias");
 
@@ -196,9 +202,10 @@ addRelativeRotationFactor(ceres::Problem &problem, TestSplineSO3 &spliner,
       spliner.getFirstRelevantSegmentByLast(tiNext));
   int stride = std::distance(tiCur, tiNext);
   int so = spliner.getSplineOrder();
+  int numBlocks = stride >= so ? so * 2 : so + stride;
   RRF->setControlVertexRange(
       firstRelevantControlVertexItCur, firstRelevantControlVertexItNext,
-      stride > so ? so : stride);
+      stride > so ? so : stride, rrid++, numBlocks);
   std::vector<double *> vec;
   TestSplineSO3::SegmentIterator end = tiCur;
   ++end;
@@ -222,7 +229,7 @@ addRelativeRotationFactor(ceres::Problem &problem, TestSplineSO3 &spliner,
     RRF->AddParameterBlock(4);
     ++addedBlocks;
   }
-  int numBlocks = stride >= so ? so * 2 : so + stride;
+
   SM_ASSERT_EQ(std::runtime_error, addedBlocks, numBlocks,
                "unequal order blocks R");
 
@@ -258,10 +265,11 @@ addRelativePositionFactor(ceres::Problem &problem, TestSplineSO3 &spliner,
       splinet.getFirstRelevantSegmentByLast(tiNext));
   int stride = std::distance(tiCur, tiNext);
   int so = splinet.getSplineOrder();
+  int numTBlocks = stride >= so ? so * 2 : so + stride;
   RPF->setControlVertexRange(
       firstRelevantControlVertexItR, firstRelevantControlVertexItCur,
       firstRelevantControlVertexItNext,
-      stride > so ? so : stride);
+      stride > so ? so : stride, rpid++, numTBlocks + spliner.getSplineOrder());
   std::vector<double *> vec;
   TestSplineSO3::SegmentIterator endR = tiR;
   ++endR;
@@ -290,8 +298,8 @@ addRelativePositionFactor(ceres::Problem &problem, TestSplineSO3 &spliner,
     RPF->AddParameterBlock(3);
     ++addedBlocks;
   }
-  int numBlocks = stride >= so ? so * 2 : so + stride;
-  SM_ASSERT_EQ(std::runtime_error, addedBlocks, numBlocks,
+
+  SM_ASSERT_EQ(std::runtime_error, addedBlocks, numTBlocks,
                "unequal order blocks T");
 
   RPF->SetNumResiduals(3);
@@ -320,7 +328,8 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
 
   AT->setControlVertexRange(firstRelevantControlVertexItR,
                             firstRelevantControlVertexItT,
-                            firstRelevantControlVertexItB);
+                            firstRelevantControlVertexItB, aid++,
+                            splineT.getSplineOrder() + splineR.getSplineOrder() + splineB.getSplineOrder());
   std::vector<double *> vec;
   TestSplineSO3::SegmentIterator end = tiR;
   ++end;
@@ -381,7 +390,8 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
       splineB.getFirstRelevantSegmentByLast(tiB));
 
   GT->setControlVertexRange(firstRelevantControlVertexItR,
-                            firstRelevantControlVertexItB);
+                            firstRelevantControlVertexItB, gid++,
+                            splineR.getSplineOrder() + splineB.getSplineOrder());
   std::vector<double *> vec;
   TestSplineSO3::SegmentIterator end = tiR;
   ++end;
@@ -653,6 +663,7 @@ TEST(SplineTest, OutDensePoses) {
   }
 
   size_t delta = 4;
+  std::cout << "add relative biases!" << std::endl;
   for (size_t i = 0; i < times.size() - delta; i += delta) {
     spline_time_t measurementTimeCur = times[i];
     spline_time_t measurementTimeNext = times[i + delta];
@@ -664,7 +675,9 @@ TEST(SplineTest, OutDensePoses) {
                                 measurementTimeCur, measurementTimeNext);
   }
 
-  for (size_t i = 0; i < acc_data.size(); i++) {
+  size_t skip = 100;
+  std::cout << "add accelfactors with skip " << skip << std::endl;
+  for (size_t i = 0; i < acc_data.size(); i+=skip) {
     spline_time_t measurementTime = imutimes[i];
     if (measurementTime < minvalidtime ||
         measurementTime >= maxvalidtimeexclusive) {
@@ -674,7 +687,8 @@ TEST(SplineTest, OutDensePoses) {
         problem, splineR, splineT, splinebabg, measurementTime, acc_data[i]);
   }
 
-  for (size_t i = 0; i < gyro_data.size(); i++) {
+  std::cout << "add gyro factors with skip " << skip << std::endl;
+  for (size_t i = 0; i < gyro_data.size(); i+=skip) {
     spline_time_t measurementTime = imutimes[i];
     if (measurementTime < minvalidtime ||
         measurementTime >= maxvalidtimeexclusive) {

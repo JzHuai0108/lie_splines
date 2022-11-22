@@ -211,10 +211,12 @@ public:
   void setControlVertexRange(
       typename spline_b::SegmentConstIterator firstVertexIterCur,
       typename spline_b::SegmentConstIterator firstVertexIterNext,
-      size_t paramIndexNext) {
+      size_t paramIndexNext, size_t id, size_t totalBlocks) {
       firstVertexItCur_ = firstVertexIterCur;
       firstVertexItNext_ = firstVertexIterNext;
       paramIndexNext_ = paramIndexNext;
+      id_ = id;
+      totalParamBlocks_ = totalBlocks;
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
@@ -224,9 +226,7 @@ public:
     auto evaluatorBNext = splineb_.template getEvaluatorAt<1>(
         measurementTimeNext_, parameters + paramIndexNext_, firstVertexItNext_, ISplineOrder);
 
-    std::cout << "bias factor eval next" << std::endl;
     Eigen::Matrix<TScalar,6,1> b_cur = evaluatorBCur.eval();
-    std::cout << "bias factor eval res" << std::endl;
     Eigen::Matrix<TScalar,6,1> b_next = evaluatorBNext.eval();
 
     Eigen::Map<Eigen::Matrix<TScalar,6,1>> res(residuals);
@@ -288,6 +288,7 @@ public:
              j_Next = jacsNext.template block<6,6>(0, 6 * k);
          }
       }
+      SM_ASSERT_EQ(std::runtime_error, i, (int)totalParamBlocks_, "Inconsistent number of blocks!");
     }
     return true;
   }
@@ -302,6 +303,8 @@ private:
   typename spline_b::SegmentConstIterator
       firstVertexItNext_;
   size_t paramIndexNext_;
+  size_t id_;
+  size_t totalParamBlocks_;
 };
 
 template <int ISplineOrder,
@@ -327,10 +330,12 @@ public:
   void setControlVertexRange(
       typename splineR::SegmentConstIterator firstVertexIterCur,
       typename splineR::SegmentConstIterator firstVertexIterNext,
-      size_t sensorParameterIndex) {
+      size_t sensorParameterIndex, size_t id, size_t totalBlocks) {
       firstVertexItCur_ = firstVertexIterCur;
       firstVertexItNext_ = firstVertexIterNext;
       paramIndexNext_ = sensorParameterIndex;
+      id_ = id;
+      totalParamBlocks_ = totalBlocks;
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
@@ -427,6 +432,7 @@ public:
              jR2.template col(3).setZero();
          }
       }
+      SM_ASSERT_EQ(std::runtime_error, i, (int)totalParamBlocks_, "Inconsistent number parameter blocks!");
     }
     return true;
   }
@@ -442,6 +448,8 @@ private:
   typename splineR::SegmentConstIterator
       firstVertexItNext_;
   size_t paramIndexNext_;
+  size_t id_;
+  size_t totalParamBlocks_;
 };
 
 template <int ISplineOrder,
@@ -470,11 +478,13 @@ public:
       typename splineR::SegmentConstIterator firstVertexIterR,
       typename splineT::SegmentConstIterator firstVertexIterTCur,
       typename splineT::SegmentConstIterator firstVertexIterTNext,
-      size_t nextTranslationParamIndex) {
+      size_t nextTranslationParamIndex, size_t id, size_t totalBlocks) {
       firstVertexItR_ = firstVertexIterR;
       firstVertexItTCur_ = firstVertexIterTCur;
       firstVertexItTNext_ = firstVertexIterTNext;
       paramIndexNext_ = nextTranslationParamIndex;
+      id_ = id;
+      totalParamBlocks_ = totalBlocks;
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
@@ -564,7 +574,6 @@ public:
         }
       }
 
-
       // splineT nexttime jacs
       int currentEnd = i;
       int firstRelevantIndexNext = paramIndexNext_;
@@ -586,6 +595,7 @@ public:
              jT3 = jacsT2.template block<3,3> (0, 3 * k);
          }
       }
+      SM_ASSERT_EQ(std::runtime_error, i, (int)totalParamBlocks_, "Inconsistent number parameter blocks!");
     }
     return true;
   }
@@ -604,6 +614,8 @@ private:
   typename splineT::SegmentConstIterator
       firstVertexItTNext_;
   size_t paramIndexNext_;
+  size_t id_;
+  size_t totalParamBlocks_;
 };
 
 template <int ISplineOrder,
@@ -625,11 +637,14 @@ public:
     void setControlVertexRange(
             typename spline_t::SegmentConstIterator firstVertexIter,
             typename Euspline_t::SegmentConstIterator firstVertexIterEu,
-            typename biaspline::SegmentConstIterator firstVertexIterBias){
+            typename biaspline::SegmentConstIterator firstVertexIterBias,
+        size_t id, size_t totalBlocks){
         firstVertexItSO3_ = firstVertexIter; firstVertexItEu_ = firstVertexIterEu;
         firstVertexItBias_ = firstVertexIterBias;
         numRotationControlPoints_ = ISplineOrder;
         numTranslationControlPoints_ = ISplineOrder;
+        id_ = id;
+        totalParamBlocks_ = totalBlocks;
     }
 
     /**
@@ -640,7 +655,7 @@ public:
      * @return
      */
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
-                  TScalar **jacobians) const final{
+                  TScalar **jacobians) const final {
         auto evaluatorR = spline_.template getEvaluatorAt<2>(measurementTime_,parameters,firstVertexItSO3_,ISplineOrder);
         auto evaluatorT = euspline_.template getEvaluatorAt<2>(measurementTime_,parameters+ISplineOrder,firstVertexItEu_,ISplineOrder);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(measurementTime_,parameters+2*ISplineOrder,firstVertexItBias_,ISplineOrder);
@@ -653,11 +668,10 @@ public:
         Eigen::Matrix3d R_WB = q.toRotationMatrix();
 
         Eigen::Map<Eigen::Vector3d> res(residuals);
-        constexpr double G_constant = 9.80665;
-        Eigen::Matrix<TScalar,3,1> g(0,0,-G_constant);
-        Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - g) + accbias;
+        Eigen::Matrix<TScalar,3,1> gw(-0.200441, -0.043733, 9.806854);
+        Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - gw) + accbias;
         res = predicted_a - measured_a;
-
+//        std::cout<<"predicted_a:"<<predicted_a.transpose() << " measured_a:"<<measured_a.transpose() <<std::endl;
         if(jacobians){
             // rotation
             int i = 0;
@@ -680,7 +694,7 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,4,Eigen::RowMajor>> jR2(
                                 jacobians[i]);
-                    Eigen::Matrix<TScalar,3,1> acc_tmp = a_wb - g;
+                    Eigen::Matrix<TScalar,3,1> acc_tmp = a_wb - gw;
                     Eigen::Matrix3d ainv = sm::kinematics::crossMx(acc_tmp);
                     Eigen::Matrix<TScalar,3,3> tmp = R_WB.transpose()*ainv;
                     Eigen::Matrix<TScalar,3,3> j = tmp * jacs.template block<3,3>(0,3*k);
@@ -701,7 +715,7 @@ public:
             int firstRelevantIndexT = std::distance(
                         firstVertexItEu_,evaluatorT.getFirstRelevantSegmentIterator());
             SM_ASSERT_EQ(std::runtime_error, firstRelevantIndexT, 0, "First parameter should be used when time offset is not considered!");
-            int current = i;
+
             for(; i < firstRelevantIndexT + (int)numRotationControlPoints_; ++i){
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,3,Eigen::RowMajor>> jT1(
@@ -719,7 +733,8 @@ public:
                     jT2 = R_WB.transpose() * jacsT.template block<3,3>(0,3*k);
                 }
             }
-            SM_ASSERT_EQ(std::runtime_error, i, (int)(numRotationControlPoints_ + numTranslationControlPoints_), "Last parameter should also be used when time offset is not considered!");
+            SM_ASSERT_EQ(std::runtime_error, i, (int)(numRotationControlPoints_ + numTranslationControlPoints_),
+                         "Last parameter should also be used when time offset is not considered!");
             for(; i < (int)(numRotationControlPoints_ + numTranslationControlPoints_); ++i){
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,3,Eigen::RowMajor>> jT3(
@@ -732,7 +747,7 @@ public:
             Eigen::Matrix<TScalar,6,6*ISplineOrder> jacsB;
             evaluatorB.evalJacobian(0,jacsB);
             k = 0;
-            for(; i < current + ISplineOrder; ++i, ++k){
+            for(; i < (int)(numRotationControlPoints_ + numTranslationControlPoints_ + ISplineOrder); ++i, ++k){
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
@@ -757,6 +772,8 @@ private:
 
     typename Euspline_t::SegmentConstIterator firstVertexItEu_;
     typename biaspline::SegmentConstIterator firstVertexItBias_;
+    size_t id_;
+    size_t totalParamBlocks_;
 };
 
 
@@ -777,10 +794,13 @@ public:
         measurementTime_(measurementTime),measured_w(measured_w), spline_(spline),biaspline_(splineb){}
     void setControlVertexRange(
             typename spline_t::SegmentConstIterator firstVertexIter,
-            typename biaspline::SegmentConstIterator firstVertexIterB){
+            typename biaspline::SegmentConstIterator firstVertexIterB,
+        size_t id, size_t totalBlocks){
         firstVertexItSO3_ = firstVertexIter;
         firstVertexItBias_ = firstVertexIterB;
         numRotationControlPoints_ = ISplineOrder;
+        id_ = id;
+        totalParamBlocks_ = totalBlocks;
     }
 
     /**
@@ -798,11 +818,9 @@ public:
         Eigen::Matrix<TScalar,3,1> w_body = evaluatorR.evalAngularVelocityLocal();
 
         Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template tail<3>();
-        //std::cout<<"predicted_w:"<<predicted_w<<std::endl;
-        //std::cout<<"measured_w:"<<measured_w<<std::endl;
+//        std::cout<<"predicted_w:"<<predicted_w.transpose() << " measured_w:"<<measured_w.transpose() <<std::endl;
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w;
-        //std::cout<<"gyro_res:"<<res<<std::endl;
         if(jacobians){
             int i = 0;
             int numControlVerticesR = ISplineOrder;
@@ -835,7 +853,6 @@ public:
                     jR3.setZero();
                 }
             }
-
             // calculate the biasplien Jac
             int current = i;
             k = 0;
@@ -862,6 +879,8 @@ private:
     size_t numRotationControlPoints_;
     typename spline_t::SegmentConstIterator firstVertexItSO3_;
     typename biaspline::SegmentConstIterator firstVertexItBias_;
+    size_t id_;
+    size_t totalParamBlocks_;
 };
 
 } // namespace bsplines

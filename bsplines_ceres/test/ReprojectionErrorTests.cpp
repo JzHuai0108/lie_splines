@@ -1501,6 +1501,7 @@ TEST(SplineTest, initsplineWithInterpolation){
       std::cout << std::endl;
     }
 }
+
 TEST(SplineTest,IMUAccAndGyro){
     //read data file and initiate  bsplines R and T
     typedef bsplines::EuclideanBSpline<4,3,bsplines::NsecTimePolicy>::TYPE

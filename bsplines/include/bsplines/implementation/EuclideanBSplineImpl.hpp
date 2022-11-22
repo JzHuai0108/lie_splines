@@ -70,9 +70,13 @@ inline void _CLASS::computeControlVertexSequenceLinearCombinationInto(
            end = EPosition == IteratorPosition_first ? coefficients.size() : -1;
        i != end; stepIterator<EPosition>(i)) {
     if (EAddOrSet == AddOrSet_add || i != start) {
-      result += coefficients[i] * range->template peek<EPosition == IteratorPosition_first>();
+      point_t val = range->template peek<EPosition == IteratorPosition_first>();
+      point_t prod = coefficients[i] * val;
+      result += prod;
     } else {
-      result = coefficients[i] * range->template peek<EPosition == IteratorPosition_first>();
+      point_t val = range->template peek<EPosition == IteratorPosition_first>();
+      point_t prod = coefficients[i] * val;
+      result = prod;
     }
     range->template step<EPosition == IteratorPosition_first>();
   }
