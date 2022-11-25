@@ -964,14 +964,14 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
 
 _TEMPLATE
 template <int IMaximalDerivativeOrder>
-inline std::shared_ptr<VertexRange<typename _CLASS::point_t>>
+inline std::shared_ptr<VertexRange<typename _CLASS::scalar_t>>
 _CLASS::Evaluator<IMaximalDerivativeOrder>::getRange() const {
   if (_parameters) {
-    return std::shared_ptr<VertexRange<point_t>>(
-        new ParameterRange<point_t>(_parameters, _firstUsedBlock, _lastUsedBlock));
+    return std::shared_ptr<VertexRange<scalar_t>>(
+        new ParameterRange<scalar_t>(_parameters, _firstUsedBlock, _lastUsedBlock, _spline.getPointSize()));
   } else {
-    return std::shared_ptr<VertexRange<point_t>>(
-        new SegmentConstRange<SegmentConstIterator, point_t>(_firstRelevantControlVertexIt, _ti));
+    return std::shared_ptr<VertexRange<scalar_t>>(
+        new SegmentConstRange<SegmentConstIterator, scalar_t>(_firstRelevantControlVertexIt, _ti));
   }
 }
 
@@ -1176,19 +1176,20 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalGeneric() const {
                 "supported here, yet.");
   const SplineOrderVector &cumulativeBi = getLocalCumulativeBi();
   auto range = this->getRange();
-  const point_t *lastControlVertex_t = range->front();
+  const scalar_t *lastControlVertex_t = range->front();
 
-//  point_t p = *lastControlVertex_t; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
-  point_t p;
-  for (int i = 0; i < p.size(); ++i) {
-    p[i] = (*lastControlVertex_t)[i];
-  }
+  point_t p = Eigen::Map<const point_t>(lastControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
   tangent_vector_t vec;
 
   auto &manifold = _spline.getManifold();
+
   for (int i = 1, n = _spline.getSplineOrder(); i < n; i++) {
-    const point_t *nextControlVertex_t = range->next();
-    manifold.logInto(*lastControlVertex_t, *nextControlVertex_t, vec);
+    const scalar_t *nextControlVertex_t = range->next();
+
+    Eigen::Map<const point_t> last(lastControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
+    Eigen::Map<const point_t> next(nextControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
+    manifold.logInto(last, next, vec);
+
     lastControlVertex_t = nextControlVertex_t;
     double d = cumulativeBi[i];
     if (d == 0.0)

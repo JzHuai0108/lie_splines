@@ -54,34 +54,22 @@ private:
   SplineOrder _splineOrder;
 };
 
-template <typename point_t> class VertexRange {
+template <typename scalar_t> class VertexRange {
 public:
   virtual ~VertexRange() {}
-  virtual const point_t *front() const = 0;
-  virtual const point_t *back() const = 0;
-  virtual const point_t *next() = 0;
-  virtual const point_t *previous() = 0;
+  virtual const scalar_t *front() const = 0;
+  virtual const scalar_t *back() const = 0;
+  virtual const scalar_t *next() = 0;
+  virtual const scalar_t *previous() = 0;
   virtual void incrementFront() = 0;
   virtual void decrementBack() = 0;
 
-  template <bool HEAD> const point_t &peek() const {
-    if (HEAD)
-      return *front();
-    else
-      return *back();
-  }
-  template <bool HEAD> void step() {
-    if (HEAD) {
-      incrementFront();
-    } else {
-      decrementBack();
-    }
-  }
   virtual bool hasNext() { return false; };
   virtual bool hasPrevious() { return false; };
+  int kPointSize;
 };
 
-template <typename point_t> class ParameterRange : public VertexRange<point_t> {
+template <typename scalar_t> class ParameterRange : public VertexRange<scalar_t> {
 public:
   /**
    * @brief ParameterRange
@@ -90,23 +78,26 @@ public:
    * @param lastUsedIndex index of the last control vertex of use in parameters.
    */
   ParameterRange(
-      typename Eigen::DenseBase<point_t>::Scalar const *const *parameters,
-      int firstUsedIndex, int lastUsedIndex)
+      scalar_t const *const *parameters,
+      int firstUsedIndex, int lastUsedIndex, int pointsize)
       : parameters_(parameters), firstUsedIndex_(firstUsedIndex),
-        lastUsedIndex_(lastUsedIndex) {}
-  const point_t *front() const final {
-    return reinterpret_cast<const point_t *>(parameters_[firstUsedIndex_]);
+        lastUsedIndex_(lastUsedIndex) {
+    this->kPointSize = pointsize;
   }
-  const point_t *back() const final {
-    return reinterpret_cast<const point_t *>(parameters_[lastUsedIndex_]);
+
+  const scalar_t *front() const final {
+    return reinterpret_cast<const scalar_t *>(parameters_[firstUsedIndex_]);
   }
-  const point_t *next() final {
+  const scalar_t *back() const final {
+    return reinterpret_cast<const scalar_t *>(parameters_[lastUsedIndex_]);
+  }
+  const scalar_t *next() final {
     ++firstUsedIndex_;
-    return reinterpret_cast<const point_t *>(parameters_[firstUsedIndex_]);
+    return reinterpret_cast<const scalar_t *>(parameters_[firstUsedIndex_]);
   }
-  const point_t *previous() final {
+  const scalar_t *previous() final {
     --lastUsedIndex_;
-    return reinterpret_cast<const point_t *>(parameters_[lastUsedIndex_]);
+    return reinterpret_cast<const scalar_t *>(parameters_[lastUsedIndex_]);
   }
 
   void incrementFront() final {
@@ -121,34 +112,37 @@ public:
   bool hasPrevious() final { return lastUsedIndex_ - firstUsedIndex_ >= 0; };
 
 private:
-  typename Eigen::DenseBase<point_t>::Scalar const *const *parameters_;
+  scalar_t const *const *parameters_;
   int firstUsedIndex_;
   int lastUsedIndex_;
 };
 
-template <typename SEGCONSTITER, typename point_t>
-class SegmentConstRange : public VertexRange<point_t> {
+template <typename SEGCONSTITER, typename scalar_t>
+class SegmentConstRange : public VertexRange<scalar_t> {
 public:
   SegmentConstRange(SEGCONSTITER firstRelevantSegmentIt,
                     SEGCONSTITER lastRelevantSegmentIt)
       : firstRelevantSegmentIt_(firstRelevantSegmentIt),
-        lastRelevantSegmentIt_(lastRelevantSegmentIt) {}
-  const point_t *front() const final {
-    return &firstRelevantSegmentIt_->getControlVertex();
+        lastRelevantSegmentIt_(lastRelevantSegmentIt) {
+    VertexRange<scalar_t>::kPointSize = firstRelevantSegmentIt_->getControlVertex().size();
   }
 
-  const point_t *back() const final {
-    return &lastRelevantSegmentIt_->getControlVertex();
+  const scalar_t *front() const final {
+    return firstRelevantSegmentIt_->getControlVertex().data();
   }
 
-   const point_t *next() final {
+  const scalar_t *back() const final {
+    return lastRelevantSegmentIt_->getControlVertex().data();
+  }
+
+  const scalar_t *next() final {
     firstRelevantSegmentIt_++;
-    return &firstRelevantSegmentIt_->getControlVertex();
+    return firstRelevantSegmentIt_->getControlVertex().data();
   }
 
-  const point_t *previous() final {
+  const scalar_t *previous() final {
     lastRelevantSegmentIt_--;
-    return &lastRelevantSegmentIt_->getControlVertex();
+    return lastRelevantSegmentIt_->getControlVertex().data();
   }
 
   void incrementFront() final {
@@ -676,7 +670,7 @@ public:
      */
     Evaluator(const spline_t &spline, const time_t &t, scalar_t const *const *parameters = NULL,
               SegmentConstIterator firstUsedSegment = SegmentConstIterator(), int numVertices = 0);
-    inline std::shared_ptr<VertexRange<point_t>> getRange() const;
+    inline std::shared_ptr<VertexRange<scalar_t>> getRange() const;
     SegmentConstIterator getFirstRelevantSegmentIterator() const;
     inline SegmentConstIterator begin() const {
       return getFirstRelevantSegmentIterator();

@@ -74,6 +74,7 @@ public:
   typedef typename parent_t::manifold_t manifold_t;
   typedef typename parent_t::time_t time_t;
   typedef typename parent_t::point_t point_t;
+  typedef typename parent_t::scalar_t scalar_t;
   typedef typename parent_t::tangent_vector_t tangent_vector_t;
   typedef typename parent_t::dmatrix_t dmatrix_t;
   typedef typename parent_t::full_jacobian_t full_jacobian_t;

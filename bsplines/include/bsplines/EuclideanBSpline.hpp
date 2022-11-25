@@ -143,10 +143,9 @@ protected:
       const SegmentMapConstIterator &it, const TCoefficientVector &coefficients,
       point_t &result);
 
-  template <enum IteratorPosition EPosition, enum AddOrSet EAddOrSet,
-            typename TCoefficientVector>
+  template <typename TCoefficientVector>
   inline static void computeControlVertexSequenceLinearCombinationInto(
-      std::shared_ptr<VertexRange<point_t>> range, const TCoefficientVector &coefficients,
+      std::shared_ptr<VertexRange<scalar_t>> range, const TCoefficientVector &coefficients,
       point_t &result);
 
   template <int IMaximalDerivativeOrder> friend class Evaluator;

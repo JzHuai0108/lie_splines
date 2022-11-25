@@ -33,10 +33,10 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
   };
 
   // TODO optimize : store vectors in segment map
-
+  int kPointSize;
   DynOrStaticSizedArray<tangent_vector_t, NumVectors> localPhiVectors;
   DynOrStaticSizedArray<point_t, NumVectors> localRiPoints;
-  DynOrStaticSizedArray<const point_t *, ISplineOrder> localControlVertices;
+  DynOrStaticSizedArray<const scalar_t *, ISplineOrder> localControlVertices;
 
   inline const tangent_vector_t getLocalPhiVector(int i) const {
     return localPhiVectors[i - 1];
@@ -45,7 +45,7 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
     return localRiPoints[i - 1];
   }
   inline const point_t getLocalControlVertex(int i) const {
-    return *localControlVertices[i];
+    return Eigen::Map<const point_t>(localControlVertices[i], kPointSize, 1);
   }
   inline const point_t getLocalStartPoint() const {
     return getLocalControlVertex(0);
@@ -63,18 +63,19 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
    * @param eval
    */
   CalculationCache(const Evaluator *eval)
-      : localPhiVectors(eval->getNumVectors()),
+      : kPointSize(eval->_spline.getPointSize()),
+        localPhiVectors(eval->getNumVectors()),
         localRiPoints(eval->getNumVectors()),
         localControlVertices(eval->_spline.getSplineOrder()) {
     const auto &geo = eval->_spline.getManifold();
     auto range = eval->getRange();
-    const point_t *lastControlVertex = range->front();
-
+    const scalar_t *lastControlVertex = range->front();
     localControlVertices[0] = lastControlVertex;
     for (int k = 0, n = eval->getNumVectors(); k < n; k++) {
-      const point_t *nextControlVertex = range->next();
-      geo.logInto(*lastControlVertex,
-                  *nextControlVertex, localPhiVectors[k]);
+      const scalar_t *nextControlVertex = range->next();
+      Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+      Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+      geo.logInto(lastCV, nextCV, localPhiVectors[k]);
       localControlVertices[k + 1] = nextControlVertex;
       localRiPoints[k] = eval->_spline.getManifold().expAtId(
           localPhiVectors[k] * eval->getLocalCumulativeBi(0)[k + 1]);
@@ -438,15 +439,17 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularVelocityLocal() const {
 
   const auto &geo = this->_spline.getManifold();
   auto range = this->getRange();
-  const point_t *lastControlVertex = range->front();
+  const scalar_t *lastControlVertex = range->front();
 
   tangent_vector_t rot_vel;
   rot_vel.setZero();
 
   for (int i = 0; i < splineOrder - 1; i++) {
-    const point_t *nextControlVertex = range->next();
+    const scalar_t *nextControlVertex = range->next();
     tangent_vector_t delta;
-    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+    Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+    Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+    geo.logInto(lastCV, nextCV, delta);
     rot_vel = hamilton::quatRotate(geo.expAtId(-delta * coeff[i + 1]), rot_vel);
     rot_vel += delta * dcoeff[i + 1];
     lastControlVertex = nextControlVertex;
@@ -473,7 +476,7 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal()
 
   const auto &geo = this->_spline.getManifold();
   auto range = this->getRange();
-  const point_t *lastControlVertex = range->front();
+  const scalar_t *lastControlVertex = range->front();
 
   tangent_vector_t rot_vel;
   rot_vel.setZero();
@@ -481,9 +484,11 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalAngularAccelerationLocal()
   rot_accel.setZero();
 
   for (int i = 0; i < splineOrder - 1; i++) {
-    const point_t *nextControlVertex = range->next();
+    const scalar_t *nextControlVertex = range->next();
     tangent_vector_t delta;
-    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+    Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+    Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+    geo.logInto(lastCV, nextCV, delta);
     point_t rot = geo.expAtId(-delta * coeff[i + 1]);
     rot_vel = hamilton::quatRotate(rot, rot_vel);
     tangent_vector_t vel_current = delta * dcoeff[i + 1];
@@ -508,7 +513,7 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJerkLocal() const {
 
   const auto &geo = this->_spline.getManifold();
   auto range = this->getRange();
-  const point_t *lastControlVertex = range->front();
+  const scalar_t *lastControlVertex = range->front();
 
   tangent_vector_t rot_vel;
   rot_vel.setZero();
@@ -518,9 +523,11 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJerkLocal() const {
   rot_jerk.setZero();
 
   for (int i = 0; i < splineOrder - 1; i++) {
-    const point_t *nextControlVertex = range->next();
+    const scalar_t *nextControlVertex = range->next();
     tangent_vector_t delta;
-    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+    Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+    Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+    geo.logInto(lastCV, nextCV, delta);
 
     point_t rot = geo.expAtId(-delta * coeff[i + 1]);
     rot_vel = hamilton::quatRotate(rot, rot_vel);
@@ -653,12 +660,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   const auto &geo = this->_spline.getManifold();
 
   auto range = this->getRange();
-  const point_t *lastControlVertex = range->front();
-  //  point_t res = *lastControlVertex; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
-  point_t res;
-  for (int i = 0; i < res.size(); ++i) {
-    res[i] = (*lastControlVertex)[i];
-  }
+  const scalar_t *lastControlVertex = range->front();
+  point_t res = Eigen::Map<const point_t>(lastControlVertex, range->kPointSize, 1);
 
   min_matrix_t J_helper;
   J_helper.setIdentity();
@@ -666,14 +669,13 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
   for (int i = 0; i < splineOrder - 1; i++) {
     auto block = jacobian.block(0, i * dim, dim, dim);
-    //  point_t p0 = *lastControlVertex; // TODO(jhuai): This line causes read memory access error, but the below lines do not. Why?
-    point_t p0;
-    for (int i = 0; i < p0.size(); ++i) {
-      p0[i]  = (*lastControlVertex)[i];
-    }
-    const point_t *nextControlVertex = range->next();
+    point_t p0 = Eigen::Map<const point_t>(lastControlVertex, range->kPointSize, 1);
+
+    const scalar_t *nextControlVertex = range->next();
     tangent_vector_t delta;
-    geo.logInto(*lastControlVertex, *nextControlVertex, delta);
+    Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+    Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+    geo.logInto(lastCV, nextCV, delta);
 
     tangent_vector_t kdelta = delta * coeff[i + 1];
 
@@ -702,8 +704,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   const auto &geo = this->_spline.getManifold();
 
   auto range = this->getRange();
-  const point_t *lastControlVertex = range->back();
-  const point_t *currentControlVertex = lastControlVertex;
+  const scalar_t *lastControlVertex = range->back();
+  const scalar_t *currentControlVertex = lastControlVertex;
   SplineOrderVector coeff = this->getLocalCumulativeBi(0);
   SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
 
@@ -719,8 +721,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   for (int i = DEG - 1; i >= 0; i--) {
     currentControlVertex = range->previous();
 
-    const point_t &p0 = *currentControlVertex;
-    const point_t &p1 = *lastControlVertex;
+    Eigen::Map<const point_t> p0(currentControlVertex, range->kPointSize, 1);
+    Eigen::Map<const point_t> p1(lastControlVertex, range->kPointSize, 1);
 
     geo.logInto(p0, p1, delta_vec[i]);
 
@@ -768,8 +770,8 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
 
   const auto &geo = this->_spline.getManifold();
 
-  std::shared_ptr<VertexRange<point_t>> range = this->getRange();
-  const point_t *lastControlVertex = range->front();
+  std::shared_ptr<VertexRange<scalar_t>> range = this->getRange();
+  const scalar_t *lastControlVertex = range->front();
 
   tangent_vector_t delta_vec[SplineOrder - 1];
   min_matrix_t exp_k_delta[SplineOrder - 1];
@@ -787,11 +789,13 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
   tangent_vector_t rot_vel_arr[SplineOrder - 1];
   tangent_vector_t rot_acc_arr[SplineOrder - 1];
   for (int i = 0; i < SplineOrder - 1; i++) {
-    const point_t *nextControlVertex = range->next();
-    geo.logInto(*lastControlVertex, *nextControlVertex, delta_vec[i]);
+    const scalar_t *nextControlVertex = range->next();
+    Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+    Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+    geo.logInto(lastCV, nextCV, delta_vec[i]);
 
     Jr_inv_delta[i] = hamilton::logDiffMat<scalar_t>(-delta_vec[i]);
-    Jr_inv_delta[i] *= hamilton::quat2r(hamilton::quatInv(*nextControlVertex));
+    Jr_inv_delta[i] *= hamilton::quat2r(hamilton::quatInv(nextCV));
 
     tangent_vector_t kdelta = coeff[i + 1] * delta_vec[i];
     Jr_k_delta[i] = hamilton::expDiffMat(kdelta);

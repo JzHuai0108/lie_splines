@@ -35,10 +35,10 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
   };
 
   // TODO optimize : store vectors in segment map
-
+  int kPointSize;
   DynOrStaticSizedArray<tangent_vector_t, NumVectors> localPhiVectors;
   DynOrStaticSizedArray<point_t, NumVectors> localRiPoints;
-  DynOrStaticSizedArray<const point_t *, ISplineOrder> localControlVertices;
+  DynOrStaticSizedArray<const scalar_t *, ISplineOrder> localControlVertices;
 
   inline const tangent_vector_t getLocalPhiVector(int i) const {
     return localPhiVectors[i - 1];
@@ -47,7 +47,7 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
     return localRiPoints[i - 1];
   }
   inline const point_t getLocalControlVertex(int i) const {
-    return *localControlVertices[i];
+    return Eigen::Map<const point_t>(localControlVertices[i], kPointSize, 1);
   }
   inline const point_t getLocalStartPoint() const {
     return getLocalControlVertex(0);
@@ -65,16 +65,19 @@ struct _CLASS::Evaluator<IMaximalDerivativeOrder>::CalculationCache {
    * @param eval
    */
   CalculationCache(const Evaluator *eval)
-      : localPhiVectors(eval->getNumVectors()),
+      : kPointSize(eval->_spline.getPointSize()),
+        localPhiVectors(eval->getNumVectors()),
         localRiPoints(eval->getNumVectors()),
         localControlVertices(eval->_spline.getSplineOrder()) {
     const auto &geo = eval->_spline.getManifold();
     auto range = eval->getRange();
-    const point_t *lastControlVertex = range->front();
+    const scalar_t *lastControlVertex = range->front();
     localControlVertices[0] = lastControlVertex;
     for (int k = 0, n = eval->getNumVectors(); k < n; k++) {
-      const point_t *nextControlVertex = range->next();
-      geo.logInto(*lastControlVertex, *nextControlVertex, localPhiVectors[k]);
+      const scalar_t *nextControlVertex = range->next();
+      Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+      Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+      geo.logInto(lastCV, nextCV, localPhiVectors[k]);
       localControlVertices[k + 1] = nextControlVertex;
       localRiPoints[k] = eval->_spline.getManifold().expAtId(
           localPhiVectors[k] * eval->getLocalCumulativeBi(0)[k + 1]);

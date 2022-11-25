@@ -53,32 +53,22 @@ inline void _CLASS::computeControlVertexSequenceLinearCombinationInto(
 }
 
 _TEMPLATE
-template <enum _CLASS::IteratorPosition EPosition,
-          enum _CLASS::AddOrSet EAddOrSet, typename TCoefficientVector>
+template <typename TCoefficientVector>
 inline void _CLASS::computeControlVertexSequenceLinearCombinationInto(
-    std::shared_ptr<VertexRange<point_t>> range, const TCoefficientVector &coefficients,
+    std::shared_ptr<VertexRange<scalar_t>> range, const TCoefficientVector &coefficients,
     point_t &result) {
-
-  if (EPosition == IteratorPosition_end) {
-    range->decrementBack();
-  }
-
-  for (int start = EPosition == IteratorPosition_first
-                       ? 0
-                       : coefficients.size() - 1,
+  for (int start = coefficients.size() - 1,
            i = start,
-           end = EPosition == IteratorPosition_first ? coefficients.size() : -1;
-       i != end; stepIterator<EPosition>(i)) {
-    if (EAddOrSet == AddOrSet_add || i != start) {
-      point_t val = range->template peek<EPosition == IteratorPosition_first>();
-      point_t prod = coefficients[i] * val;
-      result += prod;
+           end = -1;
+       i != end; i--) {
+    if (i != start) {
+      Eigen::Map<const point_t> val(range->template back(), range->kPointSize, 1);
+      result += coefficients[i] * val;
     } else {
-      point_t val = range->template peek<EPosition == IteratorPosition_first>();
-      point_t prod = coefficients[i] * val;
-      result = prod;
+      Eigen::Map<const point_t> val(range->template back(), range->kPointSize, 1);
+      result = coefficients[i] * val;
     }
-    range->template step<EPosition == IteratorPosition_first>();
+    range->template decrementBack();
   }
 }
 
@@ -165,8 +155,7 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::evalD(int derivativeOrder) const {
 
   point_t rv((int)this->_spline.getDimension());
   if (derivativeOrder < this->_spline.getSplineOrder())
-    computeControlVertexSequenceLinearCombinationInto<IteratorPosition_last,
-                                                      AddOrSet_set>(
+    computeControlVertexSequenceLinearCombinationInto(
         this->getRange(),
         this->getLocalBi(derivativeOrder), rv);
   else
