@@ -53,7 +53,7 @@ TEST(UnitQuaternionBSplineTestSuite, differentEvalMethodsEvalTheSame) {
       eval.evalJacobianDRecursive(i, jac1);
       eval.evalJacobian(i, jac2);
       eval2.evalJacobian(i, jac3);
-      sm::eigen::assertNear(jac1, jac2, std::numeric_limits<double>::epsilon(),
+      sm::eigen::assertNear(jac1, jac2, std::numeric_limits<double>::epsilon() * 5,
                             SM_SOURCE_FILE_POS);
       sm::eigen::assertNear(jac2, jac3, std::numeric_limits<double>::epsilon(),
                             SM_SOURCE_FILE_POS);
