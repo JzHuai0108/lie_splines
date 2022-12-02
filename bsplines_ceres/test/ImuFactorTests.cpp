@@ -24,13 +24,14 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
 
   // choose some control points e.g., from index 8 to 12
   // copy out these control points as parameters
-  double **parameters = new double *[2 * N];
+  double **parameters = new double *[2 * N + 1];
   for (int i = 0; i < N; i++) {
     parameters[i] = new double[N]();
   }
   for (int i = N; i < 2 * N; i++) {
     parameters[i] = new double[DIM]();
   }
+  parameters[2*N] = new double[DIM]();
   int64_t measurement_time = minTime + 8 * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::SegmentIterator
       tiT = splineT.getSegmentIterator(measurement_time);
@@ -103,8 +104,9 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JT2;
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JT3;
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JT4;
+  Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JB;
   double *jacobians[] = {JR1.data(), JR2.data(), JR3.data(), JR4.data(),
-                         JT1.data(), JT2.data(), JT3.data(), JT4.data()};
+                         JT1.data(), JT2.data(), JT3.data(), JT4.data(),JB.data()};
   Eigen::Vector3d residuals;
   std::vector<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>, Eigen::aligned_allocator<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>>> estJR(4);
   std::vector<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>, Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>> estJT(4);
@@ -182,10 +184,11 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
   sm::eigen::assertNear(JT4, estJT[3], 1e-5, SM_SOURCE_FILE_POS,
                         "numeric Jacobian and analytic Jacobian for SO3 Accel "
                         "factor T node 3's first argument disagree.");
-  for (int i = 0; i < 2 * N; i++) {
+  for (int i = 0; i < 2 * N + 1; i++) {
     delete[] parameters[i];
   }
   delete[] parameters;
+  delete AF;
 }
 TEST(ImuFactorTestSuite, GyroFactorEvaluate) {
   // create an random Euclidean B spline, search for "getEvaluatorAt)" and refer
