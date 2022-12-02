@@ -1510,7 +1510,7 @@ TEST(SplineTest,IMUAccAndGyro){
     typedef TestSpline::TimePolicy::time_t spline_time_t;
     TestSplineSO3 splineR;
     TestSpline splineT;
-    std::string datapath = "/home/liu/guoqi/traj_GT_1127.txt";
+    std::string datapath = "aslam_splines/bsplines_ceres/test/data/traj_GT_1127.txt";
     std::ifstream infile(datapath);
     if(!infile){
         std::cout<<"there is not a file!"<<std::endl;
@@ -1538,25 +1538,53 @@ TEST(SplineTest,IMUAccAndGyro){
         Tdata.emplace_back(tempT);
     }
     std::cout<<"data load done!"<<std::endl;
+    Eigen::Vector3d gw(0, 0, -9.8);
+    {
+    std::ofstream out;
+    std::string pathfile = "IMU_Acc_Gyro_numeric.txt";
+    out.open(pathfile, std::ios::out);
+    if(!out){
+        std::cout<<"file open error!"<<std::endl;
+    }
+    std::cout<<"Saving results ... "<<std::endl;
+    out<< std::fixed;
+    out << "#" << "timestamp(ns)"<<" "<<"ax"<<" "<<"ay"<<" "<<"az"<<" "<<"wx"<<" "<<"wy"<<" "<<"wz"<<std::endl;
+   
+    int i = 1;
+    time_t start = times[0];
+
+    for (; i < Rdata.size() - 1; ++i) {
+        time_t t = times[i];
+        Eigen::Vector3d g = hamilton::quat2AxisAngle(hamilton::qplus(hamilton::quatInv(Rdata[i-1]), Rdata[i]));
+        g /= ((times[i] - times[i-1]) * 1e-9);
+        Eigen::Vector3d aw = (Tdata[i + 1] + Tdata[i-1] - 2 * Tdata[i]) / (((times[i] - times[i-1]) * 1e-9) * ((times[i] - times[i-1]) * 1e-9));
+        aw -= gw;
+        Eigen::Vector3d a = hamilton::quatRotate(hamilton::quatInv(Rdata[i]), aw);
+
+        out << t <<" "<< a[0] << " " << a[1] << " " << a[2] << " ";
+        out << g[0] << " " <<g[1] << " " << g[2] << std::endl;
+    }
+    out.close();
+    }
 
     //Eigen::Vector4d dR = hamilton::qplus(hamilton::quatInv(Rdata[0]),Rdata[1]);
     //dR.normalize();
     //Eigen::Vector3d omega = hamilton::quat2AxisAngle(dR) * 24;
     //std::cout << "omega:" << omega.transpose() << std::endl;
-
-    int KnotFrequency = 20;
+    int KnotFrequency = 10;
     int numberOfSegments = int((times[times.size()-1]-times[0])* KnotFrequency  * 1e-9);
     time_t buffer = 3/10 * 1e9;
     time_t min_time = times[0] - buffer;
     time_t max_time = times[times.size()-1] + buffer;
-    //bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
-        //splineR, min_time, max_time, times, Rdata, numberOfSegments);
-    //bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
-        //splineT, min_time, max_time, times, Tdata, numberOfSegments);
-    bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
-        splineR, min_time, max_time, times, Rdata, numberOfSegments); // ,0.1,bsplines::FittingBackend::DENSE);
-    bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
-        splineT, min_time, max_time, times, Tdata, numberOfSegments); // ,0.1,bsplines::FittingBackend::DENSE);
+    // bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
+    //     splineR, min_time, max_time, times, Rdata, numberOfSegments);
+    // bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
+    //     splineT, min_time, max_time, times, Tdata, numberOfSegments);
+
+    bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
+        splineR, min_time, max_time, times, Rdata, numberOfSegments, 0.1,bsplines::FittingBackend::DENSE);
+    bsplines::BSplineFitter<TestSpline>::initUniformSpline(
+        splineT, min_time, max_time, times, Tdata, numberOfSegments, 0.1,bsplines::FittingBackend::DENSE);
     //calculate accleration and Angular Velocity
     std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>> accs;
     std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>> gyros;
@@ -1569,18 +1597,17 @@ TEST(SplineTest,IMUAccAndGyro){
         auto evaluatorR = splineR.template getEvaluatorAt<2>(cur);
         auto evaluatorT = splineT.template getEvaluatorAt<2>(cur);
         TestSpline::point_t a_w = evaluatorT.evalD(2); // a_w = R_wb * a_imu + gw;
-        Eigen::Vector3d gw(0, 0, -9.8);
         a_w -= gw;
         TestSpline::point_t w = evaluatorR.evalAngularVelocityLocal();
         TestSplineSO3::point_t q_wb = evaluatorR.eval();
-        accs.emplace_back(hamilton::quatRotate(q_wb, a_w));
+        accs.emplace_back(hamilton::quatRotate(hamilton::quatInv(q_wb), a_w));
         gyros.emplace_back(w);
         cur += delta_t;
     }
 
     //Save the result
     std::ofstream out;
-    std::string pathfile = "IMU_Acc_Gyro.txt";
+    std::string pathfile = "IMU_Acc_Gyro_fit.txt";
     out.open(pathfile, std::ios::out);
     if(!out){
         std::cout<<"file open error!"<<std::endl;
