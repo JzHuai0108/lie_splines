@@ -221,6 +221,11 @@ public:
     predicted_z[1] = y_dis;
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
     res = predicted_z - measured_z_;
+    if(abs(res[0]) > 1000 || abs(res[1]) > 1000){
+        std::cout<<"error here!"<<std::endl;
+        std::cout<<"res:"<< res[0] << "," << res[1] << std::endl;
+    }
+    //std::cout << "res:" << res << std::endl;
 
     Eigen::Matrix<TScalar, 2, 2> covariance;
     covariance(0, 0) = 4;
@@ -248,6 +253,8 @@ public:
           jR1.setZero();
         }
       }
+      Eigen::Matrix<TScalar,3,1> w = evaluatorR.evalAngularVelocityLocal();
+      Eigen::Matrix<TScalar,3,3> winv = hamilton::skew(w);
       //雅可比矩阵的大小问题？在这里为什么是3，3*splineOrder？
       Eigen::Matrix<TScalar, 3, 3 * 4> jacs;
 
@@ -273,7 +280,7 @@ public:
 
       Eigen::Matrix<TScalar, 2, 2> r3;
       // TODO(jhuai): shangjia, correct this.
-      int is_corrected = 0;
+      int is_corrected = 1;
       r3(0, 0) = rp + 2 * intrinsics[2] * xp * xp + 4 * intrinsics[3] * xp * xp * xp * xp + 4 * xp * xp * yp * yp * is_corrected +
               2 * intrinsics[4] * yp + 6 * intrinsics[5] * xp;
       r3(0, 1) = 2 * intrinsics[2] * yp + 4 * intrinsics[3] * yp * yp * yp + 4 * xp * xp * yp * is_corrected + 2 * intrinsics[4] * xp + 2 * intrinsics[5] * yp;
@@ -316,6 +323,7 @@ public:
       }
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacsT;
       evaluatorT.evalJacobian(0, jacsT);
+      Eigen::Matrix<TScalar, 3, 1> vel = evaluatorT.evalD(1);
       k = 0;
       for (; i < firstRelevantIndexT + current + (int)sensorParameterIndexSO3_; ++i, ++k) {
         if (jacobians[i]) {
@@ -332,6 +340,13 @@ public:
           jT3.setZero();
         }
       }
+
+      //jacs for the timeDelay
+      /*if(jacobians[i]){
+          Eigen::Map<Eigen::Matrix<TScalar,2,1>> jTi(jacobians[i]);
+          jTi = squareRootinformation * r1 * r3 * Cin * (R_CB * (R_WB * winv).transpose() * p_BX_W - R_CB * R_BW * vel);
+      }*/
+
     }
     return true;
   }

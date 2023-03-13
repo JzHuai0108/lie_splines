@@ -1,4 +1,4 @@
-#ifndef IMUFACTORS_HPP
+﻿#ifndef IMUFACTORS_HPP
 #define IMUFACTORS_HPP
 
 #include "ceres/ceres.h"
@@ -45,8 +45,10 @@ public:
      */
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                   TScalar **jacobians) const final{
-        auto evaluatorR = spline_.template getEvaluatorAt<2>(measurementTime_,parameters,firstVertexItSO3_,4);
-        auto evaluatorT = euspline_.template getEvaluatorAt<2>(measurementTime_,parameters+4,firstVertexItEu_,4);
+        typename TTimePolicy::duration_t timeDelay = parameters[sensorParameterIndexEu_ + 1][0];
+        auto clampedTime = measurementTime_ + timeDelay;
+        auto evaluatorR = spline_.template getEvaluatorAt<3>(clampedTime,parameters,firstVertexItSO3_,4);
+        auto evaluatorT = euspline_.template getEvaluatorAt<3>(clampedTime,parameters+4,firstVertexItEu_,4);
         //accbias = parameters[xx];
         //std::cout<<"enter evaluate!"<<std::endl;
         Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
@@ -85,6 +87,7 @@ public:
             Eigen::Matrix<TScalar,3,3*4> jacs;
 
             evaluatorR.evalJacobian(jacs);
+            Eigen::Matrix<TScalar,3,1> w = evaluatorR.evalAngularVelocityLocal();
             int k = 0;
             for(; i < firstRelevantIndexR + 4; ++i, ++k){
                 if(jacobians[i]){
@@ -127,6 +130,7 @@ public:
             }
             Eigen::Matrix<TScalar,3,3*ISplineOrder> jacsT;
             evaluatorT.evalJacobian(2,jacsT);
+            Eigen::Matrix<TScalar, 3, 1> jerk = evaluatorT.evalD(3);
             k = 0;
             for(; i < firstRelevantIndexT + current + 4; ++i,++k){
                 if(jacobians[i]){
@@ -142,10 +146,18 @@ public:
                     jT3.setZero();
                 }
             }
+            // bias jac
             if(jacobians[i]){
                 Eigen::Map<Eigen::Matrix<TScalar,3,3,Eigen::RowMajor>> JB(jacobians[i]);
                 JB.setIdentity();
             }
+            /*
+            // timeDelay jac
+            if(jacobians[i + 1]){
+                Eigen::Map<Eigen::Matrix<TScalar,3,1>> JTi(jacobians[i + 1]);
+                //JTi = w * (a_wb - g);
+                JTi = R_WB.transpose() * jerk;
+            }*/
         }
         return true;
     }
@@ -193,7 +205,9 @@ public:
      */
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                   TScalar **jacobians) const final{
-        auto evaluatorR = spline_.template getEvaluatorAt<2>(measurementTime_,parameters,firstVertexItSO3_,4);
+        typename TTimePolicy::duration_t timeDelay = parameters[sensorParameterIndexSO3_ + 1][0];
+        auto clampedTime = measurementTime_ + timeDelay;
+        auto evaluatorR = spline_.template getEvaluatorAt<3>(clampedTime,parameters,firstVertexItSO3_,4);
         Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
           gyro_bias(parameters[sensorParameterIndexSO3_]);
         Eigen::Matrix<TScalar,3,1> w_body = evaluatorR.evalAngularVelocityLocal();
@@ -223,6 +237,7 @@ public:
             Eigen::Matrix<TScalar,3,3*4> jacs;
             evaluatorR.evalJacobian(jacs);
             evaluatorR.evalAngularVelocityLocalJacobian(jacsOmega);
+            Eigen::Matrix<TScalar,3,1> angular_acc = evaluatorR.evalAngularAccelerationLocal();
             int k = 0;
             for(; i < firstRelevantIndexR + 4; ++i, ++k){
                 if(jacobians[i]){
@@ -239,10 +254,17 @@ public:
                     jR3.setZero();
                 }
             }
+            // bias jac
             if(jacobians[i]){
                 Eigen::Map<Eigen::Matrix<TScalar,3,3,Eigen::RowMajor>> JB(jacobians[i]);
                 JB.setIdentity();
             }
+            /*
+            // timeDelay jac
+            if(jacobians[i + 1]){
+                Eigen::Map<Eigen::Matrix<TScalar,3,1>> JTi(jacobians[i+1]);
+                JTi = angular_acc;
+            }*/
         }
         return true;
     }

@@ -32,6 +32,7 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
     parameters[i] = new double[DIM]();
   }
   parameters[2*N] = new double[DIM]();
+  //parameters[2*N + 1] = new double[1]();
   int64_t measurement_time = minTime + 8 * interval;
   bsplines::EuclideanBSpline<N, DIM, bsplines::NsecTimePolicy>::SegmentIterator
       tiT = splineT.getSegmentIterator(measurement_time);
@@ -105,6 +106,7 @@ TEST(ImuFactorTestSuite, AccelFactorEvaluate) {
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JT3;
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JT4;
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JB;
+  //Eigen::Matrix<double, 3, 1> JTi;
   double *jacobians[] = {JR1.data(), JR2.data(), JR3.data(), JR4.data(),
                          JT1.data(), JT2.data(), JT3.data(), JT4.data(),JB.data()};
   Eigen::Vector3d residuals;
@@ -213,6 +215,7 @@ TEST(ImuFactorTestSuite, GyroFactorEvaluate) {
     parameters[i] = new double[N]();
   }
   parameters[N] = new double[N]();
+  //parameters[N + 1] = new double[1]();
   int64_t measurement_time = minTime + 8 * interval;
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy>::SegmentIterator tiR =
       splineR.getSegmentIterator(measurement_time);
@@ -258,6 +261,7 @@ TEST(ImuFactorTestSuite, GyroFactorEvaluate) {
   Eigen::Matrix<double, 3, 4, Eigen::RowMajor> JR3;
   Eigen::Matrix<double, 3, 4, Eigen::RowMajor> JR4;
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor> JB;
+  //Eigen::Matrix<double, 3, 1> JTi;
 
 
   double *jacobians[] = {JR1.data(), JR2.data(), JR3.data(), JR4.data(),JB.data()};
