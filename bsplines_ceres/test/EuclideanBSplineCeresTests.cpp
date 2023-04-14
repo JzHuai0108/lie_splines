@@ -180,6 +180,7 @@ TEST(EuclideanBSplineCeresTestSuite, Optimize) {
   }
 
   optimize(problem);
+  std::cout << sensorDelay << std::endl;
   for (int i = 0; i < numObservations; ++i) {
     Eigen::Vector3d residual;
     positionMeasurements[i]->Evaluate(&parameters[i][0], residual.data(), NULL);

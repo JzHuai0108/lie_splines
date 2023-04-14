@@ -217,17 +217,6 @@ class KannalaBrandtCamera4 {
     }
 
     /// @brief Projections used for unit-tests
-    /*static Eigen::aligned_vector<KannalaBrandtCamera4> getTestProjections() {
-      Eigen::aligned_vector<KannalaBrandtCamera4> res;
-
-      VecN vec1;
-      vec1 << 379.045, 379.008, 505.512, 509.969, 0.00693023, -0.0013828,
-          -0.000272596, -0.000452646;
-      res.emplace_back(vec1);
-
-      return res;
-    }*/
-
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
    private:
     VecN param_;
@@ -244,7 +233,7 @@ public:
   //the spline order is assumed to be 4 by the Reprojectionfactor.
   typedef ::ceres::CostFunction base_t;
 
-  typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy> splineR_; // stands for matrix R
+  typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy> splineR_;
   typedef bsplines::EuclideanBSpline<ISplineOrder, 3, TTimePolicy, TScalar>
       Euspline_; // stands for matrix T
   typedef typename TTimePolicy::time_t time_t;
@@ -262,28 +251,27 @@ public:
 
   void setControlVertexRange(
       typename splineR_::SegmentConstIterator firstVertexIter,
-      typename Euspline_::SegmentConstIterator firstVertexIterEu) {
+      typename splineR_::SegmentConstIterator lastVertexIter,
+      typename Euspline_::SegmentConstIterator firstVertexIterEu,
+      typename Euspline_::SegmentConstIterator lastVertexIterEu) {
     firstVertexItSO3_ = firstVertexIter;
     firstVertexItEu_ = firstVertexIterEu;
-    sensorParameterIndexSO3_ = 4;
-    sensorParameterIndexEu_ = 8;
-    //这里需要说明的是对应的pararmeter
-    //block中参数的存储方式，先是对应B样条阶数的R矩阵,然后是对应B样条阶数的T，跟着sensordelay
-    //最后是整个重投影误差问题的3D点X
+    numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
+    numTranslationControlPoints_ = std::distance(firstVertexIterEu, lastVertexIterEu) + 1;
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                 TScalar **jacobians) const final {
     //首先通过获得的参数将世界坐标系的3D点坐标变换到相机坐标系
     typename TTimePolicy::duration_t timeDelay =
-        parameters[sensorParameterIndexEu_][0];
+        parameters[numRotationControlPoints_+numTranslationControlPoints_][0];
     auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
     auto evaluatorR = spline_.template getEvaluatorAt<2>(
-        clampedTime, parameters, firstVertexItSO3_, sensorParameterIndexSO3_);
+        clampedTime, parameters, firstVertexItSO3_, numRotationControlPoints_);
     auto evaluatorT = euspline_.template getEvaluatorAt<2>(
-        clampedTime, parameters + sensorParameterIndexSO3_, firstVertexItEu_, 4);
+        clampedTime, parameters + numRotationControlPoints_, firstVertexItEu_, numTranslationControlPoints_);
     Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
-      vectorX(parameters[sensorParameterIndexEu_+1]);
+      vectorX(parameters[numRotationControlPoints_+numTranslationControlPoints_+1]);
     typename splineR_::point_t q_WB = evaluatorR.evalGeneric();
     typename Euspline_::point_t p_WB = evaluatorT.eval();
     Eigen::Matrix<TScalar, 3, 3> R_WB = hamilton::quat2r(q_WB);
@@ -295,17 +283,13 @@ public:
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
 
-    //然后在相机投影的过程中加入畸变，目前分两种情况讨论：1.radial-tangential畸变模型（default） 2. 鱼眼相机的kannala-brandt8畸变模型
-    //这一步得到的是：（1）在相机坐标系的坐标点投影到像素平面的坐标predicted_z （2）相机平面的坐标(u,v)相对于相机坐标系坐标p3d的雅可比d_proj_d_p3d
-
     if(distortionModel == 0){
         TScalar invz = 1.0 / p[2];
         TScalar xp = p[0] * invz;
         TScalar yp = p[1] * invz;
         TScalar r2 = xp * xp + yp * yp;
-        const TScalar &l1 = intrinsics[4]; // k1
-        const TScalar &l2 = intrinsics[5]; // k2
-        // Compute final projected point position
+        const TScalar &l1 = intrinsics[4];
+        const TScalar &l2 = intrinsics[5];
         const TScalar &focal_x = intrinsics[0];
         const TScalar &focal_y = intrinsics[1];
         TScalar x_dis = xp * (1.0 + r2 * (l1 + l2 * r2)) +
@@ -353,10 +337,8 @@ public:
         std::cout << "unknown distortion model, error!" << std::endl;
     }
 
-    //计算重投影误差redisuals
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
     res = predicted_z - measured_z_;
-    //if(abs(res[0]) > 50 || abs(res[1]) > 50) std::cout << "too much error!" << std::endl;
     Eigen::Matrix<TScalar, 2, 2> covariance;
     covariance(0, 0) = 4;
     covariance(0, 1) = 0;
@@ -369,11 +351,10 @@ public:
     squareRootinformation = lltofinformation.matrixL().transpose();
     res = squareRootinformation * res;
 
-    //接下来计算R、T的雅可比矩阵
     if (jacobians) {
-      //首先计算R的
+      //rotation
       int i = 0;
-      int numControlVerticesR = sensorParameterIndexSO3_;
+      int numControlVerticesR = numRotationControlPoints_;
       int firstRelevantIndexR = std::distance(
           firstVertexItSO3_, evaluatorR.getFirstRelevantSegmentIterator());
       for (; i < firstRelevantIndexR; ++i) {
@@ -384,11 +365,10 @@ public:
         }
       }
       Eigen::Matrix<TScalar,3,1> w = evaluatorR.evalAngularVelocityLocal();
+      w = -w;
       Eigen::Matrix<TScalar,3,3> winv = hamilton::skew(w);
-      //雅可比矩阵的大小问题？在这里为什么是3，3*splineOrder？
       Eigen::Matrix<TScalar, 3, 3 * 4> jacs;
 
-      // typename So3Spline::angular_jacobian_t J_spline;
       evaluatorR.evalJacobian(jacs);
       int k = 0;
       for (; i < firstRelevantIndexR + 4; ++i, ++k) {
@@ -410,12 +390,10 @@ public:
         }
       }
 
-      //然后计算T的
-      int numControlVerticesT = sensorParameterIndexEu_;
+      //translation
       int firstRelevantIndexT = std::distance(
           firstVertexItEu_, evaluatorT.getFirstRelevantSegmentIterator());
-      int current = i;
-      for (i = current; i < firstRelevantIndexT + (int)sensorParameterIndexSO3_; ++i) {
+      for (; i < firstRelevantIndexT + (int)numRotationControlPoints_; ++i) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT1(
               jacobians[i]);
@@ -426,7 +404,7 @@ public:
       evaluatorT.evalJacobian(0, jacsT);
       Eigen::Matrix<TScalar, 3, 1> vel = evaluatorT.evalD(1);
       k = 0;
-      for (; i < firstRelevantIndexT + current + (int)sensorParameterIndexSO3_; ++i, ++k) {
+      for (; i < firstRelevantIndexT + ISplineOrder + (int)numRotationControlPoints_; ++i, ++k) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT2(
               jacobians[i]);
@@ -434,7 +412,7 @@ public:
                  jacsT.template block<3, 3>(0, 3 * k);
         }
       }
-      for (; i < numControlVerticesT; ++i) {
+      for (; i < (int)(numRotationControlPoints_ + numTranslationControlPoints_); ++i) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT3(
               jacobians[i]);
@@ -443,10 +421,10 @@ public:
       }
 
       //jacs for the timeDelay
-      /*if(jacobians[i]){
+      if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,1>> jTi(jacobians[i]);
-          jTi = squareRootinformation * r1 * r3 * Cin * (R_CB * (R_WB * winv).transpose() * p_BX_W - R_CB * R_BW * vel);
-      }*/
+          jTi = squareRootinformation * d_proj_d_p3d * (R_CB * (R_WB).transpose() * winv * p_BX_W - R_CB * R_BW * vel);
+      }
       i++;
 
       //jacs for the vectorX
@@ -516,24 +494,19 @@ public:
   ::ceres::LossFunction *cauchyLossFunctionPtr_;
 
 private:
-  const splineR_ &spline_;     // share ptr to the SO3 Bspline.
-  const Euspline_ &euspline_; // share ptr to the Euclidean Bspline.
+  const splineR_ &spline_;
+  const Euspline_ &euspline_;
+  size_t numRotationControlPoints_;
+  size_t numTranslationControlPoints_;
 
-  time_t measurementTime_; // time of measurement in sensor clock
+  time_t measurementTime_;
   Eigen::Matrix<TScalar, 2, 1> measured_z_;
 
   typename splineR_::SegmentConstIterator
-      firstVertexItSO3_; // time of the first control vertex int he parameters
-                         // passed to cost function
-  size_t sensorParameterIndexSO3_; // index of the first sensor parameter in the
-                                   // parameters passed to the cost function.
+      firstVertexItSO3_;
 
   typename Euspline_::SegmentConstIterator
-      firstVertexItEu_; // time of the first EU control vertex parameters passed
-                        // to cost function
-  size_t sensorParameterIndexEu_; // index of the first sensor parameter in the
-                                  // parameters passed to the cost function.
-
+      firstVertexItEu_;
   Eigen::Matrix<TScalar, 8, 1>
       intrinsics; //纠正相机畸变的内参
                   //无论是针孔相机模型的radial-tangential畸变模型还是鱼眼相机的Kannala-brandt8畸变模型，纠正相机畸变的内参统统定义为：
