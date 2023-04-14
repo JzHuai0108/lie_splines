@@ -122,25 +122,25 @@ void compareAnalyticAndNumeric(std::vector<double*> vec, ReprojectionT* RT, int 
 
 std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     ceres::Problem &problem, TestSplineSO3 &splineR, TestSpline &splineT,
-    double &sensorDelay, Eigen::Vector3d &vectorX,
+    spline_time_t &sensorDelay, Eigen::Vector3d &vectorX,
     Eigen::Matrix<double, 8, 1> intrinsics, Eigen::Matrix<double, 3, 3> R_CB,
-    Eigen::Matrix<double, 3, 1> p_CB, spline_time_t measurementTime,
+    Eigen::Matrix<double, 3, 1> p_CB, spline_time_t trueMeasTime,
     const Eigen::Vector2d &mz, int distortionModel) {
+  spline_time_t measurementTime = trueMeasTime + sensorDelay;
   ReprojectionT *RT(new ReprojectionT(measurementTime, mz, intrinsics, R_CB, p_CB,
                                       splineR, splineT,distortionModel));
   // consider the time delay of the sensor
   spline_duration_t buffer(0.05e9);
-  spline_duration_t delay(sensorDelay);
-  spline_time_t beginTimeR = splineR.clampTime(measurementTime + delay - buffer);
-  spline_time_t endTimeR = splineR.clampTime(measurementTime + delay + buffer);
+  spline_time_t beginTimeR = splineR.clampTime(measurementTime - buffer);
+  spline_time_t endTimeR = splineR.clampTime(measurementTime + buffer);
   TestSplineSO3::SegmentIterator tiR =
       splineR.getSegmentIterator(beginTimeR);
   TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
       splineR.getFirstRelevantSegmentByLast(tiR));
   tiR = splineR.getSegmentIterator(endTimeR);
 
-  spline_time_t beginTimeT = splineT.clampTime(measurementTime + delay - buffer);
-  spline_time_t endTimeT = splineT.clampTime(measurementTime + delay + buffer);
+  spline_time_t beginTimeT = splineT.clampTime(measurementTime - buffer);
+  spline_time_t endTimeT = splineT.clampTime(measurementTime + buffer);
   TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(beginTimeT);
   TestSpline::SegmentIterator firstRelevantControlVertexItT(
       splineT.getFirstRelevantSegmentByLast(tiT));
@@ -905,12 +905,14 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   std::vector<std::shared_ptr<Eigen::Vector3d>> accbiasArray;
   std::vector<std::shared_ptr<Eigen::Vector3d>> gyrobiasArray;
   std::vector<spline_time_t> imu_t;
+  spline_duration_t onesec = TestSpline::TimePolicy::getOne();
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
-    imu_t.push_back(vmap->imuData()[i].sec_ * 1e9 + vmap->imuData()[i].nsec_);
+    imu_t.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
   }
   addAccelFactors(vmap,times,imu_t,problem,splineR,splineT,splinebabg,intrinsics_imu,sensorDelayImu,accbiasArray);
   addGyroFactors(vmap,times,imu_t,problem,splineR,splinebabg,intrinsics_imu,sensorDelayImu,gyrobiasArray);
   addImubiasFactors(times,problem,splinebabg,biasfrequency,intrinsics_imu);
+  sensorDelayCamera = 0;
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
   std::cout << "SensorDelay:" << sensorDelayCamera << std::endl;

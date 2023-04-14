@@ -31,7 +31,7 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
 std::pair<PositionPriorT *, std::vector<double *>>
 addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
-                       double &sensorDelay, spline_time_t measurementTime,
+                       spline_time_t &sensorDelay, spline_time_t measurementTime,
                        const Eigen::Vector3d &pW) {
   PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
   // find the necessary vertices
