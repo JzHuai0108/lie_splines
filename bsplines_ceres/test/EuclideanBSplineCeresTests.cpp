@@ -31,7 +31,7 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
 std::pair<PositionPriorT *, std::vector<double *>>
 addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
-                       spline_time_t &sensorDelay, spline_time_t measurementTime,
+                       double &sensorDelay, spline_time_t measurementTime,
                        const Eigen::Vector3d &pW) {
   PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
   // find the necessary vertices
@@ -164,7 +164,6 @@ TEST(EuclideanBSplineCeresTestSuite, Optimize) {
   ASSERT_EQ(count, TestSpline::SplineOrder * 2);
 
   double sensorDelay = spline_duration_t(0.2e9);
-  problem.AddParameterBlock(&sensorDelay, 1);
   Eigen::Vector3d pW(1.0, 1.0, 1.0);
   std::vector<PositionPriorT *> positionMeasurements;
   std::vector<std::vector<double *>> parameters;

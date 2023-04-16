@@ -67,9 +67,7 @@ public:
      */
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                   TScalar **jacobians) const final{
-        typename TTimePolicy::duration_t timeDelay =
-            parameters[3*ISplineOrder][0];
-        auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
+        auto clampedTime = spline_.clampTime(measurementTime_);
         auto evaluatorR = spline_.template getEvaluatorAt<3>(clampedTime,parameters,firstVertexItSO3_,numRotationControlPoints_);
         auto evaluatorT = euspline_.template getEvaluatorAt<3>(clampedTime,parameters+numRotationControlPoints_,firstVertexItEu_,numTranslationControlPoints_);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(clampedTime,parameters+numTranslationControlPoints_+numRotationControlPoints_,firstVertexItBias_,numBiasControlPoints_);
@@ -260,9 +258,7 @@ public:
      */
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                   TScalar **jacobians) const final{
-        typename TTimePolicy::duration_t timeDelay =
-            parameters[2*ISplineOrder][0];
-        auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
+        auto clampedTime = spline_.clampTime(measurementTime_);
         auto evaluatorR = spline_.template getEvaluatorAt<3>(clampedTime,parameters,firstVertexItSO3_,numRotationControlPoints_);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(clampedTime,parameters+numRotationControlPoints_,firstVertexItBias_,numBiasControlPoints_);
         typename biaspline::point_t gyro_bias = evaluatorB.eval();

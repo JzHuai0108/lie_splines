@@ -173,7 +173,7 @@ class KannalaBrandtCamera4 {
       if (z < 1e-5) {
         is_valid = false;
       }
-
+      std::cout << " z < 1e-5 " << std::endl;
       proj[0] = fx * x / z + cx;
       proj[1] = fy * y / z + cy;
       d_proj_d_p3d.setZero();
@@ -263,9 +263,11 @@ public:
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                 TScalar **jacobians) const final {
     //首先通过获得的参数将世界坐标系的3D点坐标变换到相机坐标系
-    typename TTimePolicy::duration_t timeDelay =
+    double timeDelay =
         parameters[numRotationControlPoints_+numTranslationControlPoints_][0];
-    auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
+    typename TTimePolicy::duration_t onesec = TTimePolicy::getOne();
+    typename TTimePolicy::duration_t timeDelayNs = timeDelay * onesec;
+    auto clampedTime = spline_.clampTime(measurementTime_ + timeDelayNs);
     auto evaluatorR = spline_.template getEvaluatorAt<2>(
         clampedTime, parameters, firstVertexItSO3_, numRotationControlPoints_);
     auto evaluatorT = euspline_.template getEvaluatorAt<2>(
@@ -365,7 +367,6 @@ public:
         }
       }
       Eigen::Matrix<TScalar,3,1> w = evaluatorR.evalAngularVelocityLocal();
-      w = -w;
       Eigen::Matrix<TScalar,3,3> winv = hamilton::skew(w);
       Eigen::Matrix<TScalar, 3, 3 * 4> jacs;
 
@@ -421,10 +422,10 @@ public:
       }
 
       //jacs for the timeDelay
-      if(jacobians[i]){
+      /*if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,1>> jTi(jacobians[i]);
-          jTi = squareRootinformation * d_proj_d_p3d * (R_CB * (R_WB).transpose() * winv * p_BX_W - R_CB * R_BW * vel);
-      }
+          jTi = squareRootinformation * d_proj_d_p3d * (R_CB * winv.transpose() * R_BW * p_BX_W - R_CB * R_BW * vel);
+      }*/
       i++;
 
       //jacs for the vectorX
@@ -441,9 +442,9 @@ public:
     Evaluate(parameters, residuals, nullptr);
     const double initial_res_x = residuals[0];
     const double initial_res_y = residuals[1];
-    const double eps = 1e-5;
+    double eps = 1e-5;
 
-    for (size_t i = 0; i < 4; i++) {
+    for (size_t i = 0; i < numRotationControlPoints_; i++) {
       Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jT(
           jacobians[i]);
       for (int k = 0; k < 3; k++) {
@@ -474,7 +475,7 @@ public:
         parameters[i][3] = oldvalue(3);
       }
     }
-    for (size_t i = 4; i < 8; i++) {
+    for (size_t i = numRotationControlPoints_; i < numRotationControlPoints_+numTranslationControlPoints_; i++) {
       TScalar *block = parameters[i];
       Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT(
           jacobians[i]);
@@ -490,6 +491,16 @@ public:
         block[j] -= eps;
       }
     }
+    TScalar *block = parameters[numRotationControlPoints_ + numTranslationControlPoints_];
+    Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> jTi(jacobians[numRotationControlPoints_ + numTranslationControlPoints_]);
+    block[0] += eps;
+    Eigen::Matrix<TScalar, 2, 1> residualplus;
+    Evaluate(parameters,residualplus.data(),nullptr);
+    Eigen::Matrix<TScalar, 2, 1> temp;
+    temp(0,0) = (residualplus[0] - initial_res_x) / eps;
+    temp(1,0) = (residualplus[1] - initial_res_y) / eps;
+    jTi.col(0) = temp;
+    block[0] -= eps;
   }
   ::ceres::LossFunction *cauchyLossFunctionPtr_;
 

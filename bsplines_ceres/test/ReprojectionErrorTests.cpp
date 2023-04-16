@@ -56,7 +56,7 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
   return summary;
 }
 //通过比较数值解和解析解是否相等来判断雅可比的计算是否正确
-void compareAnalyticAndNumeric(std::vector<double*> vec, ReprojectionT* RT, int totalvertices){
+void compareAnalyticAndNumeric(std::vector<double*> vec, ReprojectionT* RT, int totalvertices,int addedBlockR,int addedBlockT){
 
   Eigen::Vector2d residual;
   Eigen::Vector2d residualNumeric;
@@ -64,41 +64,44 @@ void compareAnalyticAndNumeric(std::vector<double*> vec, ReprojectionT* RT, int 
   std::vector<
       Eigen::Matrix<double, 2, 4, Eigen::RowMajor>,
       Eigen::aligned_allocator<Eigen::Matrix<double, 2, 4, Eigen::RowMajor>>>
-      jacsR(4);
+      jacsR(addedBlockR);
   std::vector<
       Eigen::Matrix<double, 2, 3, Eigen::RowMajor>,
       Eigen::aligned_allocator<Eigen::Matrix<double, 2, 3, Eigen::RowMajor>>>
-      jacsT(4);
-  std::vector<double *> jacPointers(totalvertices);
-  for (int i = 0; i < 4; ++i) {
+      jacsT(addedBlockT);
+  Eigen::Matrix<double ,2 ,1>jacsTi;
+  std::vector<double *> jacPointers(totalvertices + 1);
+  for (int i = 0; i < addedBlockR; ++i) {
     jacPointers[i] = jacsR[i].data();
   }
-  for (int i = 4; i < 8; ++i) {
-    jacPointers[i] = jacsT[i - 4].data();
+  for (int i = addedBlockR; i < addedBlockR + addedBlockT; ++i) {
+    jacPointers[i] = jacsT[i - addedBlockR].data();
   }
+  jacPointers[totalvertices] = jacsTi.data();
   std::vector<
       Eigen::Matrix<double, 2, 4, Eigen::RowMajor>,
       Eigen::aligned_allocator<Eigen::Matrix<double, 2, 4, Eigen::RowMajor>>>
-      jacsNumericR(4);
+      jacsNumericR(addedBlockR);
   std::vector<
       Eigen::Matrix<double, 2, 3, Eigen::RowMajor>,
       Eigen::aligned_allocator<Eigen::Matrix<double, 2, 3, Eigen::RowMajor>>>
-      jacsNumericT(4);
-  std::vector<double *> jacPointersNumeric(totalvertices);
-  for (int i = 0; i < 4; ++i) {
+      jacsNumericT(addedBlockT);
+  Eigen::Matrix<double ,2, 1> jacsNumericTi;
+  std::vector<double *> jacPointersNumeric(totalvertices+1);
+  for (int i = 0; i < addedBlockR; ++i) {
     jacPointersNumeric[i] = jacsNumericR[i].data();
   }
-  for (int i = 4; i < 8; ++i) {
-    jacPointersNumeric[i] = jacsNumericT[i - 4].data();
+  for (int i = addedBlockR; i < addedBlockR+addedBlockT; ++i) {
+    jacPointersNumeric[i] = jacsNumericT[i - addedBlockR].data();
   }
-
+  jacPointersNumeric[totalvertices] = jacsNumericTi.data();
   RT->Evaluate(&vec[0], residual.data(), jacPointers.data());
   RT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
                                   jacPointersNumeric.data());
   if (!(residual - residualNumeric).isMuchSmallerThan(1, 1e-3)) {
     std::cout << "residual: " << residual << ", numeric: " << residualNumeric << ".\n";
   }
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < addedBlockR; i++) {
     Eigen::Matrix<double, 2, 4> jacDiff = jacsR[i] - jacsNumericR[i];
     double maxColSum = jacDiff.lpNorm<1>();
     if (maxColSum > 1e-2) {
@@ -108,7 +111,7 @@ void compareAnalyticAndNumeric(std::vector<double*> vec, ReprojectionT* RT, int 
                 << jacsNumericR[i] << "\n";
     }
   }
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < addedBlockT; i++) {
     Eigen::Matrix<double, 2, 3> jacDiff = jacsT[i] - jacsNumericT[i];
     double maxColSum = jacDiff.lpNorm<1>();
     if (maxColSum > 1e-2) {
@@ -118,15 +121,26 @@ void compareAnalyticAndNumeric(std::vector<double*> vec, ReprojectionT* RT, int 
                 << jacsNumericT[i] << "\n";
     }
   }
+  Eigen::Matrix<double, 2, 1> jacDiff = jacsTi - jacsNumericTi;
+  double maxColSum = jacDiff.lpNorm<1>();
+  if(maxColSum > 1e-2){
+    std::cout << "timeDelay jac " << " residual: " << residual.transpose() << ".\n"
+                << jacsTi << "\nnumeric\n"
+                << jacsNumericTi << "\n";
+  }
+
 }
 
 std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     ceres::Problem &problem, TestSplineSO3 &splineR, TestSpline &splineT,
-    spline_time_t &sensorDelay, Eigen::Vector3d &vectorX,
+    double &sensorDelay, Eigen::Vector3d &vectorX,
     Eigen::Matrix<double, 8, 1> intrinsics, Eigen::Matrix<double, 3, 3> R_CB,
     Eigen::Matrix<double, 3, 1> p_CB, spline_time_t trueMeasTime,
     const Eigen::Vector2d &mz, int distortionModel) {
-  spline_time_t measurementTime = trueMeasTime + sensorDelay;
+  double sensorDelaySimu = 0.03;
+  spline_duration_t onesec = TestSpline::TimePolicy::getOne();
+  spline_time_t sensorDelayNs = sensorDelaySimu * onesec;
+  spline_time_t measurementTime = trueMeasTime + sensorDelayNs;
   ReprojectionT *RT(new ReprojectionT(measurementTime, mz, intrinsics, R_CB, p_CB,
                                       splineR, splineT,distortionModel));
   // consider the time delay of the sensor
@@ -179,16 +193,16 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
   problem.AddResidualBlock(
       RT, /*NULL,*/
       RT->cauchyLossFunctionPtr_ ? RT->cauchyLossFunctionPtr_ : NULL, vec);
-  //problem.SetParameterBlockConstant(&sensorDelay);
+  problem.SetParameterBlockConstant(&sensorDelay);
   problem.SetParameterBlockConstant(vectorX.data());
   //通过比较数值解和解析解是否相等来判断雅可比的计算是否正确
-  //compareAnalyticAndNumeric(vec, RT, totalvertices);
+  //compareAnalyticAndNumeric(vec, RT, totalvertices, addedBlockR, addedBlockT);
   return std::make_pair(RT, vec);
 }
 
 std::pair<AccelT *, std::vector<double *>>
 addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
-                    TestSpline &splineT, TestSplineBias &splineB,Eigen::Matrix<double, 4, 1> intrinsics,double& sensorDelay, spline_time_t measurementTime,
+                    TestSpline &splineT, TestSplineBias &splineB,Eigen::Matrix<double, 4, 1> intrinsics, spline_time_t measurementTime,
                     const Eigen::Vector3d &ma) {
   AccelT *AT(new AccelT(measurementTime, ma,intrinsics, splineR, splineT, splineB));
 
@@ -248,19 +262,16 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
   if (addBlockBias != splineB.getSplineOrder()) {
     std::cerr << "unequal order block bias " << std::endl;
   }
-  vec.emplace_back(&sensorDelay);
-  AT->AddParameterBlock(1);
   AT->SetNumResiduals(3);
   AT->cauchyLossFunctionPtr_ = new ::ceres::CauchyLoss(1);
   problem.AddResidualBlock(
       AT, AT->cauchyLossFunctionPtr_ ? AT->cauchyLossFunctionPtr_ : NULL, vec);
-  problem.SetParameterBlockConstant(&sensorDelay);
   return std::make_pair(AT, vec);
 }
 
 std::pair<GyroT *, std::vector<double *>>
 addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,  TestSplineBias &splineB,Eigen::Matrix<double, 4, 1> intrinsics,
-                   double& sensorDelay, spline_time_t measurementTime,
+                    spline_time_t measurementTime,
                     const Eigen::Vector3d &mw) {
   GyroT *GT(new GyroT(measurementTime, mw,intrinsics, splineR, splineB));
 
@@ -301,13 +312,10 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,  TestSplineB
   }
   SM_ASSERT_EQ(std::runtime_error, addedBlocks, splineB.getSplineOrder(),
                "unequal order blocks bias");
-  vec.emplace_back(&sensorDelay);
-  GT->AddParameterBlock(1);
   GT->SetNumResiduals(3);
   GT->cauchyLossFunctionPtr_ = new ::ceres::CauchyLoss(1);
   problem.AddResidualBlock(
       GT, GT->cauchyLossFunctionPtr_ ? GT->cauchyLossFunctionPtr_ : NULL, vec);
-  problem.SetParameterBlockConstant(&sensorDelay);
   return std::make_pair(GT, vec);
 }
 std::pair<ImuBiasT *, std::vector<double *>>
@@ -496,7 +504,7 @@ void addReprojectionFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vecto
 }
 void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vector<time_t> times,std::vector<spline_time_t> imu_t,
                      ceres::Problem &problem,TestSplineSO3 &splineR, TestSpline &splineT,TestSplineBias &splineB,
-                     Eigen::Matrix<double,4,1> intrinsics_imu,double &sensorDelayImu,
+                     Eigen::Matrix<double,4,1> intrinsics_imu,
                      std::vector<std::shared_ptr<Eigen::Vector3d>>& accbiasArray){
     time_t min_time = times[0];
     time_t max_time = times[times.size() - 1];
@@ -515,12 +523,12 @@ void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vector<time_
       (*accbias)[2] = 0;
       accbiasArray.emplace_back(accbias);
       std::pair<AccelT *, std::vector<double *>> res =
-          addAccelMeasurement(problem, splineR, splineT,splineB, intrinsics_imu, sensorDelayImu, measurementTime, *ma);
+          addAccelMeasurement(problem, splineR, splineT,splineB, intrinsics_imu,measurementTime, *ma);
     }
 }
 void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vector<time_t> times,std::vector<spline_time_t> imu_t,
                      ceres::Problem &problem,TestSplineSO3 &splineR,TestSplineBias &splineB,
-                     Eigen::Matrix<double,4,1> intrinsics_imu, double &sensorDelayImu,
+                     Eigen::Matrix<double,4,1> intrinsics_imu,
                      std::vector<std::shared_ptr<Eigen::Vector3d>>& gyrobiasArray){
     time_t min_time = times[0];
     time_t max_time = times[times.size() - 1];
@@ -540,7 +548,7 @@ void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vector<time_t
       (*gyrobias)[2] = 0;
       gyrobiasArray.emplace_back(gyrobias);
       std::pair<GyroT *, std::vector<double *>> res_gyro =
-          addGyroMeasurement(problem,splineR,splineB, intrinsics_imu, sensorDelayImu, measurementTime, *mw);
+          addGyroMeasurement(problem,splineR,splineB, intrinsics_imu, measurementTime, *mw);
     }
 }
 void addImubiasFactors(std::vector<time_t> times,
@@ -721,11 +729,10 @@ void uniformVisualOptimization(const std::string &folder,const std::string& para
   std::cout << "Number of uniform segments " << numberOfSegments << "\n";
   initUniformSpline(times, tempR, tempT, numberOfSegments, splineR, splineT);
   ceres::Problem problem;
-  double sensorDelay = 0;
+  double sensorDelay = 0.0;
   bsplines::RotationLocalParamization *so3manifold =
       new bsplines::RotationLocalParamization();
   addParameterBlocks(problem, splineR, so3manifold, splineT);
-  problem.AddParameterBlock(&sensorDelay, 1);
 
   Eigen::Matrix<double, 3, 3> R_CB_left;
   Eigen::Matrix<double, 3, 1> p_CB_left;
@@ -779,7 +786,6 @@ void nonuniformVisualOptimization(const std::string &folder,const std::string &p
     bsplines::RotationLocalParamization *so3manifold =
         new bsplines::RotationLocalParamization();
     addParameterBlocks(problem, splineR, so3manifold, splineT);
-    problem.AddParameterBlock(&sensorDelay, 1);
     Eigen::Matrix<double, 3, 3> R_CB_left;
     Eigen::Matrix<double, 3, 1> p_CB_left;
     Eigen::Matrix<double, 8, 1> intrinsics_left;
@@ -872,15 +878,12 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
       splinebabg, bmin_time, bmax_time, times, babgdata, numOfSegmentsbias);
 
   ceres::Problem problem;
-  double sensorDelayCamera = spline_duration_t(0.03e9);
-  double sensorDelayImu = 0.0;
+  double sensorDelayCamera = 0.03;
   int distortionModel = 1;
   bool hasImu = true;
   bsplines::RotationLocalParamization *so3manifold =
       new bsplines::RotationLocalParamization();
   addParameterBlocks(problem, splineR, so3manifold, splineT);
-  //problem.AddParameterBlock(&sensorDelayCamera, 1);
-  //problem.AddParameterBlock(&sensorDelayImu, 1);
   Eigen::Matrix<double, 3, 3> R_CB_left;
   Eigen::Matrix<double, 3, 1> p_CB_left;
   Eigen::Matrix<double, 8, 1> intrinsics_left;
@@ -905,14 +908,12 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   std::vector<std::shared_ptr<Eigen::Vector3d>> accbiasArray;
   std::vector<std::shared_ptr<Eigen::Vector3d>> gyrobiasArray;
   std::vector<spline_time_t> imu_t;
-  spline_duration_t onesec = TestSpline::TimePolicy::getOne();
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
     imu_t.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
   }
-  addAccelFactors(vmap,times,imu_t,problem,splineR,splineT,splinebabg,intrinsics_imu,sensorDelayImu,accbiasArray);
-  addGyroFactors(vmap,times,imu_t,problem,splineR,splinebabg,intrinsics_imu,sensorDelayImu,gyrobiasArray);
+  addAccelFactors(vmap,times,imu_t,problem,splineR,splineT,splinebabg,intrinsics_imu,accbiasArray);
+  addGyroFactors(vmap,times,imu_t,problem,splineR,splinebabg,intrinsics_imu,gyrobiasArray);
   addImubiasFactors(times,problem,splinebabg,biasfrequency,intrinsics_imu);
-  sensorDelayCamera = 0;
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
   std::cout << "SensorDelay:" << sensorDelayCamera << std::endl;
@@ -973,15 +974,12 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
       splinebabg, bmin_time, bmax_time, times, babgdata, numOfSegmentsbias);
 
   ceres::Problem problem;
-  double sensorDelayCamera = spline_duration_t(0.05e9);
-  double sensorDelayImu = 0.0 ;
+  double sensorDelayCamera = 0.05;
   int distortionModel = 1;
   bool hasImu = true;
   bsplines::RotationLocalParamization *so3manifold =
       new bsplines::RotationLocalParamization();
   addParameterBlocks(problem, splineR, so3manifold, splineT);
-  //problem.AddParameterBlock(&sensorDelayCamera, 1);
-  //problem.AddParameterBlock(&sensorDelayImu, 1);
   Eigen::Matrix<double, 3, 3> R_CB_left;
   Eigen::Matrix<double, 3, 1> p_CB_left;
   Eigen::Matrix<double, 8, 1> intrinsics_left;
@@ -1007,10 +1005,10 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   std::vector<std::shared_ptr<Eigen::Vector3d>> gyrobiasArray;
   std::vector<spline_time_t> imu_t;
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
-    imu_t.push_back(vmap->imuData()[i].sec_ * 1e9 + vmap->imuData()[i].nsec_);
+    imu_t.push_back(vmap->imuData()[i].sec_ * onesec + vmap->imuData()[i].nsec_);
   }
-  addAccelFactors(vmap,times,imu_t,problem,splineR,splineT,splinebabg,intrinsics_imu,sensorDelayImu,accbiasArray);
-  addGyroFactors(vmap,times,imu_t,problem,splineR,splinebabg,intrinsics_imu,sensorDelayImu,gyrobiasArray);
+  addAccelFactors(vmap,times,imu_t,problem,splineR,splineT,splinebabg,intrinsics_imu,accbiasArray);
+  addGyroFactors(vmap,times,imu_t,problem,splineR,splinebabg,intrinsics_imu,gyrobiasArray);
   addImubiasFactors(times,problem,splinebabg,biasfrequency,intrinsics_imu);
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
