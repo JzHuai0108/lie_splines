@@ -21,9 +21,6 @@
 #include <cstdlib>
 
 namespace bsplines {
-
-// if the size of parameter blocks and the size of the residual vector is known
-// at the compile time
 class SO3RelMotion : public ::ceres::SizedCostFunction<3, 4, 4> {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -43,7 +40,6 @@ private:
   Eigen::Quaterniond measured_q_AB_;
 };
 
-// class for calculation of the kannala_brandt_camera4 distortion model
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>

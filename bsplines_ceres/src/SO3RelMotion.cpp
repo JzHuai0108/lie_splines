@@ -23,11 +23,8 @@ bool SO3RelMotion::Evaluate(double const* const * parameters, double* residuals,
         Eigen::Matrix3d R_BW = q_WB.conjugate().toRotationMatrix();
         if (jacobians[0]) {
             Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> j(jacobians[0]);
-            //leftCols matrix.leftCols(q);前q列
-            //rightCols matrix.rightCols(q); 后q列
-            //matrix.col(j) 第j列
             j.leftCols(3) = leftInvJ * R_BW;
-            j.col(3).setZero();//why?
+            j.col(3).setZero();  // This is because we are using RotationLocalParamization with a dummy identity PlusJacobian.
         }
         if (jacobians[1]) {
             Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> j(jacobians[1]);
