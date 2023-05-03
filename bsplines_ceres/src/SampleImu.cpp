@@ -11,18 +11,24 @@
 #include <sm/eigen/NumericalDiff.hpp>
 #include <sm/eigen/gtest.hpp>
 
-TEST(SampleImu, IMUAccAndGyro) {
+int main(int argc, char **argv) {
+    std::string datapath = "aslam_splines/bsplines_ceres/test/data/SimImuTraj.txt";
+    if (argc == 1) {
+        std::cout << "Usage: " << argv[0] << " <path to data file>" << std::endl;
+        std::cout << "data path defaults to " << datapath << std::endl;
+    } else {
+        datapath = argv[1];
+    }
     typedef bsplines::EuclideanBSpline<4,3,bsplines::NsecTimePolicy>::TYPE
             TestSpline;
     typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
     typedef TestSpline::TimePolicy::time_t spline_time_t;
     TestSplineSO3 splineR;
     TestSpline splineT;
-    std::string datapath = "aslam_splines/bsplines_ceres/test/data/SimImuTraj.txt";
     std::ifstream infile(datapath);
     if(!infile){
         std::cout<<"Failed to open:" << datapath << "." << std::endl;
-        return;
+        return 1;
     }
     std::string line;
     std::getline(infile,line);
@@ -45,20 +51,20 @@ TEST(SampleImu, IMUAccAndGyro) {
         Rdata.emplace_back(tempR.normalized());
         Tdata.emplace_back(tempT);
     }
-    std::cout<<"data load done!"<<std::endl;
+    std::cout<<"Loading trajectory done!"<<std::endl;
     Eigen::Vector3d gw(0, 0, -9.8);
-    { // numeric results
+    if (0) { // numeric results
         std::ofstream out;
         std::string pathfile = "IMU_Acc_Gyro_numeric.txt";
         out.open(pathfile, std::ios::out);
         if(!out){
             std::cout<<"file open error!"<<std::endl;
         }
-        std::cout<<"Saving results ... "<<std::endl;
+        std::cout << "Saving numeric IMU data to " << pathfile << std::endl;
         out<< std::fixed;
         out << "#" << "timestamp(ns)"<<" "<<"ax"<<" "<<"ay"<<" "<<"az"<<" "<<"wx"<<" "<<"wy"<<" "<<"wz"<<std::endl;
 
-        int i = 1;
+        size_t i = 1;
         time_t start = times[0];
 
         for (; i < Rdata.size() - 1; ++i) {
@@ -112,7 +118,7 @@ TEST(SampleImu, IMUAccAndGyro) {
     if(!out){
         std::cout<<"file open error!"<<std::endl;
     }
-    std::cout<<"Saving results ... "<<std::endl;
+    std::cout << "Saving IMU data sampled from B splines fitted to the trajectory to " << pathfile <<std::endl;
     out<< std::fixed;
     out << "#" << "timestamp(ns)"<<" "<<"ax"<<" "<<"ay"<<" "<<"az"<<" "<<"wx"<<" "<<"wy"<<" "<<"wz"<<std::endl;
     cur = start;
@@ -125,4 +131,5 @@ TEST(SampleImu, IMUAccAndGyro) {
         cur += delta_t;
     }
     out.close();
+    return 0;
 }
