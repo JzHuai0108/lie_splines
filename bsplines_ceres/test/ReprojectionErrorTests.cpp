@@ -961,6 +961,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   std::vector<TestSplineBias::point_t,
               Eigen::aligned_allocator<TestSplineBias::point_t>>
       babgdata;
+  babgdata.reserve(vmap->vertices().size());
   for(size_t i = 0; i < vmap->vertices().size(); ++i){
       TestSplineBias::point_t tempbias;
       tempbias[0] = vmap->vertices()[i].accelBias_[0];
@@ -969,6 +970,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
       tempbias[3] = vmap->vertices()[i].gyroBias_[0];
       tempbias[4] = vmap->vertices()[i].gyroBias_[1];
       tempbias[5] = vmap->vertices()[i].gyroBias_[2];
+      babgdata.push_back(tempbias);
   }
   bsplines::BSplineFitter<TestSplineBias>::initUniformSplineWithInterpolation(
       splinebabg, bmin_time, bmax_time, times, babgdata, numOfSegmentsbias);
