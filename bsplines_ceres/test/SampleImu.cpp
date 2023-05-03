@@ -1,21 +1,28 @@
+/*
+ * @file SampleImu.cpp
+ * load trajectory from a file, and sample the IMU data from the trajectory fitted by B-splines.
+ * trajectory layout: timestamp(ns) tx ty tz qx qy qz qw
+ * trajectory poses W_T_IMU, gw = [0, 0, -9.8].
+ * IMU data layout: timestamp(ns) ax ay az wx wy wz
+ */
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines_ceres/ImuFactors.hpp>
 #include <gtest/gtest.h>
 #include <sm/eigen/NumericalDiff.hpp>
 #include <sm/eigen/gtest.hpp>
 
-TEST(SplineTest,IMUAccAndGyro){
-    //read data file and initiate  bsplines R and T
+TEST(SampleImu, IMUAccAndGyro) {
     typedef bsplines::EuclideanBSpline<4,3,bsplines::NsecTimePolicy>::TYPE
             TestSpline;
     typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
     typedef TestSpline::TimePolicy::time_t spline_time_t;
     TestSplineSO3 splineR;
     TestSpline splineT;
-    std::string datapath = "aslam_splines/bsplines_ceres/test/data/traj_GT_1127.txt";
+    std::string datapath = "aslam_splines/bsplines_ceres/test/data/SimImuTraj.txt";
     std::ifstream infile(datapath);
     if(!infile){
-        std::cout<<"there is not a file!"<<std::endl;
+        std::cout<<"Failed to open:" << datapath << "." << std::endl;
+        return;
     }
     std::string line;
     std::getline(infile,line);
@@ -28,7 +35,6 @@ TEST(SplineTest,IMUAccAndGyro){
             Tdata;
     while(std::getline(infile,line)){
         std::stringstream ss(line);
-        //stringstream 默认按照空格分割字符串
         TestSplineSO3::point_t tempR;
         TestSpline::point_t tempT;
         double time;
@@ -41,53 +47,46 @@ TEST(SplineTest,IMUAccAndGyro){
     }
     std::cout<<"data load done!"<<std::endl;
     Eigen::Vector3d gw(0, 0, -9.8);
-    {
-    std::ofstream out;
-    std::string pathfile = "IMU_Acc_Gyro_numeric.txt";
-    out.open(pathfile, std::ios::out);
-    if(!out){
-        std::cout<<"file open error!"<<std::endl;
+    { // numeric results
+        std::ofstream out;
+        std::string pathfile = "IMU_Acc_Gyro_numeric.txt";
+        out.open(pathfile, std::ios::out);
+        if(!out){
+            std::cout<<"file open error!"<<std::endl;
+        }
+        std::cout<<"Saving results ... "<<std::endl;
+        out<< std::fixed;
+        out << "#" << "timestamp(ns)"<<" "<<"ax"<<" "<<"ay"<<" "<<"az"<<" "<<"wx"<<" "<<"wy"<<" "<<"wz"<<std::endl;
+
+        int i = 1;
+        time_t start = times[0];
+
+        for (; i < Rdata.size() - 1; ++i) {
+            time_t t = times[i];
+            Eigen::Vector3d g = hamilton::quat2AxisAngle(hamilton::qplus(hamilton::quatInv(Rdata[i-1]), Rdata[i]));
+            g /= ((times[i] - times[i-1]) * 1e-9);
+            Eigen::Vector3d aw = (Tdata[i + 1] + Tdata[i-1] - 2 * Tdata[i]) / (((times[i] - times[i-1]) * 1e-9) * ((times[i] - times[i-1]) * 1e-9));
+            aw -= gw;
+            Eigen::Vector3d a = hamilton::quatRotate(hamilton::quatInv(Rdata[i]), aw);
+
+            out << t <<" "<< a[0] << " " << a[1] << " " << a[2] << " ";
+            out << g[0] << " " <<g[1] << " " << g[2] << std::endl;
+        }
+        out.close();
     }
-    std::cout<<"Saving results ... "<<std::endl;
-    out<< std::fixed;
-    out << "#" << "timestamp(ns)"<<" "<<"ax"<<" "<<"ay"<<" "<<"az"<<" "<<"wx"<<" "<<"wy"<<" "<<"wz"<<std::endl;
 
-    int i = 1;
-    time_t start = times[0];
-
-    for (; i < Rdata.size() - 1; ++i) {
-        time_t t = times[i];
-        Eigen::Vector3d g = hamilton::quat2AxisAngle(hamilton::qplus(hamilton::quatInv(Rdata[i-1]), Rdata[i]));
-        g /= ((times[i] - times[i-1]) * 1e-9);
-        Eigen::Vector3d aw = (Tdata[i + 1] + Tdata[i-1] - 2 * Tdata[i]) / (((times[i] - times[i-1]) * 1e-9) * ((times[i] - times[i-1]) * 1e-9));
-        aw -= gw;
-        Eigen::Vector3d a = hamilton::quatRotate(hamilton::quatInv(Rdata[i]), aw);
-
-        out << t <<" "<< a[0] << " " << a[1] << " " << a[2] << " ";
-        out << g[0] << " " <<g[1] << " " << g[2] << std::endl;
-    }
-    out.close();
-    }
-
-    //Eigen::Vector4d dR = hamilton::qplus(hamilton::quatInv(Rdata[0]),Rdata[1]);
-    //dR.normalize();
-    //Eigen::Vector3d omega = hamilton::quat2AxisAngle(dR) * 24;
-    //std::cout << "omega:" << omega.transpose() << std::endl;
+    // bspline fitting results
     int KnotFrequency = 10;
     int numberOfSegments = int((times[times.size()-1]-times[0])* KnotFrequency  * 1e-9);
     time_t buffer = 3/10 * 1e9;
     time_t min_time = times[0] - buffer;
     time_t max_time = times[times.size()-1] + buffer;
-    // bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
-    //     splineR, min_time, max_time, times, Rdata, numberOfSegments);
-    // bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
-    //     splineT, min_time, max_time, times, Tdata, numberOfSegments);
 
     bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
         splineR, min_time, max_time, times, Rdata, numberOfSegments, 0.1,bsplines::FittingBackend::DENSE);
     bsplines::BSplineFitter<TestSpline>::initUniformSpline(
         splineT, min_time, max_time, times, Tdata, numberOfSegments, 0.1,bsplines::FittingBackend::DENSE);
-    //calculate accleration and Angular Velocity
+
     std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>> accs;
     std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>> gyros;
     time_t start = times[0];
@@ -107,7 +106,6 @@ TEST(SplineTest,IMUAccAndGyro){
         cur += delta_t;
     }
 
-    //Save the result
     std::ofstream out;
     std::string pathfile = "IMU_Acc_Gyro_fit.txt";
     out.open(pathfile, std::ios::out);
