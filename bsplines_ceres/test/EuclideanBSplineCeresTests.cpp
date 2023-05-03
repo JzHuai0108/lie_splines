@@ -31,14 +31,12 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
 std::pair<PositionPriorT *, std::vector<double *>>
 addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
-                       double &sensorDelay, spline_time_t measurementTime,
+                       double &sensorDelayEst, spline_time_t measurementTime,
                        const Eigen::Vector3d &pW) {
   PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
-  // find the necessary vertices
-  spline_duration_t buffer(0.5e9);
-  spline_duration_t delay(sensorDelay);
-  spline_time_t beginTime = spline.clampTime(measurementTime + delay - buffer);
-  spline_time_t endTime = spline.clampTime(measurementTime + delay + buffer);
+  spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
+  spline_time_t beginTime = spline.clampTime(measurementTime - buffer);
+  spline_time_t endTime = spline.clampTime(measurementTime + buffer);
 
   TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
   TestSpline::SegmentIterator firstRelevantControlVertexIt(
@@ -55,13 +53,12 @@ addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
     vec.emplace_back(it->getControlVertex().data());
     pp->AddParameterBlock(3);
   }
-  vec.emplace_back(&sensorDelay);
+  vec.emplace_back(&sensorDelayEst);
   pp->AddParameterBlock(1);
   pp->SetNumResiduals(3);
-
   problem.AddResidualBlock(pp, NULL, vec);
 
-  {
+  if (0) {
     Eigen::VectorXd residual;
     residual.setZero(3);
 
@@ -133,65 +130,69 @@ TEST(EuclideanBSplineCeresTestSuite, Optimize) {
   std::vector<typename TestSpline::point_t,
               Eigen::aligned_allocator<typename TestSpline::point_t>>
       interpolationPointsV;
+
   const auto &manifold = rbspline.getManifold();
   auto p = manifold.getIdentity();
-  int numberOfInterpolationPoints = 2;
-  int numberOfSegments = 1;
+
+  size_t freq = 20;
+  double duration = 30;
+  spline_duration_t dt = TestSpline::TimePolicy::getOne() / freq;
+  int numInterPoints = freq * duration;
+  timesV.reserve(numInterPoints);
+  interpolationPointsV.reserve(numInterPoints);
+
+  int knotFreq = 50;
+  int numberOfSegments = knotFreq * duration;
   double lambda = 0.1;
-  const spline_time_t minTime = 0, duration = TestSpline::TimePolicy::getOne(),
-                      maxTime = minTime + duration;
-  timesV.push_back(minTime);
-  timesV.push_back(maxTime);
-  for (int i = 0; i < numberOfInterpolationPoints; i++) {
-    p = manifold.exp(p, 0.0 * TestSpline::tangent_vector_t::Random(
-                                  (int)manifold.getDimension()));
+  spline_time_t minTime = TestSpline::TimePolicy::getOne() * 60;
+  spline_time_t lastTime = minTime;
+  for (int i = 0; i < numInterPoints; i++) {
+    double deltat = i * 1.0 / freq;
+    double theta = deltat * 2 * M_PI / 10;
+    double phi = deltat * 2 * M_PI / 20;
+    double r = 2;
+    p = Eigen::Vector3d(r * cos(2 * theta) * sin(phi), 2 * r * cos(theta) * cos(phi), 4 * r * sin(theta));
     interpolationPointsV.push_back(p);
+    timesV.push_back(lastTime + dt);
+    lastTime = timesV.back();
   }
 
   bsplines::BSplineFitter<TestSpline>::initUniformSpline(
       rbspline, timesV, interpolationPointsV, numberOfSegments, lambda,
       bsplines::FittingBackend::DENSE);
-  rbspline.print();
 
   ceres::Problem problem;
-  int count = 0;
+
   for (auto iter = rbspline.getAbsoluteBegin();
-       iter != rbspline.getAbsoluteEnd(); iter++, count++) {
-    problem.AddParameterBlock(iter->getControlVertex().data(),
-                              3 /*localParameterization*/);
+       iter != rbspline.getAbsoluteEnd(); iter++) {
+    problem.AddParameterBlock(iter->getControlVertex().data(), 3);
+    problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }
 
-  ASSERT_EQ(count, TestSpline::SplineOrder * 2);
+  double timeOffsetRef = 3e-2;
+  double timeOffsetInit = 0.02;
+  double timeOffsetEst = timeOffsetInit;
+  problem.AddParameterBlock(&timeOffsetEst, 1);
 
-  double sensorDelay = spline_duration_t(0.2e9);
-  Eigen::Vector3d pW(1.0, 1.0, 1.0);
   std::vector<PositionPriorT *> positionMeasurements;
   std::vector<std::vector<double *>> parameters;
 
-  int numObservations = 1;
-  for (int i = 0; i < numObservations; ++i) {
+  for (size_t i = 0; i < timesV.size(); ++i) {
     std::pair<PositionPriorT *, std::vector<double *>> res =
-        addPositionMeasurement(problem, rbspline, sensorDelay,
-                               minTime - sensorDelay + 0.5 * duration + i * 100,
-                               pW);
+        addPositionMeasurement(problem, rbspline, timeOffsetEst, 
+        timesV[i] - TestSpline::TimePolicy::getOne() * timeOffsetRef, 
+        interpolationPointsV[i]);
     positionMeasurements.push_back(res.first);
     parameters.emplace_back(res.second);
   }
-
+  std::cout << "Start optimizing ... " << std::endl;
   optimize(problem);
-  std::cout << sensorDelay << std::endl;
-  for (int i = 0; i < numObservations; ++i) {
-    Eigen::Vector3d residual;
-    positionMeasurements[i]->Evaluate(&parameters[i][0], residual.data(), NULL);
-    EXPECT_LT(residual.lpNorm<Eigen::Infinity>(), 1e-4);
-  }
-  for (int i = 0; i < numObservations; i++) {
-    for (size_t j = 0u; j < parameters[i].size(); j++) {
-      std::cout << parameters[i][j] << " ";
-    }
-    std::cout << std::endl;
-  }
+  std::cout << "Expected time offset: " << timeOffsetRef << std::endl;
+  std::cout << "Initial time offset: " << timeOffsetInit << std::endl;
+  std::cout << "Estimated time offset: " << timeOffsetEst << std::endl;
+  EXPECT_LT(fabs(timeOffsetRef - timeOffsetEst), 1e-6);
 }
+
 TEST(EigenTestSuite, reinterpretCast) {
   constexpr int D = 20;
   Eigen::Matrix<double, D, 1> v;

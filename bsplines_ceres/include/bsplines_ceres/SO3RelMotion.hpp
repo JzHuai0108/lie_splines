@@ -70,11 +70,9 @@ public:
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                 TScalar **jacobians) const final {
-    typename TTimePolicy::duration_t timeDelay =
-        parameters[sensorParameterIndex_][0];
-    auto clampedTime = spline_.clampTime(measurementTime_ + timeDelay);
-    //这里得到evaluator的函数中参数parameters是如何其作用的呢？？？
-    auto evaluator = spline_.template getEvaluatorAt<1>(
+    TScalar stime = parameters[sensorParameterIndex_][0];
+    auto clampedTime = spline_.clampTime(measurementTime_ + TTimePolicy::getOne() * stime);
+    auto evaluator = spline_.template getEvaluatorAt<2>(
         clampedTime, parameters, firstVertexIt_, sensorParameterIndex_);
     Eigen::Vector3d p = evaluator.eval();
 
