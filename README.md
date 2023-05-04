@@ -1,9 +1,27 @@
 aslam_splines
 ==============================
 
+This repo extends the aslam_splines to work with the optimizer based on ceres solver.
+
 [![Build Status](http://129.132.38.183:8080/buildStatus/icon?job=aslam_splines)](http://129.132.38.183:8080/job/aslam_splines/)
 
-B-spline implementations usable as design variables and expression sources for aslam_optimizer (https://github.com/ethz-asl/aslam_optimizer)
+The original aslam_splines implements bsplines usable as design variables and expression sources for aslam_optimizer (https://github.com/ethz-asl/aslam_optimizer).
+But it has severe drawbacks which obscures its value. 
+1. By using many layers of templates, it is hard to understand and maintain. 
+Its application is limited to small problems, e.g., [handeye calibration](https://github.com/ethz-asl/hand_eye_calibration).
+2. It requires a user to implement the analytic Jacobians.
+3. Its UnitQuaternionBSpline is based on the JPL quaternion convention which is rarely used in the robotics community.
+We address the above issues in the following ways.
+1. We use ceres solver as the backend optimizer, discard the template layers that convert the bspline control points to design variables which are adopted in aslam_optimizer.
+2. We use the DynamicAutoDiffCostFunction in ceres solver to bypass analytic Jacobians for cost functions that may involve a time offset.
+3. We implement a SO3BSpline based on the popular Hamilton quaternion convention.
+
+As an aside regarding the Jacobian computation, the B spline implementation has provided sufficient analytic functions for both uniform and non-uniform B splines
+ to compute the derivatives of the variable represented by the B splines relative to the control points of the B splines and relative to the time or time offset.
+
+So it is fairly easy to derive the analytic Jacobians for a cost function even with a time offset variable, except for the integrals along the B spline trajectory.
+
+For such cases, we may use a DynamicAutoDiffCostFunction. But it needs to make the time offset a template argument, in order to compute the Jets for the time variable.
 
 ## Build from source
 ### Dependencies

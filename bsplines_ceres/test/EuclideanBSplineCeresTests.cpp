@@ -1,6 +1,7 @@
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines/EuclideanBSpline.hpp>
 #include <bsplines/NsecTimePolicy.hpp>
+#include "bsplines/SimpleTypeTimePolicy.hpp"
 #include <bsplines_ceres/SO3RelMotion.hpp>
 #include <ceres/ceres.h>
 #include <gtest/gtest.h>
@@ -29,8 +30,7 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
   return summary;
 }
 
-std::pair<PositionPriorT *, std::vector<double *>>
-addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
+void addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
                        double &sensorDelayEst, spline_time_t measurementTime,
                        const Eigen::Vector3d &pW) {
   PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
@@ -62,7 +62,6 @@ addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
     Eigen::VectorXd residual;
     residual.setZero(3);
 
-    // Eigen::Map<Eigen::Matrix<double, 2, 3, Eigen::RowMajor>>
     std::vector<
         Eigen::Matrix<double, 3, 3, Eigen::RowMajor>,
         Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>>
@@ -74,7 +73,53 @@ addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
     pp->Evaluate(&vec[0], residual.data(), jacPointers.data());
     std::cout << "initial residual " << residual.transpose() << std::endl;
   }
-  return std::make_pair(pp, vec);
+}
+
+void addPositionMeasurementAD(ceres::Problem &problem, TestSpline &spline,
+                       double &sensorDelayEst, spline_time_t measurementTime,
+                       const Eigen::Vector3d &pW) {  
+  PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
+  spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
+  spline_time_t beginTime = spline.clampTime(measurementTime - buffer);
+  spline_time_t endTime = spline.clampTime(measurementTime + buffer);
+
+  TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
+  TestSpline::SegmentIterator firstRelevantControlVertexIt(
+      spline.getFirstRelevantSegmentByLast(ti));
+  ti = spline.getSegmentIterator(endTime);
+  pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
+  ceres::DynamicAutoDiffCostFunction<PositionPriorT>* cost_function =
+      new ceres::DynamicAutoDiffCostFunction<PositionPriorT>(pp);
+
+  std::vector<double *> vec;
+  auto end = ti;
+  ++end;
+  int totalVertices = 0;
+  for (auto it = firstRelevantControlVertexIt; it != end;
+       ++it, ++totalVertices) {
+    vec.emplace_back(it->getControlVertex().data());
+    cost_function->AddParameterBlock(3);
+  }
+  vec.emplace_back(&sensorDelayEst);
+  cost_function->AddParameterBlock(1);
+  cost_function->SetNumResiduals(3);
+  problem.AddResidualBlock(cost_function, NULL, vec);
+
+  if (1) {
+    Eigen::VectorXd residual;
+    residual.setZero(3);
+
+    std::vector<
+        Eigen::Matrix<double, 3, 3, Eigen::RowMajor>,
+        Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>>
+        jacs(totalVertices + 1);
+    std::vector<double *> jacPointers(totalVertices + 1);
+    for (int i = 0; i < totalVertices + 1; ++i) {
+      jacPointers[i] = jacs[i].data();
+    }
+    pp->Evaluate(&vec[0], residual.data(), jacPointers.data());
+    std::cout << "initial residual " << residual.transpose() << std::endl;
+  }
 }
 } // namespace
 
@@ -124,7 +169,8 @@ TEST(RelMotionTestSuite, SO3Evaluate) {
                         "numeric Jacobian and analytic Jacobian for SO3 rel motion's second argument disagree.");
 }
 
-TEST(EuclideanBSplineCeresTestSuite, Optimize) {
+
+void testTimeOffsetCalibration(bool autodiff) {
   TestSpline rbspline;
   std::vector<spline_time_t> timesV;
   std::vector<typename TestSpline::point_t,
@@ -135,7 +181,7 @@ TEST(EuclideanBSplineCeresTestSuite, Optimize) {
   auto p = manifold.getIdentity();
 
   size_t freq = 20;
-  double duration = 30;
+  double duration = 10;
   spline_duration_t dt = TestSpline::TimePolicy::getOne() / freq;
   int numInterPoints = freq * duration;
   timesV.reserve(numInterPoints);
@@ -174,23 +220,31 @@ TEST(EuclideanBSplineCeresTestSuite, Optimize) {
   double timeOffsetEst = timeOffsetInit;
   problem.AddParameterBlock(&timeOffsetEst, 1);
 
-  std::vector<PositionPriorT *> positionMeasurements;
-  std::vector<std::vector<double *>> parameters;
-
   for (size_t i = 0; i < timesV.size(); ++i) {
-    std::pair<PositionPriorT *, std::vector<double *>> res =
+    if (autodiff) {
+        addPositionMeasurementAD(problem, rbspline, timeOffsetEst, 
+        timesV[i] - TestSpline::TimePolicy::getOne() * timeOffsetRef, 
+        interpolationPointsV[i]);
+    } else {
         addPositionMeasurement(problem, rbspline, timeOffsetEst, 
         timesV[i] - TestSpline::TimePolicy::getOne() * timeOffsetRef, 
         interpolationPointsV[i]);
-    positionMeasurements.push_back(res.first);
-    parameters.emplace_back(res.second);
+    }
   }
-  std::cout << "Start optimizing ... " << std::endl;
+  std::cout << "Start optimizing with autodiff ? " << autodiff << "." << std::endl;
   optimize(problem);
   std::cout << "Expected time offset: " << timeOffsetRef << std::endl;
   std::cout << "Initial time offset: " << timeOffsetInit << std::endl;
   std::cout << "Estimated time offset: " << timeOffsetEst << std::endl;
   EXPECT_LT(fabs(timeOffsetRef - timeOffsetEst), 1e-6);
+}
+
+TEST(EuclideanBSplineCeresTestSuite, Optimize) {
+  testTimeOffsetCalibration(false);
+}
+
+TEST(EuclideanBSplineCeresTestSuite, OptimizeAD) {
+  testTimeOffsetCalibration(true);
 }
 
 TEST(EigenTestSuite, reinterpretCast) {

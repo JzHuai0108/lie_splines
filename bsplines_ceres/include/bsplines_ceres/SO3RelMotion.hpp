@@ -52,7 +52,7 @@ public:
   typedef bsplines::EuclideanBSpline<ISplineOrder, 3, TTimePolicy, TScalar>
       spline_t;
   typedef typename TTimePolicy::time_t time_t;
-
+  typedef typename TTimePolicy::duration_t duration_t;
   virtual ~PositionPrior() {}
 
   PositionPrior(time_t measurementTime,
@@ -116,6 +116,27 @@ public:
         j = vel;
       }
     }
+    return true;
+  }
+
+  template <class JScalar>
+  bool operator()(JScalar const* const* parameters, JScalar *residuals) const {
+    // In order to use jet-based autodiff from ceres solver, we have to make the time offset type a template parameter.
+    // As a result, we have to make the time operations, indexing all templated based on this template parameter.
+    // We have to convert the original time format e.g., NSecs to JScalar, for evaluation.
+    // Since EvaluatorJet is metadata and the raw data is already in JScalar, there is no need to cast the control point data in the spline.
+    JScalar stime = parameters[sensorParameterIndex_][0];
+    // clampTime has to be templated in time type.
+    // JScalar clampedTime = spline_.template clampTime<JScalar>(JScalar(measurementTime_) + JScalar(TTimePolicy::getOne()) * stime);
+
+    // First implement a small version of the EvaluatorJet class to accomplish preliminary functions of the Evaluator
+    // to test the feasibility of this approach.
+    // auto evaluator = spline_.template getEvaluatorJetAt<JScalar, 2>(
+    //     clampedTime, parameters, firstVertexIt_, sensorParameterIndex_);
+    // Eigen::Matrix<JScalar, 3, 1> p = evaluator.eval();
+    Eigen::Matrix<JScalar, 3, 1> p = Eigen::Matrix<JScalar, 3, 1>::Zero();
+    Eigen::Map<Eigen::Matrix<JScalar, 3, 1>> res(residuals);
+    res = p - measured_pW_.template cast<JScalar>();
     return true;
   }
 
