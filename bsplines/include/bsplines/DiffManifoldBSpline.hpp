@@ -271,6 +271,11 @@ template <typename Spline, int IMaximalDerivativeOrder> struct get_evaluator {
   typedef typename Spline::template Evaluator<IMaximalDerivativeOrder> type;
 };
 
+template <typename Spline, typename ScalarJet, int IMaximalDerivativeOrder> struct get_evaluator_jet {
+  typedef typename Spline::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> type;
+};
+
+
 template <typename Spline> class AssertInitializedSpline {
 public:
   AssertInitializedSpline(const Spline &s) { s.assertEvaluable(); }
@@ -611,6 +616,9 @@ public:
 
   time_t clampTime(const time_t &t) const;
 
+  template <typename time_t_jet>
+  time_t_jet clampTimeJet(const time_t_jet &t) const;
+
   time_t getMinimalDistanceToNeighborKnots(const time_t &t) const;
 
   /**
@@ -812,6 +820,44 @@ public:
       typename internal::get_evaluator<spline_t, IMaximalDerivativeOrder>::type
       getEvaluatorAt(
           const time_t &t, scalar_t const *const *parameters = NULL,
+          SegmentConstIterator firstUsedSegment = SegmentConstIterator(),
+          int numVertices = 0) const;
+
+  template <typename ScalarJet, int IMaximalDerivativeOrder>
+  class EvaluatorJet : private internal::AssertInitializedSpline<spline_t> {
+  public:
+    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+
+    typedef typename Eigen::Matrix<ScalarJet, PointSize, 1> PointJet;
+    /**
+     * @brief Evaluator
+     * @param spline
+     * @param t query time
+     * @param parameters parameters of control vertices and other variables.
+     * If parameters are provided, Evaluator will use parameters instead of
+     * control vertices of spline to compute values and Jacobians of the B spline.
+     * @param firstUsedSegment pointer to the segment corresponding to parameters[0] in the spline.
+     * @param numVertices number of control vertices in parameters, starting from parameters[0].
+     * The number of components in parameters must be no less than numVertices.
+     */
+    EvaluatorJet(const spline_t &spline, const ScalarJet &t, ScalarJet const *const *parameters = NULL,
+              SegmentConstIterator firstUsedSegment = SegmentConstIterator(), int numVertices = 0);
+    // inline SegmentConstIterator begin() const {
+    //   return getFirstRelevantSegmentIterator();
+    // }
+
+    // inline time_t getKnot() const { return _ti.getKnot(); }
+    // inline time_t getTime() const { return _t; }
+
+    inline PointJet eval() const;
+
+    ScalarJet const *const *_parameters;
+  };
+
+  template <typename ScalarJet, int IMaximalDerivativeOrder>
+  inline typename internal::get_evaluator_jet<spline_t, ScalarJet, IMaximalDerivativeOrder>::type
+      getEvaluatorJetAt(
+          const ScalarJet &t, ScalarJet const *const *parameters = NULL,
           SegmentConstIterator firstUsedSegment = SegmentConstIterator(),
           int numVertices = 0) const;
 

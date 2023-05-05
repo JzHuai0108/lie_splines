@@ -29,6 +29,10 @@ template <typename SimpleType_> struct SimpleTypeTimePolicy {
     return (double)a / b;
   }
 
+  inline static double getTimeAsDouble(time_t t) {
+    return (double)t;
+  }
+
   inline static time_t linearlyInterpolate(time_t from, time_t till,
                                            int segments, int pos) {
     if (pos == segments)

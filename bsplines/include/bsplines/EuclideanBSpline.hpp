@@ -126,6 +126,39 @@ public:
         t, parameters, firstUsedSegment, numVertices);
   }
 
+
+  template <typename ScalarJet, int IMaximalDerivativeOrder>
+  class EvaluatorJet
+      : public parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> {
+  public:
+    typedef typename Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> PointJet;
+    typedef typename parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> parent_evaluator_jet;
+    using parent_evaluator_jet::_parameters;
+    EvaluatorJet(const spline_t &spline, const ScalarJet &t,
+              ScalarJet const *const *parameters = NULL,
+              typename parent_t::SegmentConstIterator firstUsedSegment =
+                  typename parent_t::SegmentConstIterator(),
+              int numVertices = 0);
+
+    /**
+     * @brief evaluate the B spline.
+     * @return
+     */
+    PointJet eval() const {
+      return Eigen::Map<const PointJet>(_parameters[0]);
+    }
+  };
+
+  template <typename ScalarJet, int IMaximalDerivativeOrder>
+  inline EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>
+  getEvaluatorJetAt(const ScalarJet &t, ScalarJet const *const *parameters = NULL,
+                 typename parent_t::SegmentConstIterator firstUsedSegment =
+                     typename parent_t::SegmentConstIterator(),
+                 int numVertices = 0) const {
+    return parent_t::template getEvaluatorJetAt<ScalarJet, IMaximalDerivativeOrder>(
+        t, parameters, firstUsedSegment, numVertices);
+  }
+
 protected:
   enum IteratorPosition {
     IteratorPosition_first,

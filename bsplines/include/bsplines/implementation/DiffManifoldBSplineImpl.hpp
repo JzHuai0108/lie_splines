@@ -816,6 +816,15 @@ _CLASS::clampTime(const time_t &t) const {
 }
 
 _TEMPLATE
+template <typename time_t_jet>
+inline time_t_jet
+_CLASS::clampTimeJet(const time_t_jet &t) const {
+  time_t_jet beginTime(TTimePolicy::getTimeAsDouble(_begin.getKnot()));
+  time_t_jet endTime(TTimePolicy::getTimeAsDouble(_end.getKnot()));
+  return t < beginTime ? beginTime : t > endTime ? endTime : t;
+}
+
+_TEMPLATE
 inline typename _CLASS::time_t
 _CLASS::getMinimalDistanceToNeighborKnots(const time_t &t) const {
   auto it = getSegmentIterator(t);
@@ -1236,6 +1245,66 @@ inline typename internal::get_evaluator<typename _CLASS::spline_t,
 _CLASS::getEvaluatorAt(const time_t &t, typename _CLASS::scalar_t const *const *parameters,
                        SegmentConstIterator firstUsedSegment, int numVertices) const {
   return typename _CLASS::spline_t::template Evaluator<IMaximalDerivativeOrder>(
+      this->getDerived(), t, parameters, firstUsedSegment, numVertices);
+}
+
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::EvaluatorJet(const spline_t &spline,
+                                                      const ScalarJet &t,
+                                                      ScalarJet const *const *parameters,
+                                                      SegmentConstIterator firstUsedSegment,
+                                                      int numVertices)
+    : internal::AssertInitializedSpline<spline_t>(spline),
+      // _tmp(static_cast<int>(spline.getSplineOrder())), _spline(spline), _t(t),
+      // _ti(spline.getSegmentIterator(t)),
+      // _firstRelevantControlVertexIt(spline.getFirstRelevantSegmentByLast(_ti)),
+      // _end(internal::getMovedIterator(_ti, spline.getAbsoluteEnd(), 1)),
+      // _segmentLength(spline.computeSegmentLength(_ti)),
+      // _positionInSegment(computeDuration(_ti.getKnot(), t)),
+      // _relativePositionInSegment(
+      //     ((duration_t)(_segmentLength) == (duration_t)(TTimePolicy::getZero()))
+      //         ? 0
+      //         : divideDurations(_positionInSegment, _segmentLength)),
+      _parameters(parameters) {
+      // _firstUsedBlock(parameters ? std::distance(firstUsedSegment, _firstRelevantControlVertexIt) : -1),
+      // _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1),
+      // _numVertexInParameters(numVertices) {
+  // if (parameters) {
+  //   std::stringstream ss;
+  //   ss << "First used parameter block " << _firstUsedBlock << " not in parameters!";
+  //   SM_ASSERT_GE(Exception, _firstUsedBlock, 0, ss.str());
+
+  //   ss << "Last used parameter block " << _lastUsedBlock << " not in parameters!";
+  //   SM_ASSERT_GE(Exception, _lastUsedBlock, 0, ss.str());
+  //   SM_ASSERT_GT(Exception, numVertices, _lastUsedBlock, ss.str());
+  // }
+  const auto splineOrder = spline.getSplineOrder();
+  // TODO optimize : set cache while calculating the u
+  // for (int derivativeOrder = 0; derivativeOrder < NumberOfPreparedDerivatives;
+  //      derivativeOrder++) {
+  //   SplineOrderVector &lBi = _localBi[derivativeOrder];
+  //   if (splineOrder.isDynamic())
+  //     lBi.resize(splineOrder);
+  //   computeLocalBiIntoT<NeedsCumulativeBasisMatrices>(lBi, derivativeOrder);
+  // }
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::PointJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::eval() const {
+  return Eigen::Map<const PointJet>(_parameters[0]);
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename internal::get_evaluator_jet<typename _CLASS::spline_t, ScalarJet,
+                                        IMaximalDerivativeOrder>::type
+_CLASS::getEvaluatorJetAt(const ScalarJet &t, ScalarJet const *const *parameters,
+                       SegmentConstIterator firstUsedSegment, int numVertices) const {
+  return typename _CLASS::spline_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>(
       this->getDerived(), t, parameters, firstUsedSegment, numVertices);
 }
 

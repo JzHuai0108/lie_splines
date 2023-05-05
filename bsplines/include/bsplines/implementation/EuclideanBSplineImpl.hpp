@@ -189,6 +189,14 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::evalJacobian(
   }
 }
 
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::EvaluatorJet(
+    const spline_t &spline, const ScalarJet &t, ScalarJet const *const *parameters,
+    typename parent_t::SegmentConstIterator firstUsedSegment, int numVertices)
+    : parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>(
+          spline, t, parameters, firstUsedSegment, numVertices) {}
+
 #undef _CLASS
 #undef _TEMPLATE
 } // namespace bsplines

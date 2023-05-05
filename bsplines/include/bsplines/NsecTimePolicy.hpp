@@ -17,6 +17,12 @@ struct NsecTimePolicy : public SimpleTypeTimePolicy<sm::timing::NsecTime> {
   constexpr inline static sm::timing::NsecTime getOne() {
     return sm::timing::NsecTime(1E9);
   }
+
+  inline static double getTimeAsDouble(time_t t) {
+    time_t m = t / getOne();
+    double n = (double)(t - m * getOne()) / getOne();
+    return (double)m + n;
+  }
 };
 
 } // namespace bsplines

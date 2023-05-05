@@ -317,6 +317,35 @@ public:
                                                 int j) const;
   };
 
+ template <typename ScalarJet, int IMaximalDerivativeOrder>
+  class EvaluatorJet
+      : public parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> {
+    template <typename TSpline, int IDerivativeOrder>
+    friend struct SplineEvalRiDTester;
+    template <typename TSpline, int IDerivativeOrder>
+    friend struct SplineEvalRiDJacobianTester;
+    template <typename TSpline, int IDerivativeOrder>
+    friend struct AngularDerivativeJacobianEvaluator;
+  public:
+    typedef typename Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> PointJet;
+    typedef typename parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> parent_evaluator_jet;
+    using parent_evaluator_jet::_parameters;
+    EvaluatorJet(const spline_t &spline, const ScalarJet &t,
+              ScalarJet const *const *parameters = NULL,
+              typename parent_t::SegmentConstIterator firstUsedSegment =
+                  typename parent_t::SegmentConstIterator(),
+              int numVertices = 0);
+
+    /**
+     * \deprecated{Not used anymore.}
+     * \brief compute time derivative for \f$q(t)\f$ which is expressed by
+     * cumulative B-splines.
+     */
+    PointJet evalD(int derivativeOrder) const {
+      return Eigen::Map<const PointJet>(_parameters[0]);
+    }
+  };
+
   template <int IMaximalDerivativeOrder>
   inline Evaluator<IMaximalDerivativeOrder>
   getEvaluatorAt(const time_t &t, scalar_t const *const *parameters = NULL,
@@ -324,6 +353,16 @@ public:
                      typename parent_t::SegmentConstIterator(),
                  int numVertices = 0) const {
     return parent_t::template getEvaluatorAt<IMaximalDerivativeOrder>(
+        t, parameters, firstUsedSegment, numVertices);
+  }
+
+  template <typename ScalarJet, int IMaximalDerivativeOrder>
+  inline EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>
+  getEvaluatorJetAt(const ScalarJet &t, ScalarJet const *const *parameters = NULL,
+                 typename parent_t::SegmentConstIterator firstUsedSegment =
+                     typename parent_t::SegmentConstIterator(),
+                 int numVertices = 0) const {
+    return parent_t::template getEvaluatorJetAt<ScalarJet, IMaximalDerivativeOrder>(
         t, parameters, firstUsedSegment, numVertices);
   }
 };
