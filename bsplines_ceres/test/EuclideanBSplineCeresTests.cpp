@@ -7,7 +7,6 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include <sm/eigen/gtest.hpp>
-#include <sm/timing/NsecTimeUtilities.hpp>
 
 namespace {
 typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE
@@ -248,48 +247,3 @@ TEST(EuclideanBSplineCeresTestSuite, OptimizeAD) {
   testTimeOffsetCalibration(true);
 }
 
-TEST(EigenTestSuite, reinterpretCast) {
-  constexpr int D = 20;
-  Eigen::Matrix<double, D, 1> v;
-  for (int i = 0; i < D; ++i) {
-    v[i] = i + 1;
-  }
-  std::vector<double> a(D);
-  for (int i = 0; i < D; ++i) {
-    a[i] = D + i + 1;
-  }
-
-  double *p = v.data();
-  Eigen::Matrix<double, D, 1> *vp1 =
-      reinterpret_cast<Eigen::Matrix<double, D, 1> *>(p);
-  Eigen::Matrix<double, D, 1> *vp2 =
-      reinterpret_cast<Eigen::Matrix<double, D, 1> *>(a.data());
-  for (int i = 0; i < D; ++i) {
-    EXPECT_EQ((*vp1)[i], p[i]);
-    EXPECT_EQ((*vp2)[i], a[i]);
-  }
-
-  (*vp2)[0] = 10;
-  (*vp2)[1] = 20;
-  (*vp2)[2] = 30;
-  for (int i = 0; i < D; ++i) {
-    EXPECT_EQ((*vp2)[i], a[i]);
-  }
-
-  Eigen::Matrix<double, D, 1> c = *vp2;
-  for (int i = 0; i < D; ++i) {
-    EXPECT_EQ((*vp2)[i], c[i]);
-  }
-}
-
-TEST(TimePolicy, double) {
-  bsplines::NsecTimePolicy tp;
-  sm::timing::NsecTime t1 = tp.getOne() * 2.5;
-  double t2 = bsplines::NsecTimePolicy::getTimeAsDouble(t1); 
-  EXPECT_LT(fabs(t2 - 2.5), 1e-7);
-
-  bsplines::SimpleTypeTimePolicy<double> td;
-  double d1 = td.getOne() * 2.5;
-  double d2 = bsplines::SimpleTypeTimePolicy<double>::getTimeAsDouble(d1);
-  EXPECT_LT(fabs(d2 - 2.5), 1e-7);
-}

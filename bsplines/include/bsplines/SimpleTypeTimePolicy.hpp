@@ -10,6 +10,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <type_traits>
 
 namespace bsplines {
 template <typename SimpleType_> struct SimpleTypeTimePolicy {
