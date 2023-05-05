@@ -935,6 +935,123 @@ _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::EvaluatorJet(
     : parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>(
           spline, t, parameters, firstUsedSegment, numVertices) {}
 
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::TangentVectorJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::evalAngularVelocityLocal() const {
+  TangentVectorJet rot_vel;
+  // SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  // SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+  // const int  splineOrder = this->_spline.getSplineOrder();
+
+  // const auto &geo = this->_spline.getManifold();
+  // auto range = this->getRange();
+  // const scalar_t *lastControlVertex = range->front();
+
+  // tangent_vector_t rot_vel;
+  // rot_vel.setZero();
+
+  // for (int i = 0; i < splineOrder - 1; i++) {
+  //   const scalar_t *nextControlVertex = range->next();
+  //   tangent_vector_t delta;
+  //   Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+  //   Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+  //   geo.logInto(lastCV, nextCV, delta);
+  //   rot_vel = hamilton::quatRotate(geo.expAtId(-delta * coeff[i + 1]), rot_vel);
+  //   rot_vel += delta * dcoeff[i + 1];
+  //   lastControlVertex = nextControlVertex;
+  // }
+  return rot_vel;
+}
+
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::TangentVectorJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::evalAngularAccelerationLocal()
+    const {
+  TangentVectorJet rot_accel;
+
+  // SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  // SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+  // SplineOrderVector ddcoeff = this->getLocalCumulativeBi(2);
+  // const int splineOrder = this->_spline.getSplineOrder();
+
+  // const auto &geo = this->_spline.getManifold();
+  // auto range = this->getRange();
+  // const scalar_t *lastControlVertex = range->front();
+
+  // tangent_vector_t rot_vel;
+  // rot_vel.setZero();
+  // tangent_vector_t rot_accel;
+  // rot_accel.setZero();
+
+  // for (int i = 0; i < splineOrder - 1; i++) {
+  //   const scalar_t *nextControlVertex = range->next();
+  //   tangent_vector_t delta;
+  //   Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+  //   Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+  //   geo.logInto(lastCV, nextCV, delta);
+  //   point_t rot = geo.expAtId(-delta * coeff[i + 1]);
+  //   rot_vel = hamilton::quatRotate(rot, rot_vel);
+  //   tangent_vector_t vel_current = delta * dcoeff[i + 1];
+  //   rot_vel += vel_current;
+
+  //   rot_accel = hamilton::quatRotate(rot, rot_accel);
+  //   rot_accel += delta * ddcoeff[i + 1] + rot_vel.cross(vel_current);
+  //   lastControlVertex = nextControlVertex;
+  // }
+  return rot_accel;
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::TangentVectorJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::evalJerkLocal() const {
+  TangentVectorJet rot_jerk;
+
+  // SplineOrderVector coeff = this->getLocalCumulativeBi(0);
+  // SplineOrderVector dcoeff = this->getLocalCumulativeBi(1);
+  // SplineOrderVector ddcoeff = this->getLocalCumulativeBi(2);
+  // SplineOrderVector dddcoeff = this->getLocalCumulativeBi(3);
+  // const int splineOrder = this->_spline.getSplineOrder();
+
+  // const auto &geo = this->_spline.getManifold();
+  // auto range = this->getRange();
+  // const scalar_t *lastControlVertex = range->front();
+
+  // tangent_vector_t rot_vel;
+  // rot_vel.setZero();
+  // tangent_vector_t rot_accel;
+  // rot_accel.setZero();
+  // tangent_vector_t rot_jerk;
+  // rot_jerk.setZero();
+
+  // for (int i = 0; i < splineOrder - 1; i++) {
+  //   const scalar_t *nextControlVertex = range->next();
+  //   tangent_vector_t delta;
+  //   Eigen::Map<const point_t> lastCV(lastControlVertex, range->kPointSize, 1);
+  //   Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
+  //   geo.logInto(lastCV, nextCV, delta);
+
+  //   point_t rot = geo.expAtId(-delta * coeff[i + 1]);
+  //   rot_vel = hamilton::quatRotate(rot, rot_vel);
+  //   tangent_vector_t vel_current = dcoeff[i + 1] * delta;
+  //   rot_vel += vel_current;
+
+  //   rot_accel = hamilton::quatRotate(rot, rot_accel);
+  //   tangent_vector_t rot_vel_cross_vel_current = rot_vel.cross(vel_current);
+  //   rot_accel += ddcoeff[i + 1] * delta + rot_vel_cross_vel_current;
+
+  //   rot_jerk = hamilton::quatRotate(rot, rot_jerk);
+  //   rot_jerk += dddcoeff[i + 1] * delta +
+  //               (ddcoeff[i + 1] * rot_vel + 2 * dcoeff[i + 1] * rot_accel -
+  //                dcoeff[i + 1] * rot_vel_cross_vel_current)
+  //                   .cross(delta);
+  //   lastControlVertex = nextControlVertex;
+  // }
+  return rot_jerk;
+}
 
 #undef _CLASS
 #undef _TEMPLATE

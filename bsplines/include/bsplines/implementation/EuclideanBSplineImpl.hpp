@@ -197,6 +197,38 @@ _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::EvaluatorJet(
     : parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>(
           spline, t, parameters, firstUsedSegment, numVertices) {}
 
+
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::PointJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::eval() const {
+  return evalD(0);
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::PointJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::evalD(int derivativeOrder) const {
+  SM_ASSERT_GE(typename parent_t::Exception, derivativeOrder, 0,
+               "To integrate, use the integral function");
+  if (IMaximalDerivativeOrder != Eigen::Dynamic) {
+    SM_ASSERT_LT(typename parent_t::Exception, derivativeOrder,
+                 IMaximalDerivativeOrder + 1,
+                 "only derivatives up to the evaluator's template argument "
+                 "IMaximalDerivativeOrder are allowed");
+  }
+  PointJet rv;
+  // point_t rv((int)this->_spline.getDimension());
+  // if (derivativeOrder < this->_spline.getSplineOrder())
+  //   computeControlVertexSequenceLinearCombinationInto(
+  //       this->getRange(),
+  //       this->getLocalBi(derivativeOrder), rv);
+  // else
+  //   rv.setZero();
+  return rv;
+}
+
 #undef _CLASS
 #undef _TEMPLATE
 } // namespace bsplines

@@ -133,7 +133,6 @@ public:
   public:
     typedef typename Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> PointJet;
     typedef typename parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> parent_evaluator_jet;
-    using parent_evaluator_jet::_parameters;
     EvaluatorJet(const spline_t &spline, const ScalarJet &t,
               ScalarJet const *const *parameters = NULL,
               typename parent_t::SegmentConstIterator firstUsedSegment =
@@ -144,9 +143,14 @@ public:
      * @brief evaluate the B spline.
      * @return
      */
-    PointJet eval() const {
-      return Eigen::Map<const PointJet>(_parameters[0]);
-    }
+    PointJet eval() const;
+
+    /**
+     * @brief evaluate derivatives of the B spline.
+     * @param derivativeOrder
+     * @return
+     */
+    PointJet evalD(int derivativeOrder) const;
   };
 
   template <typename ScalarJet, int IMaximalDerivativeOrder>

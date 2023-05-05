@@ -10,6 +10,7 @@
 
 #include "DiffManifoldBSpline.hpp"
 #include "manifolds/SO3Manifold.hpp"
+#include "port.h"
 
 namespace bsplines {
 template <typename TDiffManifoldConfiguration = manifolds::SO3ManifoldConf<>,
@@ -128,44 +129,56 @@ public:
               int numVertices = 0);
 
     /**
-     * \deprecated{Not used anymore.}
+     * \deprecated evalD for SO3BSpline is deprecated. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal instead.
      * \brief compute time derivative for \f$q(t)\f$ which is expressed by
      * cumulative B-splines.
      */
+    DEPRECATED_WITH_MSG(
+      "evalD for SO3BSpline is deprecated. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal "
+      "instead.")
     point_t evalD(int derivativeOrder) const;
 
     /**
-     * \deprecated{Not used anymore.}
+     * \deprecated evalD1Special for SO3BSpline is deprecated. Use evalAngularVelocityLocal instead.
      * \brief compute first order time derivative for \f$q(t)\f$.
      */
+    DEPRECATED_WITH_MSG(
+      "evalD1Special for SO3BSpline is deprecated. Use evalAngularVelocityLocal instead.")
     point_t evalD1Special() const;
 
     /**
-     * \deprecated{Not used anymore.}
+     * \deprecated evalDRecursive for SO3BSpline is deprecated. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal instead.
      * \brief compute time derivative for \f$q(t)\f$ in a naive recursive
      * manner.
      */
+    DEPRECATED_WITH_MSG(
+      "evalDRecursive for SO3BSpline is deprecated. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal "
+      "instead.")
     point_t evalDRecursive(int derivativeOrder) const;
 
     /**
-     * \deprecated{Not used anymore.}
+     * @deprecated evalAngularVelocity for SO3BSpline is deprecated. Use evalAngularVelocityLocal instead.
      * @brief evaluate angular velocity in the local frame.
      * @return
      */
+    DEPRECATED_WITH_MSG(
+      "evalAngularVelocity for SO3BSpline is deprecated. Use evalAngularVelocityLocal instead.")
     tangent_vector_t evalAngularVelocity() const;
+
+    /**
+     * @deprecated evalAngularAcceleration for SO3BSpline is deprecated. Use evalAngularAccelerationLocal instead.
+     * @brief evaluate angular acceleration in the local frame.
+     * @return
+     */
+    DEPRECATED_WITH_MSG(
+      "evalAngularAcceleration for SO3BSpline is deprecated. Use evalAngularAccelerationLocal instead.")
+    tangent_vector_t evalAngularAcceleration() const;
 
     /**
      * @brief evaluate angular velocity in the local frame.
      * @return
      */
     tangent_vector_t evalAngularVelocityLocal() const;
-
-    /**
-     * \deprecated{Not used anymore.}
-     * @brief evaluate angular acceleration in the local frame.
-     * @return
-     */
-    tangent_vector_t evalAngularAcceleration() const;
 
     /**
      * @brief evaluate angular acceleration in the local frame.
@@ -180,29 +193,34 @@ public:
     tangent_vector_t evalJerkLocal() const;
 
     /**
-     * \deprecated{Not used anymore.}
+     * @deprecated evalJacobian with derivativeOrder for SO3BSpline is deprecated. Use evalJacobian(angular_jacobian_t) instead.
      * @brief evaluate Jacobian of \f$ R(t)\f$ relative to control vertices.
      * @param derivativeOrder
      * @param jacobian 4 X (3O) matrix for spline order O.
      */
+    DEPRECATED_WITH_MSG(
+      "evalJacobian with derivativeOrder for SO3BSpline is deprecated. Use evalJacobian(angular_jacobian_t) instead.")
     void evalJacobian(int derivativeOrder, full_jacobian_t &jacobian) const;
 
     /**
-     * \deprecated{Not used anymore.}
+     * @deprecated evalJacobianDRecursive with derivativeOrder for SO3BSpline is deprecated. Use evalJacobian(angular_jacobian_t) instead.
      * @brief evaluate Jacobian of \f$ R(t) \f$ relative to control vertices in
      * a naive recursive manner.
      * @param derivativeOrder
      * @param jacobian
      */
+    DEPRECATED_WITH_MSG(
+      "evalJacobianDRecursive with derivativeOrder for SO3BSpline is deprecated. Use evalJacobian(angular_jacobian_t) instead.")
     void evalJacobianDRecursive(int derivativeOrder,
                                 full_jacobian_t &jacobian) const;
 
     /**
-     * \deprecated{Not used anymore.}
+     * @deprecated evalJacobian(full_jacobian_t) is deprecated. Use evalJacobian(angular_jacobian_t) instead.
      * @brief evaluate first order derivative of \f$ R(t)\f$ relative to control
      * vertices.
      * @param jacobian 4 X (3O) matrix for spline order O.
      */
+    DEPRECATED_WITH_MSG("evalJacobian(full_jacobian_t) is deprecated. Use evalJacobian(angular_jacobian_t) instead.")
     void evalJacobian(full_jacobian_t &jacobian) const;
 
     /**
@@ -228,38 +246,42 @@ public:
     evalAngularAccelerationLocalJacobian(angular_jacobian_t &jacobian) const;
 
     /**
-     * @deprecated{Not used anymore.}
+     * @deprecated evalAngularVelocityJacobian is deprecated for inefficiency. Use evalAngularVelocityLocalJacobian instead.
      * @brief evaluate Jacobians of angular velocity in the global frame
      * relative to the control vertices.
      * @param[out] jacobian
      */
+    DEPRECATED_WITH_MSG("evalAngularVelocityJacobian is deprecated for inefficiency. Use evalAngularVelocityLocalJacobian instead.")
     void evalAngularVelocityJacobian(angular_jacobian_t &jacobian) const;
 
     /**
-     * @deprecated{Not used anymore.}
+     * @deprecated evalAngularAccelerationJacobian is deprecated for inefficiency. Use evalAngularAccelerationLocalJacobian instead.
      * @brief evaluate Jacobians of angular acceleration in the global frame
      * relative to the control vertices.
      * @param[out] jacobian
      */
+    DEPRECATED_WITH_MSG("evalAngularAccelerationJacobian is deprecated for inefficiency. Use evalAngularAccelerationLocalJacobian instead.")
     void evalAngularAccelerationJacobian(angular_jacobian_t &jacobian) const;
 
     /**
-     * @deprecated{Not used anymore.}
+     * @deprecated evalAngularDerivative is deprecated for inefficiency. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal instead.
      * \brief evaluate angular derivative which is determined by
      * IDerivativeOrder. Angular velocity (IDerivativeOrder==1), angular
      * acceleration (IDerivativeOrder==2), angular jerk (IDerivativeOrder==3).
      */
     template <int IDerivativeOrder>
+    DEPRECATED_WITH_MSG("evalAngularDerivative is deprecated for inefficiency. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal instead.")
     tangent_vector_t evalAngularDerivative() const;
 
     /**
-     * @deprecated{Not used anymore.}
+     * @deprecated evalAngularDerivativeJacobian is deprecated for inefficiency. Use evalAngularVelocityLocalJacobian, evalAngularAccelerationLocalJacobian instead.
      * \brief evaluate Jacobians of an angular derivative relative to the
      * control vertices. The angular derivative is determined by
      * IDerivativeOrder.
      * @param jacobian 3 X (3O) matrix for spline order O.
      */
     template <int IDerivativeOrder>
+    DEPRECATED_WITH_MSG("evalAngularDerivativeJacobian is deprecated for inefficiency. Use evalAngularVelocityLocalJacobian, evalAngularAccelerationLocalJacobian instead.")
     void evalAngularDerivativeJacobian(angular_jacobian_t &jacobian) const;
 
   private:
@@ -275,6 +297,7 @@ public:
                     int i) const;
 
     /**
+     * @deprecated since evalDRecursive is deprecated.
      * @brief the workhorse of evalDRecursive
      * @param cache
      * @param derivativeOrder
@@ -303,6 +326,7 @@ public:
                              int i) const;
 
     /**
+     * @deprecated since evalJacobianDRecursive is deprecated.
      * @brief the workhorse of evalJacobianDRecursive()
      * @param cache
      * @param derivativeOrder
@@ -317,19 +341,15 @@ public:
                                                 int j) const;
   };
 
- template <typename ScalarJet, int IMaximalDerivativeOrder>
+template <typename ScalarJet, int IMaximalDerivativeOrder>
   class EvaluatorJet
       : public parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> {
-    template <typename TSpline, int IDerivativeOrder>
-    friend struct SplineEvalRiDTester;
-    template <typename TSpline, int IDerivativeOrder>
-    friend struct SplineEvalRiDJacobianTester;
-    template <typename TSpline, int IDerivativeOrder>
-    friend struct AngularDerivativeJacobianEvaluator;
   public:
     typedef typename Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> PointJet;
+    typedef typename Eigen::Matrix<ScalarJet, parent_t::Dimension, 1> TangentVectorJet;
     typedef typename parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> parent_evaluator_jet;
     using parent_evaluator_jet::_parameters;
+
     EvaluatorJet(const spline_t &spline, const ScalarJet &t,
               ScalarJet const *const *parameters = NULL,
               typename parent_t::SegmentConstIterator firstUsedSegment =
@@ -337,13 +357,22 @@ public:
               int numVertices = 0);
 
     /**
-     * \deprecated{Not used anymore.}
-     * \brief compute time derivative for \f$q(t)\f$ which is expressed by
-     * cumulative B-splines.
+     * @brief evaluate angular velocity in the local frame.
+     * @return
      */
-    PointJet evalD(int derivativeOrder) const {
-      return Eigen::Map<const PointJet>(_parameters[0]);
-    }
+    TangentVectorJet evalAngularVelocityLocal() const;
+
+    /**
+     * @brief evaluate angular acceleration in the local frame.
+     * @return angular acceleration in the local frame.
+     */
+    TangentVectorJet evalAngularAccelerationLocal() const;
+
+    /**
+     * @brief evaluate jerk, third time derivative of R(t), in the local frame.
+     * @return
+     */
+    TangentVectorJet evalJerkLocal() const;
   };
 
   template <int IMaximalDerivativeOrder>
