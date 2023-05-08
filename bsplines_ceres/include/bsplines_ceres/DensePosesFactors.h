@@ -1,3 +1,12 @@
+/**
+ * @file   DensePosesFactors.hpp
+ * @author ShangJia Liu
+ * @date   April 3 2023
+ *
+ * @brief  The DensePose factors ceres solver error term based on SO3 b splines.
+ *
+ *
+ */
 #ifndef DENSEPOSESFACTORS_H
 #define DENSEPOSESFACTORS_H
 

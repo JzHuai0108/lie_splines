@@ -1,7 +1,7 @@
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines_ceres/DensePosesFactors.h>
 #include <bsplines_ceres/ImuFactors.hpp>
-#include <bsplines_ceres/SO3RelMotion.hpp>
+#include <bsplines_ceres/ReprojectionFactors.hpp>
 #include <cmath>
 #include <sm/eigen/NumericalDiff.hpp>
 
