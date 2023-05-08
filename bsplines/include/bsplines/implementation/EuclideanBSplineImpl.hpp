@@ -53,19 +53,19 @@ inline void _CLASS::computeControlVertexSequenceLinearCombinationInto(
 }
 
 _TEMPLATE
-template <typename TCoefficientVector>
+template <typename TCoefficientVector, typename ScalarJet = typename _CLASS::scalar_t>
 inline void _CLASS::computeControlVertexSequenceLinearCombinationInto(
-    std::shared_ptr<VertexRange<scalar_t>> range, const TCoefficientVector &coefficients,
-    point_t &result) {
+    std::shared_ptr<VertexRange<ScalarJet>> range, const TCoefficientVector &coefficients,
+    Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> &result) {
   for (int start = coefficients.size() - 1,
            i = start,
            end = -1;
        i != end; i--) {
     if (i != start) {
-      Eigen::Map<const point_t> val(range->template back(), range->kPointSize, 1);
+      Eigen::Map<const Eigen::Matrix<ScalarJet, parent_t::PointSize, 1>> val(range->template back(), range->kPointSize, 1);
       result += coefficients[i] * val;
     } else {
-      Eigen::Map<const point_t> val(range->template back(), range->kPointSize, 1);
+      Eigen::Map<const Eigen::Matrix<ScalarJet, parent_t::PointSize, 1>> val(range->template back(), range->kPointSize, 1);
       result = coefficients[i] * val;
     }
     range->template decrementBack();
@@ -218,14 +218,13 @@ _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::evalD(int derivativeOr
                  "only derivatives up to the evaluator's template argument "
                  "IMaximalDerivativeOrder are allowed");
   }
-  PointJet rv;
-  // point_t rv((int)this->_spline.getDimension());
-  // if (derivativeOrder < this->_spline.getSplineOrder())
-  //   computeControlVertexSequenceLinearCombinationInto(
-  //       this->getRange(),
-  //       this->getLocalBi(derivativeOrder), rv);
-  // else
-  //   rv.setZero();
+  PointJet rv((int)this->_spline.getDimension());
+  if (derivativeOrder < this->_spline.getSplineOrder())
+    computeControlVertexSequenceLinearCombinationInto(
+        this->getRange(),
+        this->getLocalBi(derivativeOrder), rv);
+  else
+    rv.setZero();
   return rv;
 }
 

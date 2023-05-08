@@ -234,6 +234,26 @@ struct SegmentMap
   typedef typename parent_t::iterator SegmentMapIterator;
   typedef typename parent_t::const_iterator SegmentMapConstIterator;
 
+  template <class ForwardIterator, typename time_t_jet>
+    ForwardIterator upper_bound_jet(const time_t_jet& val)
+  {
+    // adapted from template code at https://cplusplus.com/reference/algorithm/upper_bound/
+    ForwardIterator first = this->begin();
+    ForwardIterator last = this->end();
+    ForwardIterator it;
+    typename std::iterator_traits<ForwardIterator>::difference_type count, step;
+    count = this->size();
+    while (count>0)
+    {
+      it = first; step=count/2; std::advance (it,step);
+      time_t_jet tj(TDiffManifoldBSplineConfiguration::TimePolicy::getTimeAsDouble(it->first));
+      if (!(val<tj))                 // or: if (!comp(val,*it)), for version (2)
+        { first=++it; count-=step+1;  }
+      else count=step;
+    }
+    return first;
+  }
+
   template <typename SEGMENTDATA, typename BASE>
   struct SegmentIteratorT : public BASE {
     SegmentIteratorT() {}
@@ -614,10 +634,17 @@ public:
   inline SegmentIterator getSegmentIterator(const time_t &t);
   inline SegmentConstIterator getSegmentIterator(const time_t &t) const;
 
-  time_t clampTime(const time_t &t) const;
+  /**
+   * @brief clampTime
+   * @return the clamped time and a bool indicating if the time is in [splineMinTime, splineMaxTime].
+   */
+  std::pair<time_t, bool> clampTime(const time_t &t) const;
 
   template <typename time_t_jet>
-  time_t_jet clampTimeJet(const time_t_jet &t) const;
+  inline SegmentConstIterator getSegmentIteratorJet(const time_t_jet &t) const;
+
+  template <typename time_t_jet>
+  std::pair<time_t_jet, bool> clampTimeJet(const time_t_jet &t) const;
 
   time_t getMinimalDistanceToNeighborKnots(const time_t &t) const;
 
@@ -829,8 +856,15 @@ public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
     typedef typename Eigen::Matrix<ScalarJet, PointSize, 1> PointJet;
+    typedef typename Eigen::Matrix<ScalarJet, Dimension, 1> TangentVectorJet;
+    typedef Eigen::Matrix<ScalarJet, SplineOrder, 1> SplineOrderVectorJet;
+    typedef Eigen::Matrix<ScalarJet, SplineOrder, SplineOrder>
+        SplineOrderSquareMatrixJet;
+    typedef Eigen::Matrix<scalar_t, SplineOrder, SplineOrder> basis_matrix_t;
+    typedef Eigen::Matrix<ScalarJet, SplineOrder, SplineOrder> basis_matrix_jet;
+
     /**
-     * @brief Evaluator
+     * @brief EvaluatorJet
      * @param spline
      * @param t query time
      * @param parameters parameters of control vertices and other variables.
@@ -840,24 +874,137 @@ public:
      * @param numVertices number of control vertices in parameters, starting from parameters[0].
      * The number of components in parameters must be no less than numVertices.
      */
-    EvaluatorJet(const spline_t &spline, const ScalarJet &t, ScalarJet const *const *parameters = NULL,
+    EvaluatorJet(const spline_t &spline, const ScalarJet &t, ScalarJet const *const *parameters,
               SegmentConstIterator firstUsedSegment = SegmentConstIterator(), int numVertices = 0);
-    // inline SegmentConstIterator begin() const {
-    //   return getFirstRelevantSegmentIterator();
-    // }
 
-    // inline time_t getKnot() const { return _ti.getKnot(); }
-    // inline time_t getTime() const { return _t; }
+    inline std::shared_ptr<VertexRange<ScalarJet>> getRange() const;
+    SegmentConstIterator getFirstRelevantSegmentIterator() const;
+    inline SegmentConstIterator begin() const {
+      return getFirstRelevantSegmentIterator();
+    }
+
+    SegmentConstIterator getLastRelevantSegmentIterator() const;
+
+    SegmentConstIterator end() const;
+
+    inline time_t getKnot() const { return _ti.getKnot(); }
 
     inline PointJet eval() const;
 
-    ScalarJet const *const *_parameters;
+    /**
+     * @brief evaluate the cumulative B spline.
+     * @return
+     */
+    inline PointJet evalGeneric() const;
+
+    const duration_t getSegmentLength() const;
+
+    ScalarJet getRelativePositionInSegment() const;
+
+    const spline_t &getSpline() const;
+
+  protected:
+    enum {
+      NumberOfPreparedDerivatives =
+          (IMaximalDerivativeOrder <= SplineOrder ? IMaximalDerivativeOrder
+                                                  : SplineOrder) +
+          1
+    };
+    SplineOrderVectorJet _localBi[NumberOfPreparedDerivatives];
+    mutable SplineOrderVectorJet _tmp;
+
+    const spline_t &_spline;
+    const ScalarJet _t;
+    const SegmentConstIterator _ti, _firstRelevantControlVertexIt, _end;
+    const duration_t _segmentLength;     //! \f$ t_{i+1} - t_i \f$
+    const ScalarJet _positionInSegment; //! \f$ t - t_i \f$
+    const ScalarJet _relativePositionInSegment; //! \f$ (t - t_i) / (t_{i+1} - t_i) \f$
+
+    ScalarJet const *const *_parameters;  // pointers to control vertices and other variables
+    int _firstUsedBlock;  // index of the control vertex in parameters which corresponds to _firstRelevantControlVertexIt
+    int _lastUsedBlock;  // index of the control vertex in parameters which corresponds to _ti
+    int _numVertexInParameters;  // number of control vertices in _parameters whose first element is a control vertex.
+
+    /**
+     * @brief compuEvaluatorte Vi, the Bi vector integrated in time,
+     * \f$V_i =Evaluator M^T \int(U^T) \f$
+     * where U is \f$ U = [1, r, r^2, ..., r^{k-1}] \f$ and \f$ r = (t - t_i) /
+     * (t_{i+1} - t_i) \f$.
+     * @param localVi
+     */
+    inline void computeLocalViInto(SplineOrderVectorJet &localVi) const;
+    inline const SplineOrderVectorJet getLocalBi(int derivativeOrder = 0) const;
+    inline const SplineOrderVectorJet
+    getLocalCumulativeBi(int derivativeOrder = 0) const;
+    /**
+     * @brief compute the local Bi vector \f$B = M^T \frac{d^v}{dt^v}(U^T) \f$
+     * where U is \f$ U = [1, r, r^2, ..., r^{k-1}] \f$ and \f$ r = (t - t_i) /
+     * (t_{i+1} - t_i) \f$, M is the basis matrix following Qin General matrix
+     * representation....
+     * @param[out] ret
+     * @param derivativeOrder v
+     */
+    inline void computeLocalBiInto(SplineOrderVectorJet &ret,
+                                   int derivativeOrder = 0) const;
+    /**
+     * @brief compute the cumulative Bi vector \f$\widetilde{B} = C M^T
+     * \frac{d^v}{dt^v}(U^T) \f$ \f$ \begin{bmatrix}
+     * 1 & 1 & \cdots & 1\\
+     * 0 & 1 & \cdots & 1\\
+     * 0 & 0 & \cdots & 1 \\
+     * 0 & 0 & 0 & 1
+     * \end{bmatrix} \f$
+     * \f$C M^T \f$ is also called the blending matrix.
+     * @param ret
+     * @param derivativeOrder
+     */
+    inline void computeLocalCumulativeBiInto(SplineOrderVectorJet &ret,
+                                             int derivativeOrder = 0) const;
+
+    /**
+     * @brief the workhorse for computeLocalBiInto() two parameters variant.
+     * @param localBi the Bi vector computed by computeLocalBiInto().
+     * @param ret
+     * @param derivativeOrder
+     * @param argumentsAreTheSame save the cumulative Bi into localBi?
+     */
+    inline void computeLocalCumulativeBiInto(
+        const SplineOrderVectorJet &localBi, SplineOrderVectorJet &ret,
+        int derivativeOrder = 0, bool argumentsAreTheSame = false) const;
+    inline int dmul(int i, int derivativeOrder) const;
+
+    /**
+     * @brief compute the time derivative of the time vector \f$ U = [1, r, r^2,
+     * ..., r^{k-1}] \f$ where \f$ r = (t - t_i) / (t_{i+1} - t_i) \f$
+     * @param derivativeOrder
+     * @param[out] u
+     */
+    inline void computeUInto(int derivativeOrder, SplineOrderVectorJet &u) const;
+    /**
+     * @brief compute the integral of the time vector \f$ U = [1, r, r^2, ...,
+     * r^{k-1}] \f$ where \f$ r = (t - t_i) / (t_{i+1} - t_i) \f$.
+     * @param[out] \f$ v = [r, r^2 / 2, r^3 / 3, \cdot, r^k/k] \f$
+     */
+    inline void computeVInto(SplineOrderVectorJet &v) const;
+
+    /**
+     * @brief compute the time derivative of the local Bi vector and save into
+     * ret, T means template. If BCumulative is true, then the time derivatives
+     * of the cumulative Bi vector will be computed. Otherwise, the time
+     * derivatives of the ordinary Bi vector will be computed.
+     * @param[out] ret
+     */
+    template <bool BCumulative>
+    inline void computeLocalBiIntoT(SplineOrderVectorJet &ret,
+                                    int derivativeOrder) const;
+    template <bool BCumulative>
+    inline const SplineOrderVectorJet getLocalBiT(int derivativeOrder = 0) const;
   };
 
   template <typename ScalarJet, int IMaximalDerivativeOrder>
   inline typename internal::get_evaluator_jet<spline_t, ScalarJet, IMaximalDerivativeOrder>::type
       getEvaluatorJetAt(
-          const ScalarJet &t, ScalarJet const *const *parameters = NULL,
+          const ScalarJet &t, ScalarJet const *const *parameters,
           SegmentConstIterator firstUsedSegment = SegmentConstIterator(),
           int numVertices = 0) const;
 

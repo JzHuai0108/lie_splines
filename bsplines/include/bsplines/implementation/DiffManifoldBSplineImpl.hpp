@@ -810,18 +810,65 @@ _CLASS::getSegmentIterator(const time_t &t) const {
 }
 
 _TEMPLATE
-inline typename _CLASS::time_t
+inline std::pair<typename _CLASS::time_t, bool>
 _CLASS::clampTime(const time_t &t) const {
-  return t < _begin.getKnot() ? _begin.getKnot() : t > _end.getKnot() ? _end.getKnot() : t;
+  time_t val;
+  bool valid = true;
+  if (t < _begin.getKnot()) {
+    val = _begin.getKnot();
+    valid = false;
+  } else if (t > _end.getKnot()) {
+    val = _end.getKnot();
+    valid = false;
+  } else {
+    val = t;
+  }
+  return std::make_pair(val, valid);
 }
 
 _TEMPLATE
 template <typename time_t_jet>
-inline time_t_jet
+inline typename _CLASS::SegmentConstIterator
+_CLASS::getSegmentIteratorJet(const time_t_jet &t) const {
+  SegmentMapIterator ub;
+  time_t_jet mintime(TTimePolicy::getTimeAsDouble(getMinTime()));
+  SM_ASSERT_GE(Exception, t, mintime,
+               "The time is less then the spline's minimum time :"
+                   << t << " < " << mintime);
+  time_t_jet maxtime(TTimePolicy::getTimeAsDouble(getMaxTime()));
+  SM_ASSERT_LE(Exception, t, maxtime,
+               "The time is greater than the spline's maximum time :"
+                   << t << " > " << maxtime);
+  if (t == maxtime) {
+    // TODO discuss
+    // This is a special case to allow us to evaluate the spline at the boundary
+    // of the interval. This is not strictly correct but it will be useful when
+    // we start doing estimation and defining knots at our measurement times.
+    ub = _end;
+  } else {
+    ub = _segments->template upper_bound_jet<SegmentMapIterator>(t);
+  }
+  return --ub;
+}
+
+_TEMPLATE
+template <typename time_t_jet>
+inline std::pair<time_t_jet, bool>
 _CLASS::clampTimeJet(const time_t_jet &t) const {
   time_t_jet beginTime(TTimePolicy::getTimeAsDouble(_begin.getKnot()));
   time_t_jet endTime(TTimePolicy::getTimeAsDouble(_end.getKnot()));
-  return t < beginTime ? beginTime : t > endTime ? endTime : t;
+  time_t_jet val;
+  bool valid = true;
+  if (t < beginTime) {
+    val = beginTime;
+    valid = false;
+  } else if (t > endTime) {
+    val = endTime;
+    valid = false;
+  } else {
+    val = t;
+  }
+  return std::make_pair(val, valid);
 }
 
 _TEMPLATE
@@ -1248,7 +1295,6 @@ _CLASS::getEvaluatorAt(const time_t &t, typename _CLASS::scalar_t const *const *
       this->getDerived(), t, parameters, firstUsedSegment, numVertices);
 }
 
-
 _TEMPLATE
 template <typename ScalarJet, int IMaximalDerivativeOrder>
 _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::EvaluatorJet(const spline_t &spline,
@@ -1257,45 +1303,289 @@ _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::EvaluatorJet(const spl
                                                       SegmentConstIterator firstUsedSegment,
                                                       int numVertices)
     : internal::AssertInitializedSpline<spline_t>(spline),
-      // _tmp(static_cast<int>(spline.getSplineOrder())), _spline(spline), _t(t),
-      // _ti(spline.getSegmentIterator(t)),
-      // _firstRelevantControlVertexIt(spline.getFirstRelevantSegmentByLast(_ti)),
-      // _end(internal::getMovedIterator(_ti, spline.getAbsoluteEnd(), 1)),
-      // _segmentLength(spline.computeSegmentLength(_ti)),
-      // _positionInSegment(computeDuration(_ti.getKnot(), t)),
-      // _relativePositionInSegment(
-      //     ((duration_t)(_segmentLength) == (duration_t)(TTimePolicy::getZero()))
-      //         ? 0
-      //         : divideDurations(_positionInSegment, _segmentLength)),
-      _parameters(parameters) {
-      // _firstUsedBlock(parameters ? std::distance(firstUsedSegment, _firstRelevantControlVertexIt) : -1),
-      // _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1),
-      // _numVertexInParameters(numVertices) {
-  // if (parameters) {
-  //   std::stringstream ss;
-  //   ss << "First used parameter block " << _firstUsedBlock << " not in parameters!";
-  //   SM_ASSERT_GE(Exception, _firstUsedBlock, 0, ss.str());
+      _tmp(static_cast<int>(spline.getSplineOrder())), _spline(spline), _t(t),
+      _ti(spline.getSegmentIteratorJet(t)),
+      _firstRelevantControlVertexIt(spline.getFirstRelevantSegmentByLast(_ti)),
+      _end(internal::getMovedIterator(_ti, spline.getAbsoluteEnd(), 1)),
+      _segmentLength(spline.computeSegmentLength(_ti)),
+      _positionInSegment(t - ScalarJet(TTimePolicy::getTimeAsDouble(_ti.getKnot()))),
+      _relativePositionInSegment(
+          ((duration_t)(_segmentLength) == (duration_t)(TTimePolicy::getZero()))
+              ? ScalarJet(0)
+              : _positionInSegment / ScalarJet(TTimePolicy::getTimeAsDouble(_segmentLength))),
+      _parameters(parameters),
+      _firstUsedBlock(parameters ? std::distance(firstUsedSegment, _firstRelevantControlVertexIt) : -1),
+      _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1),
+      _numVertexInParameters(numVertices) {
+  if (parameters) {
+    std::stringstream ss;
+    ss << "First used parameter block " << _firstUsedBlock << " not in parameters!";
+    SM_ASSERT_GE(Exception, _firstUsedBlock, 0, ss.str());
 
-  //   ss << "Last used parameter block " << _lastUsedBlock << " not in parameters!";
-  //   SM_ASSERT_GE(Exception, _lastUsedBlock, 0, ss.str());
-  //   SM_ASSERT_GT(Exception, numVertices, _lastUsedBlock, ss.str());
-  // }
-  const auto splineOrder = spline.getSplineOrder();
+    ss << "Last used parameter block " << _lastUsedBlock << " not in parameters!";
+    SM_ASSERT_GE(Exception, _lastUsedBlock, 0, ss.str());
+    SM_ASSERT_GT(Exception, numVertices, _lastUsedBlock, ss.str());
+  }
+  const auto splineOrder = _spline.getSplineOrder();
   // TODO optimize : set cache while calculating the u
-  // for (int derivativeOrder = 0; derivativeOrder < NumberOfPreparedDerivatives;
-  //      derivativeOrder++) {
-  //   SplineOrderVector &lBi = _localBi[derivativeOrder];
-  //   if (splineOrder.isDynamic())
-  //     lBi.resize(splineOrder);
-  //   computeLocalBiIntoT<NeedsCumulativeBasisMatrices>(lBi, derivativeOrder);
-  // }
+  for (int derivativeOrder = 0; derivativeOrder < NumberOfPreparedDerivatives;
+       derivativeOrder++) {
+    SplineOrderVectorJet &lBi = _localBi[derivativeOrder];
+    if (splineOrder.isDynamic())
+      lBi.resize(splineOrder);
+    computeLocalBiIntoT<NeedsCumulativeBasisMatrices>(lBi, derivativeOrder);
+  }
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline std::shared_ptr<VertexRange<ScalarJet>>
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getRange() const {
+    return std::shared_ptr<VertexRange<ScalarJet>>(
+        new ParameterRange<ScalarJet>(_parameters, _firstUsedBlock, _lastUsedBlock, _spline.getPointSize()));
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::SegmentConstIterator
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getFirstRelevantSegmentIterator()
+    const {
+  return _firstRelevantControlVertexIt;
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::SegmentConstIterator
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getLastRelevantSegmentIterator()
+    const {
+  return _ti;
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::SegmentConstIterator
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::end() const {
+  return _end;
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline void _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::computeLocalBiInto(
+    SplineOrderVectorJet &ret, int derivativeOrder) const {
+  SplineOrderVectorJet u(static_cast<int>(_spline.getSplineOrder()));
+  computeUInto(derivativeOrder, u);
+  const basis_matrix_t &bm = _ti->getBasisMatrix();
+  basis_matrix_jet bjet = bm.template cast<ScalarJet>();
+  fastMultiplyAtransposedTimesBInto(bjet, u, ret);
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline void
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::computeLocalCumulativeBiInto(
+    SplineOrderVectorJet &ret, int derivativeOrder) const {
+  computeLocalBiInto(ret, derivativeOrder);
+  computeLocalCumulativeBiInto(ret, ret, derivativeOrder, true);
+}
+
+// TODO implement cumulative basis matrix
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline void
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::computeLocalCumulativeBiInto(
+    const SplineOrderVectorJet &localBi, SplineOrderVectorJet &ret,
+    int derivativeOrder, bool argumentsAreTheSame) const {
+  // TODO assert derivability at the knots of given derivative order
+  ret[0] = derivativeOrder == 0 ? ScalarJet(1.0)
+                                : ScalarJet(0.0); // the sum of splineOrder many successive
+                                       // spline basis functions is always 1
+  int maxIndex = _spline.getSplineOrder() - 1;
+  for (int i = 1; i <= maxIndex; i++) {
+    ScalarJet sum(0);
+    for (int j = maxIndex; j > i; j--)
+      sum += localBi[j];
+    if (argumentsAreTheSame)
+      ret[i] += sum;
+    else
+      ret[i] = localBi[i] + sum;
+  }
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline int
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::dmul(int i,
+                                                 int derivativeOrder) const {
+  if (derivativeOrder == 0)
+    return 1;
+  else if (derivativeOrder == 1)
+    return i;
+  else
+    return i * dmul(i - 1, derivativeOrder - 1);
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline void _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::computeUInto(
+    int derivativeOrder, SplineOrderVectorJet &u) const {
+  if (_segmentLength > TTimePolicy::getZero()) {
+    ScalarJet multiplier(1.0 / pow(getDurationAsDouble(_segmentLength), derivativeOrder));
+    ScalarJet uu(1.0);
+    int i = 0;
+    for (; i < derivativeOrder; i++) {
+      u[i] = ScalarJet(0);
+    }
+    for (int n = _spline.getSplineOrder(); i < n; i++) {
+      u(i) = multiplier * uu * ScalarJet(dmul(i, derivativeOrder));
+      uu = uu * _relativePositionInSegment;
+    }
+  } else {
+    u.setZero(_spline.getSplineOrder());
+  }
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline void _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::computeVInto(
+    SplineOrderVectorJet &v) const {
+  if (_segmentLength > TTimePolicy::getZero()) {
+    ScalarJet du = getRelativePositionInSegment();
+    for (int i = 0, n = _spline.getSplineOrder(); i < n; i++) {
+      v(i) = du / (i + 1.0);
+      du *= getRelativePositionInSegment();
+    }
+  } else {
+    v.setZero(_spline.getSplineOrder());
+  }
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+template <bool BCumulative>
+inline void _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::computeLocalBiIntoT(
+    SplineOrderVectorJet &ret, int derivativeOrder) const {
+  if (BCumulative)
+    computeLocalCumulativeBiInto(ret, derivativeOrder);
+  else
+    computeLocalBiInto(ret, derivativeOrder);
+}
+
+// TODO(huberya): think about how to make caching thread save and reenable it
+// actually I'm not even sure if caching was working before
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+template <bool BCumulative>
+inline const typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::SplineOrderVectorJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getLocalBiT(
+    int derivativeOrder) const {
+  SM_ASSERT_GE_DBG(Exception, derivativeOrder, 0, "");
+  const auto splineOrder = _spline.getSplineOrder();
+
+  if (NeedsCumulativeBasisMatrices == BCumulative &&
+      derivativeOrder < NumberOfPreparedDerivatives) {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warray-bounds"
+    return _localBi[derivativeOrder];
+#pragma GCC diagnostic pop
+  } else {
+    if (derivativeOrder >= splineOrder) {
+      return SplineOrderVectorJet::Zero(splineOrder);
+    } else {
+      SplineOrderVectorJet tmp(static_cast<int>(_spline.getSplineOrder()));
+      computeLocalBiIntoT<BCumulative>(tmp, derivativeOrder);
+      return tmp;
+    }
+  }
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline void _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::computeLocalViInto(
+    SplineOrderVectorJet &localVi) const {
+  SplineOrderVectorJet v(static_cast<int>(_spline.getSplineOrder()));
+  computeVInto(v);
+  const basis_matrix_t &bm = _ti->second.getBasisMatrix();
+  basis_matrix_jet bjet = bm.template cast<ScalarJet>();
+  fastMultiplyAtransposedTimesBInto(bjet, v, localVi);
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline const typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::SplineOrderVectorJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getLocalBi(
+    int derivativeOrder) const {
+  return getLocalBiT<false>(derivativeOrder);
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline const typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::SplineOrderVectorJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getLocalCumulativeBi(
+    int derivativeOrder) const {
+  return getLocalBiT<true>(derivativeOrder);
 }
 
 _TEMPLATE
 template <typename ScalarJet, int IMaximalDerivativeOrder>
 inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::PointJet
 _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::eval() const {
-  return Eigen::Map<const PointJet>(_parameters[0]);
+  return evalGeneric();
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+inline typename _CLASS::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::PointJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::evalGeneric() const {
+  static_assert(_CLASS::spline_t::manifold_t::getCanonicalConnection() ==
+                    ::manifolds::CanonicalConnection::LEFT,
+                "Only Lie groups with canonical left multiplications are "
+                "supported here, yet.");
+  const SplineOrderVectorJet &cumulativeBi = getLocalCumulativeBi();
+  auto range = this->getRange();
+  const ScalarJet *lastControlVertex_t = range->front();
+
+  PointJet p = Eigen::Map<const PointJet>(lastControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
+  TangentVectorJet vec;
+
+  auto manifold = _spline.getManifold().template cast<ScalarJet>();
+
+  for (int i = 1, n = _spline.getSplineOrder(); i < n; i++) {
+    const ScalarJet *nextControlVertex_t = range->next();
+
+    Eigen::Map<const PointJet> last(lastControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
+    Eigen::Map<const PointJet> next(nextControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
+    manifold.logInto(last, next, vec);
+
+    lastControlVertex_t = nextControlVertex_t;
+    ScalarJet d = cumulativeBi[i];
+    if (d == ScalarJet(0.0))
+      continue;
+    manifold.scaleVectorInPlace(vec, d);
+    manifold.expInto(p, vec, p);
+  }
+  return p;
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+const typename _CLASS::duration_t
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getSegmentLength() const {
+  return _segmentLength;
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+ScalarJet
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getRelativePositionInSegment()
+    const {
+  return _relativePositionInSegment;
+}
+
+_TEMPLATE
+template <typename ScalarJet, int IMaximalDerivativeOrder>
+const typename _CLASS::spline_t &
+_CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::getSpline() const {
+  return _spline;
 }
 
 _TEMPLATE

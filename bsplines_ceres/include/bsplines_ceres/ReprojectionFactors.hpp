@@ -267,7 +267,9 @@ public:
         parameters[numRotationControlPoints_+numTranslationControlPoints_][0];
     typename TTimePolicy::duration_t onesec = TTimePolicy::getOne();
     typename TTimePolicy::duration_t timeDelayNs = timeDelay * onesec;
-    auto clampedTime = spline_.clampTime(measurementTime_ + timeDelayNs);
+    auto result = spline_.clampTime(measurementTime_ + timeDelayNs);
+    auto clampedTime = result.first;
+    auto validTime = result.second;
     auto evaluatorR = spline_.template getEvaluatorAt<2>(
         clampedTime, parameters, firstVertexItSO3_, numRotationControlPoints_);
     auto evaluatorT = euspline_.template getEvaluatorAt<2>(
@@ -424,7 +426,10 @@ public:
       //jacs for the timeDelay
       /*if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,1>> jTi(jacobians[i]);
-          jTi = squareRootinformation * d_proj_d_p3d * (R_CB * winv.transpose() * R_BW * p_BX_W - R_CB * R_BW * vel);
+          if (validTime)
+            jTi = squareRootinformation * d_proj_d_p3d * (R_CB * winv.transpose() * R_BW * p_BX_W - R_CB * R_BW * vel);
+          else
+            jTi.setZero();
       }*/
       i++;
 

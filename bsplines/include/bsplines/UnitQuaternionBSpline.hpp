@@ -10,6 +10,7 @@
 
 #include "DiffManifoldBSpline.hpp"
 #include "manifolds/UnitQuaternionManifold.hpp"
+#include "port.h"
 
 namespace bsplines {
 template <typename TDiffManifoldConfiguration =
@@ -51,10 +52,13 @@ struct DiffManifoldBSplineTraits<UnitQuaternionBSplineConfiguration<
  * cumulative B spline with underlying JPL unit quaternion represents rotations
  * from a local frame L to a global frame G, i.e., q(t) represent q_GL, a point
  * in G \f$ p_G = q_GL.rotate(p_L) \f$.
+ * 
+ * The quaternion layout is [x, y, z, w] in JPL convention.
+ * The error \f$ \epsilon \f$ of the rotation matrix \f$ R_{GL} \f$ is defined as \f$ R_{GL} = \delta \epsilon \hat{R}_{GL} \f$.
  */
 template <typename TDiffManifoldConfiguration, int ISplineOrder,
           typename TTimePolicy, typename TConfigurationDerived>
-class DiffManifoldBSpline<
+class DEPRECATED_WITH_MSG("Use SO3BSpline instead.") DiffManifoldBSpline<
     UnitQuaternionBSplineConfiguration<TDiffManifoldConfiguration, ISplineOrder,
                                        TTimePolicy>,
     TConfigurationDerived>

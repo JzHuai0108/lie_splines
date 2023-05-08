@@ -48,9 +48,15 @@ public:
   typedef typename Types::dmatrix_t dmatrix_t;
   typedef typename Types::dmatrix_transposed_t dmatrix_transposed_t;
   typedef typename Types::dmatrix_point2point_t dmatrix_point2point_t;
+  using parent_t::_configuration;
 
   DiffManifold(configuration_t configuration) : parent_t(configuration){};
   DiffManifold() : parent_t(configuration_t()){};
+  template <typename ScalarJet>
+  DiffManifold<SO3ManifoldConf<ScalarJet>, SO3ManifoldConf<ScalarJet>> cast() const {
+     SO3ManifoldConf<ScalarJet> config;
+     return DiffManifold<SO3ManifoldConf<ScalarJet>, SO3ManifoldConf<ScalarJet>>(config);
+  }
 
   static const dmatrix_t &V();
   static Eigen::Matrix3d S(const tangent_vector_t &vec);

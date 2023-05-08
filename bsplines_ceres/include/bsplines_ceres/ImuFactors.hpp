@@ -67,7 +67,9 @@ public:
      */
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                   TScalar **jacobians) const final{
-        auto clampedTime = spline_.clampTime(measurementTime_);
+        auto result = spline_.clampTime(measurementTime_);
+        auto clampedTime = result.first;
+        auto validTime = result.second;
         auto evaluatorR = spline_.template getEvaluatorAt<3>(clampedTime,parameters,firstVertexItSO3_,numRotationControlPoints_);
         auto evaluatorT = euspline_.template getEvaluatorAt<3>(clampedTime,parameters+numRotationControlPoints_,firstVertexItEu_,numTranslationControlPoints_);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(clampedTime,parameters+numTranslationControlPoints_+numRotationControlPoints_,firstVertexItBias_,numBiasControlPoints_);
@@ -187,9 +189,13 @@ public:
             // timeDelay jac
             /*if(jacobians[i]){
                 Eigen::Map<Eigen::Matrix<TScalar,3,1>> JTi(jacobians[i]);
-                //JTi = w * (a_wb - g);
-                JTi = R_WB.transpose() * jerk;
-                std::cout << JTi << std::endl;
+                if (validTime) {
+                    //JTi = w * (a_wb - g);
+                    JTi = R_WB.transpose() * jerk;
+                    std::cout << JTi << std::endl;
+                } else {
+                    JTi.setZero();
+                }
             }*/
         }
         return true;
@@ -258,7 +264,9 @@ public:
      */
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                   TScalar **jacobians) const final{
-        auto clampedTime = spline_.clampTime(measurementTime_);
+        auto result = spline_.clampTime(measurementTime_);
+        auto clampedTime = result.first;
+        auto validTime = result.second;
         auto evaluatorR = spline_.template getEvaluatorAt<3>(clampedTime,parameters,firstVertexItSO3_,numRotationControlPoints_);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(clampedTime,parameters+numRotationControlPoints_,firstVertexItBias_,numBiasControlPoints_);
         typename biaspline::point_t gyro_bias = evaluatorB.eval();
@@ -330,10 +338,13 @@ public:
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2, "wrong i in gyrofactor ");
 
             // timeDelay jac
-            /*if(jacobians[i]){
+            /* if(jacobians[i]){
                 Eigen::Map<Eigen::Matrix<TScalar,3,1>> JTi(jacobians[i]);
-                JTi = angular_acc;
-            }*/
+                if (validTime)
+                    JTi = angular_acc;
+                else
+                    JTi.setZero();
+            } */
         }
         return true;
     }

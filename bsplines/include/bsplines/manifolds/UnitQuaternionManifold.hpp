@@ -9,6 +9,7 @@
 #define UNITQUATERNIONGEOMETRY_HPP_
 
 #include "LieGroup.hpp"
+#include "bsplines/port.h"
 #include <limits>
 
 namespace manifolds {
@@ -28,7 +29,7 @@ struct UnitQuaternionManifoldConf : public LieGroupConf<3, 4, TScalar> {
 };
 
 template <typename TScalar, typename TConfigurationDerived>
-class DiffManifold<UnitQuaternionManifoldConf<TScalar>, TConfigurationDerived>
+class DEPRECATED_WITH_MSG("Use SO3Manifold instead.") DiffManifold<UnitQuaternionManifoldConf<TScalar>, TConfigurationDerived>
     : public DiffManifold<
           typename UnitQuaternionManifoldConf<TScalar>::ParentConf,
           TConfigurationDerived> {

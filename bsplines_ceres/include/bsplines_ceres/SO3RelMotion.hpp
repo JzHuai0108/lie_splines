@@ -71,7 +71,9 @@ public:
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                 TScalar **jacobians) const final {
     TScalar stime = parameters[sensorParameterIndex_][0];
-    auto clampedTime = spline_.clampTime(measurementTime_ + TTimePolicy::getOne() * stime);
+    auto result = spline_.clampTime(measurementTime_ + TTimePolicy::getOne() * stime);
+    auto clampedTime = result.first;
+    bool validTime = result.second;
     auto evaluator = spline_.template getEvaluatorAt<2>(
         clampedTime, parameters, firstVertexIt_, sensorParameterIndex_);
     Eigen::Vector3d p = evaluator.eval();
@@ -113,7 +115,10 @@ public:
 
       if (jacobians[i]) {
         Eigen::Map<Eigen::Matrix<TScalar, 3, 1>> j(jacobians[i]);
-        j = vel;
+        if (validTime)
+          j = vel;
+        else
+          j.setZero();
       }
     }
     return true;
@@ -127,10 +132,9 @@ public:
     // Since EvaluatorJet is metadata and the raw data is already in JScalar, there is no need to cast the control point data in the spline.
     JScalar stime(parameters[sensorParameterIndex_][0]);
     JScalar mtime(TTimePolicy::getTimeAsDouble(measurementTime_));
-    JScalar clampedTime = spline_.template clampTimeJet(mtime + stime);
+    auto result = spline_.template clampTimeJet(mtime + stime);
+    JScalar clampedTime = result.first;
 
-    // First implement a small version of the EvaluatorJet class to accomplish preliminary functions of the Evaluator
-    // to test the feasibility of this approach.
     auto evaluator = spline_.template getEvaluatorJetAt<JScalar, 2>(
         clampedTime, parameters, firstVertexIt_, sensorParameterIndex_);
     Eigen::Matrix<JScalar, 3, 1> p = evaluator.eval();

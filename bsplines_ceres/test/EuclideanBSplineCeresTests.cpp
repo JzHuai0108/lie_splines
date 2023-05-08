@@ -35,8 +35,11 @@ void addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
                        const Eigen::Vector3d &pW) {
   PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
   spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
-  spline_time_t beginTime = spline.clampTime(measurementTime - buffer);
-  spline_time_t endTime = spline.clampTime(measurementTime + buffer);
+  auto resb = spline.clampTime(measurementTime - buffer);
+  spline_time_t beginTime = resb.first;
+
+  auto rese = spline.clampTime(measurementTime + buffer);
+  spline_time_t endTime = rese.first;
 
   TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
   TestSpline::SegmentIterator firstRelevantControlVertexIt(
@@ -80,8 +83,10 @@ void addPositionMeasurementAD(ceres::Problem &problem, TestSpline &spline,
                        const Eigen::Vector3d &pW) {  
   PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
   spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
-  spline_time_t beginTime = spline.clampTime(measurementTime - buffer);
-  spline_time_t endTime = spline.clampTime(measurementTime + buffer);
+  auto resb = spline.clampTime(measurementTime - buffer);
+  spline_time_t beginTime = resb.first;
+  auto rese = spline.clampTime(measurementTime + buffer);
+  spline_time_t endTime = rese.first;
 
   TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
   TestSpline::SegmentIterator firstRelevantControlVertexIt(
@@ -117,8 +122,34 @@ void addPositionMeasurementAD(ceres::Problem &problem, TestSpline &spline,
     for (int i = 0; i < totalVertices + 1; ++i) {
       jacPointers[i] = jacs[i].data();
     }
+    // For easy coding, we use a 3x3 matrix to hold the last Jacobian of size 3x1.
+    // As such, we'd better set its extra values zero.
+    jacs[totalVertices].setZero();
     pp->Evaluate(&vec[0], residual.data(), jacPointers.data());
-    std::cout << "initial residual " << residual.transpose() << std::endl;
+
+    Eigen::VectorXd residualAD;
+    residualAD.setZero(3);
+
+    std::vector<
+        Eigen::Matrix<double, 3, 3, Eigen::RowMajor>,
+        Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>>
+        jacADs(totalVertices + 1);
+    std::vector<double *> jacADPointers(totalVertices + 1);
+    for (int i = 0; i < totalVertices + 1; ++i) {
+      jacADPointers[i] = jacADs[i].data();
+    }
+    jacADs[totalVertices].setZero();
+    cost_function->Evaluate(&vec[0], residualAD.data(), jacADPointers.data());
+    EXPECT_LT((residual - residualAD).lpNorm<Eigen::Infinity>(), 1e-5) << 
+        "Residual " << residual.transpose() << " ResidualAD " << residualAD.transpose();
+    for (int i = 0; i < totalVertices + 1; ++i) {
+      EXPECT_LT((jacADs[i] - jacs[i]).lpNorm<Eigen::Infinity>(), 1e-5) <<
+          i << "\njac\n" << jacs[i] << "\njacAD\n" << jacADs[i] << "\nnum param blocks " 
+          << totalVertices + 1 << " num residual blocks " << problem.NumResidualBlocks()
+          << " meas time " << measurementTime << "\n"
+          << "begin time " << beginTime << " end time " << endTime << "\n"
+          << "spline min time " << spline.getMinTime() << " spline max time " << spline.getMaxTime() << "\n";
+    }
   }
 }
 } // namespace
@@ -231,7 +262,7 @@ void testTimeOffsetCalibration(bool autodiff) {
         interpolationPointsV[i]);
     }
   }
-  std::cout << "Start optimizing with autodiff ? " << autodiff << "." << std::endl;
+  std::cout << "Start optimizing with autodiff? " << autodiff << "." << std::endl;
   optimize(problem);
   std::cout << "Expected time offset: " << timeOffsetRef << std::endl;
   std::cout << "Initial time offset: " << timeOffsetInit << std::endl;

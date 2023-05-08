@@ -58,6 +58,12 @@ struct DiffManifoldBSplineTraits<SO3BSplineConfiguration<
  * group member \f$ X(t) \f$ is defined to be \f$ \frac{df(X(t)))}{dt} =
  * \frac{df(Exp(\delta) X(t))}{dt}\Bigg|_{\delta = 0} \f$ \f$ \frac{df(X(t)))}{d
  * X(t)} = \frac{df(Exp(\delta) X(t))}{d\delta}\Bigg|_{\delta = 0} \f$
+ * 
+ * The quaternion layout is [x, y, z, w] in Hamilton convention.
+ * The error \f$ \epsilon \f$ of the rotation matrix \f$ R_{GL} \f$ is defined as \f$ R_{GL} = \delta \epsilon \hat{R}_{GL} \f$.
+ * The same error convention is used in 
+ * [Ceres::QuaternionManifold](https://ceres-solver.googlesource.com/ceres-solver/+/master/internal/ceres/manifold.cc#L31-L32)
+ * 
  */
 template <typename TDiffManifoldConfiguration, int ISplineOrder,
           typename TTimePolicy, typename TConfigurationDerived>
@@ -347,11 +353,11 @@ template <typename ScalarJet, int IMaximalDerivativeOrder>
   public:
     typedef typename Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> PointJet;
     typedef typename Eigen::Matrix<ScalarJet, parent_t::Dimension, 1> TangentVectorJet;
+    typedef Eigen::Matrix<ScalarJet, parent_t::SplineOrder, 1> SplineOrderVectorJet;
     typedef typename parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> parent_evaluator_jet;
-    using parent_evaluator_jet::_parameters;
 
     EvaluatorJet(const spline_t &spline, const ScalarJet &t,
-              ScalarJet const *const *parameters = NULL,
+              ScalarJet const *const *parameters,
               typename parent_t::SegmentConstIterator firstUsedSegment =
                   typename parent_t::SegmentConstIterator(),
               int numVertices = 0);
@@ -387,7 +393,7 @@ template <typename ScalarJet, int IMaximalDerivativeOrder>
 
   template <typename ScalarJet, int IMaximalDerivativeOrder>
   inline EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>
-  getEvaluatorJetAt(const ScalarJet &t, ScalarJet const *const *parameters = NULL,
+  getEvaluatorJetAt(const ScalarJet &t, ScalarJet const *const *parameters,
                  typename parent_t::SegmentConstIterator firstUsedSegment =
                      typename parent_t::SegmentConstIterator(),
                  int numVertices = 0) const {

@@ -134,7 +134,7 @@ public:
     typedef typename Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> PointJet;
     typedef typename parent_t::template EvaluatorJet<ScalarJet, IMaximalDerivativeOrder> parent_evaluator_jet;
     EvaluatorJet(const spline_t &spline, const ScalarJet &t,
-              ScalarJet const *const *parameters = NULL,
+              ScalarJet const *const *parameters,
               typename parent_t::SegmentConstIterator firstUsedSegment =
                   typename parent_t::SegmentConstIterator(),
               int numVertices = 0);
@@ -155,7 +155,7 @@ public:
 
   template <typename ScalarJet, int IMaximalDerivativeOrder>
   inline EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>
-  getEvaluatorJetAt(const ScalarJet &t, ScalarJet const *const *parameters = NULL,
+  getEvaluatorJetAt(const ScalarJet &t, ScalarJet const *const *parameters,
                  typename parent_t::SegmentConstIterator firstUsedSegment =
                      typename parent_t::SegmentConstIterator(),
                  int numVertices = 0) const {
@@ -180,10 +180,10 @@ protected:
       const SegmentMapConstIterator &it, const TCoefficientVector &coefficients,
       point_t &result);
 
-  template <typename TCoefficientVector>
+  template <typename TCoefficientVector, typename ScalarJet = scalar_t>
   inline static void computeControlVertexSequenceLinearCombinationInto(
-      std::shared_ptr<VertexRange<scalar_t>> range, const TCoefficientVector &coefficients,
-      point_t &result);
+      std::shared_ptr<VertexRange<ScalarJet>> range, const TCoefficientVector &coefficients,
+      Eigen::Matrix<ScalarJet, parent_t::PointSize, 1> &result);
 
   template <int IMaximalDerivativeOrder> friend class Evaluator;
 };

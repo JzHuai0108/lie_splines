@@ -45,10 +45,19 @@ public:
   typedef typename Types::dmatrix_t dmatrix_t;
   typedef typename Types::dmatrix_transposed_t dmatrix_transposed_t;
   typedef typename Types::dmatrix_point2point_t dmatrix_point2point_t;
+  using parent_t::_configuration;
 
   DiffManifold(configuration_t configuration) : parent_t(configuration) {}
   DiffManifold(int dimension = configuration_t::Dimension::VALUE)
       : parent_t(configuration_t(dimension)) {}
+
+  template <typename ScalarJet>
+  DiffManifold<EuclideanSpaceConf<IDimension, ScalarJet>,
+  EuclideanSpaceConf<IDimension, ScalarJet>> cast() const {
+    EuclideanSpaceConf<IDimension, ScalarJet> config(_configuration.getDimension());
+    return DiffManifold<EuclideanSpaceConf<IDimension, ScalarJet>,
+        EuclideanSpaceConf<IDimension, ScalarJet>>(config);
+  }
 
   inline void getIdentityInto(point_t &pt) const;
   inline void randomizePoint(point_t &pt) const;

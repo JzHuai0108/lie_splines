@@ -144,16 +144,20 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
                                       splineR, splineT,distortionModel));
   // consider the time delay of the sensor
   spline_duration_t buffer(0.05e9);
-  spline_time_t beginTimeR = splineR.clampTime(measurementTime - buffer);
-  spline_time_t endTimeR = splineR.clampTime(measurementTime + buffer);
+  auto resb = splineR.clampTime(measurementTime - buffer);
+  spline_time_t beginTimeR = resb.first;
+  auto rese = splineR.clampTime(measurementTime + buffer);
+  spline_time_t endTimeR = rese.first;
   TestSplineSO3::SegmentIterator tiR =
       splineR.getSegmentIterator(beginTimeR);
   TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
       splineR.getFirstRelevantSegmentByLast(tiR));
   tiR = splineR.getSegmentIterator(endTimeR);
 
-  spline_time_t beginTimeT = splineT.clampTime(measurementTime - buffer);
-  spline_time_t endTimeT = splineT.clampTime(measurementTime + buffer);
+  auto restb = splineT.clampTime(measurementTime - buffer);
+  spline_time_t beginTimeT = restb.first;
+  auto reste = splineT.clampTime(measurementTime + buffer);
+  spline_time_t endTimeT = reste.first;
   TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(beginTimeT);
   TestSpline::SegmentIterator firstRelevantControlVertexItT(
       splineT.getFirstRelevantSegmentByLast(tiT));
