@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 2.8.3)
+project(bsplines_ceres)
+
+find_package(catkin_simple REQUIRED)
+
+catkin_simple(ALL_DEPS_REQUIRED)
+
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
+if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
+  # deprecated-register warnings are cause by old Eigen versions
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-deprecated-register")
+endif()
+
+# enable C++11 support
+if(CMAKE_VERSION VERSION_LESS "3.1")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
+else()
+  set(CMAKE_CXX_STANDARD 14)
+endif()
+
+cs_add_library(${PROJECT_NAME} 
+  src/SO3RelMotion.cpp
+  src/derivedLinePatterns.cpp
+  src/CsvReader.cpp
+  src/VimapContainer.cpp
+)
+
+cs_add_executable(sample_imu
+  src/SampleImu.cpp)
+target_link_libraries(sample_imu ${PROJECT_NAME})
+
+include(./cmake/sanitizers.cmake)
+
+if(CATKIN_ENABLE_TESTING)
+  catkin_add_gtest(${PROJECT_NAME}_tests
+    test/EuclideanBSplineCeresTests.cpp
+    test/ReprojectionErrorTests.cpp
+    test/test_main.cpp
+    test/OutDensePosesTests.cpp
+  )
+  if(TARGET ${PROJECT_NAME}_tests)
+    target_link_libraries(${PROJECT_NAME}_tests ${PROJECT_NAME} glog)
+  endif()
+endif()
+cs_install()
+cs_export()
