@@ -10,6 +10,7 @@
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines_ceres/ImuFactors.hpp>
 #include <bsplines_ceres/ReprojectionFactors.hpp>
+#include <bsplines_ceres/RotationManifold.h>
 #include <sm/eigen/NumericalDiff.hpp>
 #include <cmath>
 #include <unordered_map>
@@ -429,7 +430,7 @@ void initNonUniformSpline(const std::vector<time_t> &times,std::vector<time_t> s
     std::cout<<"Nonuniform spline initializition done!"<<std::endl;
 }
 
-void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, bsplines::RotationLocalParamization *so3manifold,
+void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, ceres::RotationManifold *so3manifold,
                          TestSpline &splineT) {
   int count = 0;
   for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
@@ -733,8 +734,8 @@ void uniformVisualOptimization(const std::string &folder,const std::string& para
   initUniformSpline(times, tempR, tempT, numberOfSegments, splineR, splineT);
   ceres::Problem problem;
   double sensorDelay = 0.0;
-  bsplines::RotationLocalParamization *so3manifold =
-      new bsplines::RotationLocalParamization();
+  ceres::RotationManifold *so3manifold =
+      new ceres::RotationManifold();
   addParameterBlocks(problem, splineR, so3manifold, splineT);
 
   Eigen::Matrix<double, 3, 3> R_CB_left;
@@ -786,8 +787,8 @@ void nonuniformVisualOptimization(const std::string &folder,const std::string &p
 
     ceres::Problem problem;
     double sensorDelay = 0;
-    bsplines::RotationLocalParamization *so3manifold =
-        new bsplines::RotationLocalParamization();
+    ceres::RotationManifold *so3manifold =
+        new ceres::RotationManifold();
     addParameterBlocks(problem, splineR, so3manifold, splineT);
     Eigen::Matrix<double, 3, 3> R_CB_left;
     Eigen::Matrix<double, 3, 1> p_CB_left;
@@ -884,8 +885,8 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   double sensorDelayCamera = 0.03;
   int distortionModel = 1;
   bool hasImu = true;
-  bsplines::RotationLocalParamization *so3manifold =
-      new bsplines::RotationLocalParamization();
+  ceres::RotationManifold *so3manifold =
+      new ceres::RotationManifold();
   addParameterBlocks(problem, splineR, so3manifold, splineT);
   Eigen::Matrix<double, 3, 3> R_CB_left;
   Eigen::Matrix<double, 3, 1> p_CB_left;
@@ -982,8 +983,8 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   double sensorDelayCamera = 0.05;
   int distortionModel = 1;
   bool hasImu = true;
-  bsplines::RotationLocalParamization *so3manifold =
-      new bsplines::RotationLocalParamization();
+  ceres::RotationManifold *so3manifold =
+      new ceres::RotationManifold();
   addParameterBlocks(problem, splineR, so3manifold, splineT);
   Eigen::Matrix<double, 3, 3> R_CB_left;
   Eigen::Matrix<double, 3, 1> p_CB_left;

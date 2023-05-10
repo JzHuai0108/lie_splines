@@ -218,6 +218,13 @@ void testTimeOffsetCalibration(bool autodiff) {
   timesV.reserve(numInterPoints);
   interpolationPointsV.reserve(numInterPoints);
 
+  /*
+   * Problem setup: We have two series of angular rates that has a constant unknown time offset.
+   * One series is used for initializing the R3 spline.
+   * The other is used as angular rate measurements.
+   * In optimization, the control points in the spline are set constant, and
+   * we only optimize for the time offset, by using the angular rate measurements.
+  */
   int knotFreq = 50;
   int numberOfSegments = knotFreq * duration;
   double lambda = 0.1;

@@ -2,6 +2,7 @@
 #include <bsplines_ceres/DensePosesFactors.h>
 #include <bsplines_ceres/ImuFactors.hpp>
 #include <bsplines_ceres/ReprojectionFactors.hpp>
+#include <bsplines_ceres/RotationManifold.h>
 #include <cmath>
 #include <sm/eigen/NumericalDiff.hpp>
 
@@ -604,8 +605,8 @@ TEST(SplineTest, OutDensePoses) {
   ::ceres::Problem problem(problemOptions);
 
   int count = 0;
-  bsplines::RotationLocalParamization *so3manifold =
-      new bsplines::RotationLocalParamization();
+  ceres::RotationManifold *so3manifold =
+      new ceres::RotationManifold();
   for (TestSplineSO3::SegmentIterator iter = splineR.firstRelevantSegment();
        iter != splineR.end(); iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
