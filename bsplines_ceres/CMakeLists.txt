@@ -34,6 +34,7 @@ include(./cmake/sanitizers.cmake)
 if(CATKIN_ENABLE_TESTING)
   catkin_add_gtest(${PROJECT_NAME}_tests
     test/EuclideanBSplineCeresTests.cpp
+    test/SO3BSplineCeresTests.cpp
     test/ReprojectionErrorTests.cpp
     test/test_main.cpp
     test/OutDensePosesTests.cpp
