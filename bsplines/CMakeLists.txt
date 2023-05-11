@@ -21,7 +21,6 @@ endif()
 cs_add_library(${PROJECT_NAME} 
   src/BSpline.cpp
   src/BSplinePose.cpp
-  src/hamilton_quaternion.cpp
 )
 
 if(CATKIN_ENABLE_TESTING)

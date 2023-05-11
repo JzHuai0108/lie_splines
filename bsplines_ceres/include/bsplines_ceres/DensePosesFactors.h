@@ -161,7 +161,7 @@ public:
       evaluatorR.evalJacobian(jacs);
       Eigen::Matrix<TScalar,3,1> vectemp = res;
       vectemp = -vectemp;
-      Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat<TScalar>(vectemp);
+      Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
       Eigen::Matrix<TScalar,3,3> R_measurement_inv = measured_qW_.conjugate().toRotationMatrix();
       Eigen::Matrix<TScalar, 3, 3> preMatrix = -rightInvJ * R_measurement_inv;
       int k = 0;
@@ -386,7 +386,7 @@ public:
             Eigen::Matrix<TScalar,3,3> j;
             Eigen::Matrix<TScalar,3,1> vectemp = res;
             vectemp = -vectemp;
-            Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat<TScalar>(vectemp);
+            Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
             Eigen::Matrix<TScalar,3,3> R_measurement = measured_relrot_.toRotationMatrix();
             Eigen::Matrix<TScalar,3,3> RB_inv = q_WB.conjugate().toRotationMatrix();
             j = -rightInvJ * R_measurement * RB_inv * jacs.template block<3, 3>(0, 3 * k);
@@ -418,7 +418,7 @@ public:
           Eigen::Matrix<TScalar,3,3> j;
           Eigen::Matrix<TScalar,3,1> vectemp = res;
           vectemp = -vectemp;
-          Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat<TScalar>(vectemp);
+          Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
           Eigen::Matrix<TScalar,3,3> R_measurement = measured_relrot_.toRotationMatrix();
           Eigen::Matrix<TScalar,3,3> RB_inv = q_WB.conjugate().toRotationMatrix();
           j = rightInvJ * R_measurement * RB_inv * jacsNext.template block<3, 3>(0, 3 * k);
@@ -433,7 +433,7 @@ public:
              Eigen::Matrix<TScalar,3,3> j;
              Eigen::Matrix<TScalar,3,1> vectemp = res;
              vectemp = -vectemp;
-             Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat<TScalar>(vectemp);
+             Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
              Eigen::Matrix<TScalar,3,3> R_measurement = measured_relrot_.toRotationMatrix();
              Eigen::Matrix<TScalar,3,3> RB_inv = q_WB.conjugate().toRotationMatrix();
              j = rightInvJ * R_measurement * RB_inv * jacsNext.template block<3, 3>(0, 3 * k);

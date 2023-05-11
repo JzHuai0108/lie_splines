@@ -726,7 +726,7 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
 
     geo.logInto(p0, p1, delta_vec[i]);
 
-    Jr_delta_inv[i] = hamilton::logDiffMat<scalar_t>(-delta_vec[i]);
+    Jr_delta_inv[i] = hamilton::logDiffMat(-delta_vec[i]);
     Jr_delta_inv[i] *= hamilton::quat2r(hamilton::quatInv(p1));
 
     tangent_vector_t k_delta = coeff[i + 1] * delta_vec[i];
@@ -794,7 +794,7 @@ void _CLASS::Evaluator<IMaximalDerivativeOrder>::
     Eigen::Map<const point_t> nextCV(nextControlVertex, range->kPointSize, 1);
     geo.logInto(lastCV, nextCV, delta_vec[i]);
 
-    Jr_inv_delta[i] = hamilton::logDiffMat<scalar_t>(-delta_vec[i]);
+    Jr_inv_delta[i] = hamilton::logDiffMat(-delta_vec[i]);
     Jr_inv_delta[i] *= hamilton::quat2r(hamilton::quatInv(nextCV));
 
     tangent_vector_t kdelta = coeff[i + 1] * delta_vec[i];
