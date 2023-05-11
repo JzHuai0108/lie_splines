@@ -1,7 +1,8 @@
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines/EuclideanBSpline.hpp>
 #include <bsplines/NsecTimePolicy.hpp>
-#include "bsplines/SimpleTypeTimePolicy.hpp"
+#include <bsplines/SimpleTypeTimePolicy.hpp>
+#include <bsplines_ceres/TimedRnPrior.h>
 #include <bsplines_ceres/SO3RelMotion.hpp>
 #include <ceres/ceres.h>
 #include <gtest/gtest.h>
@@ -13,8 +14,8 @@ typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE
     TestSpline;
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
-using PositionPriorT =
-    bsplines::PositionPrior<TestSpline::SplineOrder, TestSpline::TimePolicy,
+using TimedRnPriorT =
+    ceres::TimedRnPrior<TestSpline::SplineOrder, TestSpline::TimePolicy,
                             TestSpline::scalar_t>;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
@@ -30,10 +31,10 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
   return summary;
 }
 
-void addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
+void addMeasurement(ceres::Problem &problem, TestSpline &spline,
                        double &sensorDelayEst, spline_time_t measurementTime,
                        const Eigen::Vector3d &pW) {
-  PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
+  TimedRnPriorT *pp(new TimedRnPriorT(measurementTime, pW, spline));
   spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
   auto resb = spline.clampTime(measurementTime - buffer);
   spline_time_t beginTime = resb.first;
@@ -78,10 +79,10 @@ void addPositionMeasurement(ceres::Problem &problem, TestSpline &spline,
   }
 }
 
-void addPositionMeasurementAD(ceres::Problem &problem, TestSpline &spline,
+void addMeasurementAD(ceres::Problem &problem, TestSpline &spline,
                        double &sensorDelayEst, spline_time_t measurementTime,
                        const Eigen::Vector3d &pW) {  
-  PositionPriorT *pp(new PositionPriorT(measurementTime, pW, spline));
+  TimedRnPriorT *pp(new TimedRnPriorT(measurementTime, pW, spline));
   spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
   auto resb = spline.clampTime(measurementTime - buffer);
   spline_time_t beginTime = resb.first;
@@ -93,8 +94,8 @@ void addPositionMeasurementAD(ceres::Problem &problem, TestSpline &spline,
       spline.getFirstRelevantSegmentByLast(ti));
   ti = spline.getSegmentIterator(endTime);
   pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
-  ceres::DynamicAutoDiffCostFunction<PositionPriorT>* cost_function =
-      new ceres::DynamicAutoDiffCostFunction<PositionPriorT>(pp);
+  ceres::DynamicAutoDiffCostFunction<TimedRnPriorT>* cost_function =
+      new ceres::DynamicAutoDiffCostFunction<TimedRnPriorT>(pp);
 
   std::vector<double *> vec;
   auto end = ti;
@@ -158,7 +159,7 @@ TEST(RelMotionTestSuite, SO3Evaluate) {
   Eigen::Quaterniond q_WA = Eigen::Quaterniond::UnitRandom();
   Eigen::Quaterniond q_WB = Eigen::Quaterniond::UnitRandom();
   Eigen::Quaterniond q_AB_meas = Eigen::Quaterniond::UnitRandom();
-  bsplines::SO3RelMotion relMotion(q_AB_meas);
+  ceres::SO3RelMotion relMotion(q_AB_meas);
 
   double const *const parameters[] = {q_WA.coeffs().data(), q_WB.coeffs().data()};
   Eigen::Matrix<double, 3, 4, Eigen::RowMajor> JA, JB;
@@ -260,11 +261,11 @@ void testTimeOffsetCalibration(bool autodiff) {
 
   for (size_t i = 0; i < timesV.size(); ++i) {
     if (autodiff) {
-        addPositionMeasurementAD(problem, rbspline, timeOffsetEst, 
+        addMeasurementAD(problem, rbspline, timeOffsetEst, 
         timesV[i] - TestSpline::TimePolicy::getOne() * timeOffsetRef, 
         interpolationPointsV[i]);
     } else {
-        addPositionMeasurement(problem, rbspline, timeOffsetEst, 
+        addMeasurement(problem, rbspline, timeOffsetEst, 
         timesV[i] - TestSpline::TimePolicy::getOne() * timeOffsetRef, 
         interpolationPointsV[i]);
     }

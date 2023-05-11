@@ -2,7 +2,7 @@
 #include <bsplines/hamilton_quaternion.h>
 #include <sm/assert_macros.hpp>
 
-namespace bsplines {
+namespace ceres {
 SO3RelMotion::SO3RelMotion() {}
 
 SO3RelMotion::SO3RelMotion(const Eigen::Quaterniond &measured_q_AB) : measured_q_AB_(measured_q_AB) {}
@@ -35,4 +35,4 @@ bool SO3RelMotion::Evaluate(double const* const * parameters, double* residuals,
     return true;
 }
 
-} // namespace bsplines
+} // namespace ceres
