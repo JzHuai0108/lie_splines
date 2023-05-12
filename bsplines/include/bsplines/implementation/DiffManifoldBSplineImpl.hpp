@@ -817,7 +817,7 @@ _CLASS::clampTime(const time_t &t) const {
   if (t < _begin.getKnot()) {
     val = _begin.getKnot();
     valid = false;
-  } else if (t > _end.getKnot()) {
+  } else if (t >= _end.getKnot()) {
     val = _end.getKnot();
     valid = false;
   } else {
@@ -862,7 +862,7 @@ _CLASS::clampTimeJet(const time_t_jet &t) const {
   if (t < beginTime) {
     val = beginTime;
     valid = false;
-  } else if (t > endTime) {
+  } else if (t >= endTime) {
     val = endTime;
     valid = false;
   } else {

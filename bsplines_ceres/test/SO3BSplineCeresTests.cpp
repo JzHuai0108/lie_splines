@@ -188,9 +188,6 @@ void testSO3SpatialTemporalCalibration(bool autodiff) {
   std::vector<spline_time_t> otimes;
   std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>> omegaBs;
 
-  const auto &manifold = so3bspline.getManifold();
-  auto p = manifold.getIdentity();
-
   size_t freq = 20;
   double duration = 10;
   spline_duration_t dt = TestSpline::TimePolicy::getOne() / freq;

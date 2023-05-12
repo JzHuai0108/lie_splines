@@ -22,10 +22,10 @@ skew(const Eigen::MatrixBase<Derived> &vec) {
       .finished();
 }
 
-template <typename Scalar_ = double>
-inline Eigen::Matrix<Scalar_, 4, 1> quatIdentity() {
-  return Eigen::Matrix<Scalar_, 4, 1>(Scalar_(0), Scalar_(0), Scalar_(0),
-                                      Scalar_(1));
+template <typename Scalar = double>
+inline Eigen::Matrix<Scalar, 4, 1> quatIdentity() {
+  return Eigen::Matrix<Scalar, 4, 1>(Scalar(0), Scalar(0), Scalar(0),
+                                      Scalar(1));
 }
 
 /**
@@ -189,9 +189,9 @@ axisAngle2quat(const Eigen::MatrixBase<Derived> &a) {
  * @param x
  * @return
  */
-template <typename Scalar_> inline Scalar_ arcSinXOverX(Scalar_ x) {
+template <typename Scalar> inline Scalar arcSinXOverX(Scalar x) {
   if (isLessThenEpsilons4thRoot(jetfabs(x))) {
-    return Scalar_(1.0) + x * x * Scalar_(1 / 6);
+    return Scalar(1.0) + x * x * Scalar(1 / 6);
   }
   return asin(x) / x;
 }
@@ -280,22 +280,22 @@ template <typename Derived>
 Eigen::Matrix<typename Derived::Scalar, 3, 3>
 expDiffMat(const Eigen::MatrixBase<Derived> &vec) {
   EIGEN_STATIC_ASSERT_MATRIX_SPECIFIC_SIZE(Derived, 3, 1);
-  typedef typename Derived::Scalar Scalar_;
-  Scalar_ phi = vec.norm();
+  typedef typename Derived::Scalar Scalar;
+  Scalar phi = vec.norm();
 
   if (phi == 0) {
-    return Eigen::Matrix<Scalar_, 3, 3>::Identity();
+    return Eigen::Matrix<Scalar, 3, 3>::Identity();
   }
 
-  Eigen::Matrix<Scalar_, 3, 3> vecCross = skew(vec);
+  Eigen::Matrix<Scalar, 3, 3> vecCross = skew(vec);
 
-  Scalar_ phiAbs = fabs(phi);
-  Scalar_ phiSquare = phi * phi;
+  Scalar phiAbs = fabs(phi);
+  Scalar phiSquare = phi * phi;
 
-  Scalar_ a;
-  Scalar_ b;
+  Scalar a;
+  Scalar b;
   if (!isLessThenEpsilons4thRoot(phiAbs)) {
-    Scalar_ siPhiHalf = sin(phi / 2);
+    Scalar siPhiHalf = sin(phi / 2);
     a = (2 * siPhiHalf * siPhiHalf / phiSquare);
     b = ((1 - sin(phi) / phi) / phiSquare);
   } else {
@@ -303,7 +303,7 @@ expDiffMat(const Eigen::MatrixBase<Derived> &vec) {
     b = (1.0 / 6) * (1 - (1.0 / (120 / 6)) * phiSquare);
   }
 
-  return Eigen::Matrix<Scalar_, 3, 3>::Identity() + a * vecCross +
+  return Eigen::Matrix<Scalar, 3, 3>::Identity() + a * vecCross +
          b * vecCross * vecCross;
 }
 
@@ -319,23 +319,23 @@ template <typename Derived>
 Eigen::Matrix<typename Derived::Scalar, 3, 3>
 logDiffMat(const Eigen::MatrixBase<Derived> &vec) {
   EIGEN_STATIC_ASSERT_MATRIX_SPECIFIC_SIZE(Derived, 3, 1);
-  typedef typename Derived::Scalar Scalar_;
-  Scalar_ phi = vec.norm();
-  if (phi == Scalar_(0)) {
-    return Eigen::Matrix<Scalar_, 3, 3>::Identity();
+  typedef typename Derived::Scalar Scalar;
+  Scalar phi = vec.norm();
+  if (phi == Scalar(0)) {
+    return Eigen::Matrix<Scalar, 3, 3>::Identity();
   }
 
-  Scalar_ phiAbs = fabs(phi);
-  Eigen::Matrix<Scalar_, 3, 3> vecCross = skew(vec);
+  Scalar phiAbs = fabs(phi);
+  Eigen::Matrix<Scalar, 3, 3> vecCross = skew(vec);
 
-  Scalar_ a;
+  Scalar a;
   if (!isLessThenEpsilons4thRoot(phiAbs)) {
-    Scalar_ phiHalf = Scalar_(0.5) * phi;
-    a = ((Scalar_(1) - phiHalf / tan(phiHalf)) / phi / phi);
+    Scalar phiHalf = Scalar(0.5) * phi;
+    a = ((Scalar(1) - phiHalf / tan(phiHalf)) / phi / phi);
   } else {
-    a = Scalar_(1.0 / 12) * (Scalar_(1) + Scalar_(1.0 / 60) * phi * phi);
+    a = Scalar(1.0 / 12) * (Scalar(1) + Scalar(1.0 / 60) * phi * phi);
   }
-  return Eigen::Matrix<Scalar_, 3, 3>::Identity() - Scalar_(0.5) * vecCross +
+  return Eigen::Matrix<Scalar, 3, 3>::Identity() - Scalar(0.5) * vecCross +
          a * vecCross * vecCross;
 }
 
