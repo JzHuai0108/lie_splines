@@ -5,6 +5,44 @@
 #include <sm/assert_macros.hpp>
 #include <stdexcept>
 
+
+namespace Sophus {
+
+template <class Scalar>
+struct Constants {
+  static Scalar epsilon() { return Scalar(1e-10); }
+
+  static Scalar epsilonPlus() {
+    return epsilon() * (Scalar(1.) + epsilon());
+  }
+
+  static Scalar epsilonSqrt() {
+    using std::sqrt;
+    return sqrt(epsilon());
+  }
+
+  static Scalar pi() {
+    return Scalar(3.141592653589793238462643383279502884);
+  }
+};
+
+template <>
+struct Constants<float> {
+  static float constexpr epsilon() {
+    return static_cast<float>(1e-5);
+  }
+  static float epsilonPlus() {
+    return epsilon() * (1.f + epsilon());
+  }
+
+  static float epsilonSqrt() { return std::sqrt(epsilon()); }
+
+  static float constexpr pi() {
+    return 3.141592653589793238462643383279502884f;
+  }
+};
+}  // namespace Sophus
+
 /**
  * Hamilton quaternion operators implemented following
  * Sola Quaternion Kinematics ...
@@ -153,23 +191,55 @@ template <typename T> inline T jetfabs(const T &f) {
   return f < T(0.0) ? -f : f;
 }
 
-template <typename Scalar_ = double>
-inline bool isLessThenEpsilons4thRoot(Scalar_ x) {
-  static const Scalar_ epsilon4thRoot =
-      pow(std::numeric_limits<Scalar_>::epsilon(), 1.0 / 4.0);
+template <typename Scalar = double>
+inline bool isLessThenEpsilons4thRoot(Scalar x) {
+  static const Scalar epsilon4thRoot =
+      pow(std::numeric_limits<Scalar>::epsilon(), 1.0 / 4.0);
   return x < epsilon4thRoot;
 }
 
 template <typename Derived>
 Eigen::Matrix<typename Derived::Scalar, 4, 1>
-axisAngle2quat(const Eigen::MatrixBase<Derived> &a) {
+axisAngle2quat(const Eigen::MatrixBase<Derived> &omega) {
   EIGEN_STATIC_ASSERT_MATRIX_SPECIFIC_SIZE(Derived, 3, 1);
+  typedef typename Derived::Scalar Scalar;
+#if 1
+  using std::abs;
+  using std::cos;
+  using std::sin;
+  using std::sqrt;
+  Scalar angle;
+  Scalar *theta = &angle;
+
+  Scalar theta_sq = omega.squaredNorm();
+
+  Scalar imag_factor;
+  Scalar real_factor;
+  if (theta_sq <
+          Sophus::Constants<Scalar>::epsilon() * Sophus::Constants<Scalar>::epsilon()) {
+          *theta = Scalar(0);
+          Scalar theta_po4 = theta_sq * theta_sq;
+          imag_factor = Scalar(0.5) - Scalar(1.0 / 48.0) * theta_sq +
+                  Scalar(1.0 / 3840.0) * theta_po4;
+          real_factor = Scalar(1) - Scalar(1.0 / 8.0) * theta_sq +
+                  Scalar(1.0 / 384.0) * theta_po4;
+      } else {
+          *theta = sqrt(theta_sq);
+          Scalar half_theta = Scalar(0.5) * (*theta);
+          Scalar sin_half_theta = sin(half_theta);
+          imag_factor = sin_half_theta / (*theta);
+          real_factor = cos(half_theta);
+      }
+  return Eigen::Matrix<Scalar, 4, 1>(imag_factor * omega.x(),
+                                     imag_factor * omega.y(), imag_factor * omega.z(), real_factor);
+
+#else
+  // jhuai: The below implementation causes ceres Jet NaN when omega are zeros.
   // Method of implementing this function that is accurate to numerical
   // precision from Grassia, F. S. (1998). Practical parameterization of
   // rotations using the exponential map. journal of graphics, gpu, and game
   // tools, 3(3):29–48.
-  typedef typename Derived::Scalar Scalar;
-  Scalar theta = a.norm();
+  Scalar theta = omega.norm();
 
   // na is 1/theta sin(theta/2)
   Scalar na;
@@ -179,9 +249,10 @@ axisAngle2quat(const Eigen::MatrixBase<Derived> &a) {
   } else {
     na = sin(theta * Scalar(0.5)) / theta;
   }
-  Eigen::Matrix<Scalar, 3, 1> axis = a * na;
+  Eigen::Matrix<Scalar, 3, 1> axis = omega * na;
   Scalar ct = cos(theta * Scalar(0.5));
   return Eigen::Matrix<Scalar, 4, 1>(axis[0], axis[1], axis[2], ct);
+#endif
 }
 
 /**
@@ -222,16 +293,62 @@ template <typename Derived>
 Eigen::Matrix<typename Derived::Scalar, 3, 1>
 quat2AxisAngle(const Eigen::MatrixBase<Derived> &q) {
   EIGEN_STATIC_ASSERT_MATRIX_SPECIFIC_SIZE(Derived, 4, 1);
-  typedef typename Derived::Scalar Scalar_;
-  Scalar_ qnorm = q.template norm();
-  Scalar_ diff = qnorm - Scalar_(1);
-  Scalar_ absdiff = jetfabs(diff);
+  typedef typename Derived::Scalar Scalar;
+#if 0
+  // jhuai: The sophus implementation fails tests SO3BSplineTestSuite.SplineEvalRiDJacobianTesterD0,1,2.
+  Eigen::Matrix<Scalar, 3, 1> tangent;
+  Scalar theta;
+  using std::abs;
+  using std::atan2;
+  using std::sqrt;
+  Scalar squared_n = qeps(q).squaredNorm();
+  Scalar w = qeta(q);
+
+  Scalar two_atan_nbyw_by_n;
+
+  /// Atan-based log thanks to
+  ///
+  /// C. Hertzberg et al.:
+  /// "Integrating Generic Sensor Fusion Algorithms with Sound State
+  /// Representation through Encapsulation of Manifolds"
+  /// Information Fusion, 2011
+
+  if (squared_n <
+      Sophus::Constants<Scalar>::epsilon() * Sophus::Constants<Scalar>::epsilon()) {
+    // If quaternion is normalized and n=0, then w should be 1;
+    // w=0 should never happen here!
+    Scalar squared_w = w * w;
+    two_atan_nbyw_by_n =
+        Scalar(2) / w - Scalar(2.0 / 3.0) * (squared_n) / (w * squared_w);
+    theta = Scalar(2) * squared_n / w;
+  } else {
+    Scalar n = sqrt(squared_n);
+
+    // w < 0 ==> cos(theta/2) < 0 ==> theta > pi
+    //
+    // By convention, the condition |theta| < pi is imposed by wrapping theta
+    // to pi; The wrap operation can be folded inside evaluation of atan2
+    //
+    // theta - pi = atan(sin(theta - pi), cos(theta - pi))
+    //            = atan(-sin(theta), -cos(theta))
+    //
+    Scalar atan_nbyw =
+        (w < Scalar(0)) ? Scalar(atan2(-n, -w)) : Scalar(atan2(n, w));
+    two_atan_nbyw_by_n = Scalar(2) * atan_nbyw / n;
+    theta = two_atan_nbyw_by_n * n;
+  }
+  tangent = two_atan_nbyw_by_n * qeps(q);
+  return tangent;
+#else
+  Scalar qnorm = q.template norm();
+  Scalar diff = qnorm - Scalar(1);
+  Scalar absdiff = jetfabs(diff);
   SM_ASSERT_LT_DBG(std::runtime_error, absdiff,
-                   Scalar_(100) * std::numeric_limits<Scalar_>::epsilon(),
+                   Scalar(100) * std::numeric_limits<Scalar>::epsilon(),
                    "This function is intended for unit quaternions only.");
-  const Eigen::Matrix<Scalar_, 3, 1> a = qeps(q);
-  const Scalar_ na = a.norm(), eta = qeta(q);
-  Scalar_ scale;
+  const Eigen::Matrix<Scalar, 3, 1> a = qeps(q);
+  const Scalar na = a.norm(), eta = qeta(q);
+  Scalar scale;
   if (jetfabs(eta) < na) { // use eta because it is more precise than na to
                            // calculate the scale. No singularities here.
     scale = acos(eta) / na;
@@ -264,7 +381,8 @@ quat2AxisAngle(const Eigen::MatrixBase<Derived> &q) {
       scale = (M_PI - asin(na)) / na;
     }
   }
-  return a * (Scalar_(2) * scale);
+  return a * (Scalar(2) * scale);
+#endif
 }
 
 /**

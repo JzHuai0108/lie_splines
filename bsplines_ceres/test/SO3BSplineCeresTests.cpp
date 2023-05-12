@@ -252,7 +252,7 @@ void testSO3SpatialTemporalCalibration(bool autodiff) {
   double timeOffsetEst = timeOffsetInit;
   problem.AddParameterBlock(&timeOffsetEst, 1);
   std::cout << "Adding measurements" << std::endl;
-  for (size_t i = 1; i < otimes.size() - 1; ++i) { // TODO(jhuai): A bug here: when i = 0, the autodiff aborts with NaN.
+  for (size_t i = 0; i < otimes.size() - 1; ++i) {
     if (autodiff) {
         addMeasurementAD(problem, so3bspline, q_BC_est.data(), timeOffsetEst, 
         otimes[i] - TestSpline::TimePolicy::getOne() * timeOffsetRef, 
