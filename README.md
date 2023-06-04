@@ -1,27 +1,52 @@
-aslam_splines
+lie_splines
 ==============================
 
-This repo extends the aslam_splines to work with the optimizer based on ceres solver.
+This repo extends and simplifies the dominant [aslam_splines](https://github.com/ethz-asl/aslam_splines.git) to make it lightweight and easy-to-use in a least squares solver.
 
-[![Build Status](http://129.132.38.183:8080/buildStatus/icon?job=aslam_splines)](http://129.132.38.183:8080/job/aslam_splines/)
-
-The original aslam_splines implements bsplines usable as design variables and expression sources for aslam_optimizer (https://github.com/ethz-asl/aslam_optimizer).
-But it has severe drawbacks which obscures its value. 
+## Motivation
+The original aslam_splines implements bsplines usable as design variables and expressions by the aslam_optimizer (https://github.com/ethz-asl/aslam_optimizer).
+But it has severe drawbacks which obscures its value.
 1. By using many layers of templates, it is hard to understand and maintain. 
-Its application is limited to small problems, e.g., [handeye calibration](https://github.com/ethz-asl/hand_eye_calibration).
-2. It requires a user to implement the analytic Jacobians.
+Its application is limited to small problems, e.g., [handeye calibration](https://github.com/ethz-asl/hand_eye_calibration). It is very intricate to use the bsplines in a generic least squares method.
+Although it is equipped with a python interface, its complexity makes the python interface powerless.
+2. It requires a user to implement the analytic Jacobians, and its Jacobian computations are inefficient.
 3. Its UnitQuaternionBSpline is based on the JPL quaternion convention which is rarely used in the robotics community.
-We address the above issues in the following ways.
-1. We use ceres solver as the backend optimizer, discard the template layers that convert the bspline control points to design variables which are adopted in aslam_optimizer.
-2. We use the DynamicAutoDiffCostFunction in ceres solver to bypass analytic Jacobians for cost functions that may involve a time offset.
-3. We implement a SO3BSpline based on the popular Hamilton quaternion convention.
 
-As an aside regarding the Jacobian computation, the B spline implementation has provided sufficient analytic functions for both uniform and non-uniform B splines
- to compute the derivatives of the variable represented by the B splines relative to the control points of the B splines and relative to the time or time offset.
+We address the above issues in the following ways.
+
+## Features
+
+1. **Ceres solver support**: We adapt the code base such that the bsplines can be used in a generic least squares solver, specifically, the ceres solver.
+This is achieved by discarding the template layers that convert the bspline control points to design variables which were adopted in the aslam_optimizer.
+1. **Autodiff**: To remove the pain of writing analytic Jacobians in solving a least squares problem, we write necessary functions to allow easy autodiff based on the ceres solver.
+2. **Efficient Jacobian computation**: For fans of analytic Jacobians, we upgrade the Jacobian computations to the efficient algorithm proposed in Sommer, Usenko et al.
+3. **SO3 B-Spline**: We implement a SO3BSpline based on the popular Hamilton quaternion convention.
+
+4. **Time offset estimation**: The original aslam_splines and the related [calibration solver](https://github.com/ethz-asl/oomact) hardly support estimating the time offset between different sensors. We develop examples, e.g., [SO3BSplineCeresTests](./bsplines_ceres/test/SO3BSplineCeresTests.cpp), to show that with a generic least squares solver, time offset can be easily estimated.
+
+5. **Non-uniform B-Splines**: Inheriting from the original aslam_bsplines, this implementation also support non-uniform B-Splines. We added tests to validate that the efficient derivative computation [Sommer2020] also work with non-uniform B-splines.
+
+## Limitations
+1. **No SE3 B-Spline**: This implementation only supports Rd Euclidean splines and SO3 splines, because, a) a simplified SE3 spline is usually a simple wrap of R3 + SO3 splines, see [basalt-headers](https://github.com/VladyslavUsenko/basalt-headers-mirror/blob/master/include/basalt/spline/se3_spline.h) for instance; b) the exact SE3 spline couples rotation and translation resulting in less accuracy but more complexity as described in [Ovren2019].
+
+2. **Right-invariant error**: This implementation uses the right invariant errors for SO3 elements, i.e., $R_{WB} = \exp (\epsilon) \hat{R}_{WB}$ where $p^W = R_{WB} p^B$. This type of error is used in [Sommer2020,Huai2022].
+
+
+## Related work
+
+| Libraries      | Brief description | Our unique features |
+| -------------- | ----------------- | ------------------- |
+| [basalt-headers](https://github.com/VladyslavUsenko/basalt-headers-mirror.git)     |  Efficient derivative computation, autodiff  |  Nonuniform B-splines on Lie groups |
+| [HyperState](https://github.com/VIS4ROB-lab/HyperState.git) | Uniform ordinary B-splines | Nonuniform cumulative B-splines, efficient derivative computation, autodiff |
+| [aslam_splines](https://github.com/ethz-asl/aslam_splines.git) | heavy templates | autodiff, efficient derivative computation, ceres solver |
+| [fast-planner](https://github.com/HKUST-Aerial-Robotics/Fast-Planner.git) | Uniform fourth order B-splines | Nonuniform arbitrary order >3 B-splines|
+
+## More on Jacobians
+Regarding the Jacobian computation, this implementation has provided sufficient analytic functions for both uniform and non-uniform B splines
+to compute the derivatives of the variable represented by the B splines relative to the control points of the B splines and relative to the time or time offset.
 
 So it is fairly easy to derive the analytic Jacobians for a cost function even with a time offset variable, except for the integrals along the B spline trajectory.
-
-For such cases, we may use a DynamicAutoDiffCostFunction. But it needs to make the time offset a template argument, in order to compute the Jets for the time variable.
+For such cases, we may use a DynamicAutoDiffCostFunction.
 
 ## Build from source
 ### Dependencies
@@ -43,10 +68,10 @@ catkin config --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 # Clone the repositories and its dependencies.
 cd src
-git clone --recursive https://bitbucket.org/JzHuai0108/aslam_splines.git
+git clone --recursive https://bitbucket.org/JzHuai0108/lie_splines.git
 
 wstool init
-wstool merge aslam_splines/dependencies.rosinstall
+wstool merge lie_splines/dependencies.rosinstall
 wstool update -j 8
 
 cd ..
@@ -56,9 +81,9 @@ catkin build bsplines bsplines_ceres
 catkin build --make-args tests -- bsplines bsplines_ceres -DUSE_SANITIZER=Address # bsplines_python # Build tests
 catkin build --make-args test -- bsplines # bsplines_python # Run tests
 
-### run one gtest.
+### run some gtests.
 source devel/setup.bash
-rosrun bsplines bsplines_tests --gtest_filter="*EuclideanBSplineTestSuite.testDiffManifoldBSplineFitting*"
+rosrun bsplines bsplines_tests --gtest_filter="*EuclideanBSplineCeresTestSuite*:*SO3BSplineCeresTestSuite*"
 
 ```
 
@@ -90,15 +115,13 @@ To format the code properly, it is strongly recommended to use the Beautifier pl
 [instructions here](https://github.com/VladyslavUsenko/basalt-mirror/blob/master/doc/DevSetup.md).
 The current codebase is formatted by clang-format-11 with predefined style option FILE.
 
-## License
-3-Clause BSD; see LICENSE
-
 ## References
 The algorithms are based on the following papers. Please cite the appropriate papers when using parts of it in an academic publication.
 
-1. Paul Furgale, Joern Rehder, Roland Siegwart (2013). Unified Temporal and Spatial Calibration for Multi-Sensor Systems. In Proceedings of the IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS), Tokyo, Japan.
-1. Paul Furgale, T D Barfoot, G Sibley (2012). Continuous-Time Batch Estimation Using Temporal Basis Functions. In Proceedings of the IEEE International Conference on Robotics and Automation (ICRA), pp. 2088–2095, St. Paul, MN.
 1. Hannes Sommer, James R. Forbes, Roland Siegwart, and Paul Furgale. Continuous-Time Estimation of Attitude Using B-Splines on Lie Groups. Journal of Guidance, Control, and Dynamics, 39(2):242–261, February 2016.
 
-## Acknowledgments
-This work is supported in part by the European Union's Seventh Framework Programme (FP7/2007-2013) under grants #269916 (V-Charge), and #610603 (EUROPA2).
+2. Huai, J., Zhuang, Y., Lin, Y., Jozkow, G., Yuan, Q., & Chen, D. (2022). Continuous-time spatiotemporal calibration of a rolling shutter camera-imu system. IEEE Sensors Journal , 22 (8), 7920-7930.
+
+3. Ovrén, H., & Forssen, PE (2019). Trajectory representation and landmark projection for continuous-time structure from motion. The International Journal of Robotics Research , 38 (6), 686-701.
+
+4. Sommer, C., Usenko, V., Schubert, D., Demmel, N., & Cremers, D. (2020). Efficient derivative computation for cumulative b-splines on lie groups. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (pp. 11148-11156).
