@@ -14,7 +14,7 @@
 #include "bsplines/DiffManifoldBSpline.hpp"
 #include "bsplines/SO3BSpline.hpp"
 #include "bsplines/hamilton_quaternion.h"
-#include <ceres/ceres.h>
+#include <ceres/sized_cost_function.h>
 #include <Eigen/Geometry>
 #include <cstdlib>
 

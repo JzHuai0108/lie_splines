@@ -3,7 +3,7 @@
 
 #include <bsplines/DiffManifoldBSpline.hpp>
 #include <bsplines/NsecTimePolicy.hpp>
-#include <ceres/ceres.h>
+#include <ceres/dynamic_cost_function.h>
 
 namespace ceres {
 template <int ISplineOrder = Eigen::Dynamic,

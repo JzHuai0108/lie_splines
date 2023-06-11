@@ -2,7 +2,7 @@
 #define BSPLINES_CERES_ROTATED_VEC3_PRIOR_H_
 
 #include <bsplines/SO3BSpline.hpp>
-#include <ceres/ceres.h>
+#include <ceres/dynamic_cost_function.h>
 
 namespace ceres {
 template <int ISplineOrder = Eigen::Dynamic,

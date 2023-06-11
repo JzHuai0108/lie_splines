@@ -1,4 +1,4 @@
-#include <ceres/ceres.h>
+#include <ceres/manifold.h>
 
 namespace ceres {
 /**

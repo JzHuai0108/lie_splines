@@ -5,7 +5,9 @@
 #include <bsplines/SimpleTypeTimePolicy.hpp>
 #include <bsplines_ceres/RotatedVec3Prior.h>
 #include <bsplines_ceres/RotationManifold.h>
-#include <ceres/ceres.h>
+#include <ceres/problem.h>
+#include <ceres/solver.h>
+#include <ceres/dynamic_autodiff_cost_function.h>
 #include <gtest/gtest.h>
 #include <iostream>
 
