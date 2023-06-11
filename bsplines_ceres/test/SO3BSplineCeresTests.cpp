@@ -94,24 +94,30 @@ void addMeasurementAD(ceres::Problem &problem, TestSpline &spline, double *q_BC_
                        double &sensorDelayEst, spline_time_t measurementTime,
                        const Eigen::Vector3d &pW) {
   RotatedVec3PriorT *pp(new RotatedVec3PriorT(measurementTime, pW, spline));
-  spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
-  auto resb = spline.clampTime(measurementTime - buffer);
-  spline_time_t beginTime = resb.first;
-  auto rese = spline.clampTime(measurementTime + buffer);
-  spline_time_t endTime = rese.first;
-  TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexIt(
-      spline.getFirstRelevantSegmentByLast(ti));
-  ti = spline.getSegmentIterator(endTime);
-  pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
+
+  std::pair<TestSpline::SegmentIterator, TestSpline::SegmentIterator> firstAndLastIt;
+  { // getControlVertexRange(measurementTime, buffer), also update the implementation so that the last vertex is one beyond the valid.
+    spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
+    auto resb = spline.clampTime(measurementTime - buffer);
+    spline_time_t beginTime = resb.first;
+    auto rese = spline.clampTime(measurementTime + buffer);
+    spline_time_t endTime = rese.first;
+    TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
+    TestSpline::SegmentIterator firstRelevantControlVertexIt(
+        spline.getFirstRelevantSegmentByLast(ti));
+    ti = spline.getSegmentIterator(endTime);
+    firstAndLastIt.first = firstRelevantControlVertexIt;
+    firstAndLastIt.second = ti;
+  }
+  pp->setControlVertexRange(firstAndLastIt.first, firstAndLastIt.second);
   ceres::DynamicAutoDiffCostFunction<RotatedVec3PriorT>* cost_function =
       new ceres::DynamicAutoDiffCostFunction<RotatedVec3PriorT>(pp);
 
   std::vector<double *> vec;
-  auto end = ti;
+  auto end = firstAndLastIt.second;
   ++end;
   int totalVertices = 0;
-  for (auto it = firstRelevantControlVertexIt; it != end;
+  for (auto it = firstAndLastIt.first; it != end;
        ++it, ++totalVertices) {
     vec.emplace_back(it->getControlVertex().data());
     cost_function->AddParameterBlock(TestSpline::PointSize);
@@ -162,7 +168,6 @@ void addMeasurementAD(ceres::Problem &problem, TestSpline &spline, double *q_BC_
           i << "\njac\n" << jacs[i] << "\njacAD\n" << jacADs[i] << "\nnum param blocks " 
           << totalVertices << " num residual blocks " << problem.NumResidualBlocks()
           << " meas time " << measurementTime << "\n"
-          << "begin time " << beginTime << " end time " << endTime << "\n"
           << "spline min time " << spline.getMinTime() << " spline max time " << spline.getMaxTime() << "\n";
     }
   }

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file   ImuFactors.hpp
  * @author ShangJia Liu
  * @date   April 3 2023
@@ -24,9 +24,8 @@ namespace bsplines {
 
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy, typename TScalar = double>
-class Accelfactor : public ::ceres::DynamicCostFunction{
+class AccelFactor : public ::ceres::DynamicCostFunction{
 public:
-    //Eigen 字节对齐
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
     typedef ::ceres::CostFunction base_t;
@@ -35,9 +34,9 @@ public:
     typedef bsplines::EuclideanBSpline<ISplineOrder, 6, TTimePolicy,TScalar> biaspline;
     typedef typename TTimePolicy::time_t time_t;
 
-    virtual ~Accelfactor(){}
+    virtual ~AccelFactor(){}
 
-    Accelfactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a,const Eigen::Matrix<TScalar,4,1>& intrinsics_imu,
+    AccelFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a,const Eigen::Matrix<TScalar,4,1>& intrinsics_imu,
                 const spline_t &spline, const Euspline_t &euspline,
                 const biaspline &bspline):
         measurementTime_(measurementTime),measured_a(measured_a),intrinsics_imu(intrinsics_imu), spline_(spline),euspline_(euspline),biaspline_(bspline){}
@@ -186,17 +185,6 @@ public:
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 3, "Inconsistent number of parameters!");
 
-            // timeDelay jac
-            /*if(jacobians[i]){
-                Eigen::Map<Eigen::Matrix<TScalar,3,1>> JTi(jacobians[i]);
-                if (validTime) {
-                    //JTi = w * (a_wb - g);
-                    JTi = R_WB.transpose() * jerk;
-                    std::cout << JTi << std::endl;
-                } else {
-                    JTi.setZero();
-                }
-            }*/
         }
         return true;
     }
@@ -225,9 +213,8 @@ private:
 
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy, typename TScalar = double>
-class Gyrofactor : public ::ceres::DynamicCostFunction{
+class GyroFactor : public ::ceres::DynamicCostFunction{
 public:
-    //Eigen 字节对齐
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
     typedef ::ceres::CostFunction base_t;
@@ -235,9 +222,9 @@ public:
     typedef bsplines::EuclideanBSpline<ISplineOrder,6,TTimePolicy,TScalar> biaspline;
     typedef typename TTimePolicy::time_t time_t;
 
-    virtual ~Gyrofactor(){}
+    virtual ~GyroFactor(){}
 
-    Gyrofactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_w,const Eigen::Matrix<TScalar,4,1>& intrinsics_imu,
+    GyroFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_w,const Eigen::Matrix<TScalar,4,1>& intrinsics_imu,
                const spline_t &spline,
                const biaspline &splineb):
         measurementTime_(measurementTime),measured_w(measured_w),intrinsics_imu(intrinsics_imu), spline_(spline),biaspline_(splineb){}
@@ -336,15 +323,6 @@ public:
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2, "wrong i in gyrofactor ");
-
-            // timeDelay jac
-            /* if(jacobians[i]){
-                Eigen::Map<Eigen::Matrix<TScalar,3,1>> JTi(jacobians[i]);
-                if (validTime)
-                    JTi = angular_acc;
-                else
-                    JTi.setZero();
-            } */
         }
         return true;
     }
@@ -366,18 +344,17 @@ private:
 };
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy, typename TScalar = double>
-class ImuBiasfactor : public ::ceres::DynamicCostFunction{
+class ImuBiasFactor : public ::ceres::DynamicCostFunction{
 public:
-    //Eigen 字节对齐
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
     typedef ::ceres::CostFunction base_t;
     typedef bsplines::EuclideanBSpline<ISplineOrder, 6, TTimePolicy,TScalar> biaspline;
     typedef typename TTimePolicy::time_t time_t;
 
-    virtual ~ImuBiasfactor(){}
+    virtual ~ImuBiasFactor(){}
 
-    ImuBiasfactor(time_t measurementTime,const Eigen::Matrix<TScalar,4,1>& intrinsics_imu,
+    ImuBiasFactor(time_t measurementTime,const Eigen::Matrix<TScalar,4,1>& intrinsics_imu,
                   double splineFrequency,const biaspline &bspline):
         measurementTime_(measurementTime),intrinsics_imu(intrinsics_imu), splineFrequency(splineFrequency), biaspline_(bspline){}
     void setControlVertexRange(

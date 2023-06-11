@@ -226,11 +226,11 @@ class KannalaBrandtCamera4 {
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
-class Reprojectionfactor : public ::ceres::DynamicCostFunction {
+class ReprojectionFactor : public ::ceres::DynamicCostFunction {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
-  //the spline order is assumed to be 4 by the Reprojectionfactor.
+  //the spline order is assumed to be 4 by the ReprojectionFactor.
   typedef ::ceres::CostFunction base_t;
 
   typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy> splineR_;
@@ -238,9 +238,9 @@ public:
       Euspline_; // stands for matrix T
   typedef typename TTimePolicy::time_t time_t;
 
-  virtual ~Reprojectionfactor() {}
+  virtual ~ReprojectionFactor() {}
 
-  Reprojectionfactor(time_t measurementTime,
+  ReprojectionFactor(time_t measurementTime,
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
                      Eigen::Matrix<TScalar, 8, 1> &intrinsics,
                      Eigen::Matrix<TScalar, 3, 3> _R_CB,

@@ -87,6 +87,10 @@ rosrun bsplines bsplines_tests --gtest_filter="*EuclideanBSplineCeresTestSuite*:
 
 ```
 
+## Optimization of B splines examples
+The example on using [Euclidean B-Splines](./bsplines_ceres/test/EuclideanBSplineCeresTests.cpp) 
+and the one on using [SO3 B-Splines](./bsplines_ceres/test/SO3BSplineCeresTests.cpp).
+
 ## Debug in QtCreator
 ```
 source $CATKIN_WS/devel/setup.bash

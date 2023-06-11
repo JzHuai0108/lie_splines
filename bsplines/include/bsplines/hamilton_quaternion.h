@@ -425,6 +425,18 @@ expDiffMat(const Eigen::MatrixBase<Derived> &vec) {
          b * vecCross * vecCross;
 }
 
+template <typename Derived>
+Eigen::Matrix<typename Derived::Scalar, 3, 3>
+leftJacobian(const Eigen::MatrixBase<Derived> &vec) {
+  return expDiffMat(vec); 
+}
+
+template <typename Derived>
+Eigen::Matrix<typename Derived::Scalar, 3, 3>
+rightJacobian(const Eigen::MatrixBase<Derived> &vec) {
+  return expDiffMat(-vec); 
+}
+
 /**
  * inverse of the left Jacobian of the Hamilton quaternion.
  * property 1. logDiffMat(vec) of Hamilton = logDiffMat(-vec) of JPL.
@@ -455,6 +467,18 @@ logDiffMat(const Eigen::MatrixBase<Derived> &vec) {
   }
   return Eigen::Matrix<Scalar, 3, 3>::Identity() - Scalar(0.5) * vecCross +
          a * vecCross * vecCross;
+}
+
+template <typename Derived>
+Eigen::Matrix<typename Derived::Scalar, 3, 3>
+invLeftJacobian(const Eigen::MatrixBase<Derived> &vec) {
+  return logDiffMat(vec); 
+}
+
+template <typename Derived>
+Eigen::Matrix<typename Derived::Scalar, 3, 3>
+invRightJacobian(const Eigen::MatrixBase<Derived> &vec) {
+  return logDiffMat(-vec); 
 }
 
 template <class Scalar> struct Constants {

@@ -29,17 +29,17 @@ typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef bsplines::EuclideanBSpline<4, 6, bsplines::NsecTimePolicy>::TYPE
     TestSplineBias;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
-using ReprojectionT = bsplines::Reprojectionfactor<TestSplineSO3::SplineOrder,
+using ReprojectionT = bsplines::ReprojectionFactor<TestSplineSO3::SplineOrder,
                                                    TestSplineSO3::TimePolicy,
                                                    TestSplineSO3::scalar_t>;
 using AccelT =
-    bsplines::Accelfactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    bsplines::AccelFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
 using GyroT =
-    bsplines::Gyrofactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    bsplines::GyroFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
 using ImuBiasT =
-    bsplines::ImuBiasfactor<TestSplineBias::SplineOrder, TestSplineBias::TimePolicy,
+    bsplines::ImuBiasFactor<TestSplineBias::SplineOrder, TestSplineBias::TimePolicy,
                           TestSplineBias::scalar_t>;
 size_t aid = 1;
 size_t gid = 1;
@@ -555,7 +555,7 @@ void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vector<time_t
           addGyroMeasurement(problem,splineR,splineB, intrinsics_imu, measurementTime, *mw);
     }
 }
-void addImubiasFactors(std::vector<time_t> times,
+void addImuBiasFactors(std::vector<time_t> times,
                      ceres::Problem &problem,TestSplineBias &splineB, double splineFrequency,
                      Eigen::Matrix<double,4,1> intrinsics_imu){
     time_t min_time = times[0];
@@ -908,7 +908,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   }
   addReprojectionFactors(vmap,times,problem,splineR,splineT,sensorDelayCamera,VectorXArray,intrinsics_left,intrinsics_right,
                          R_CB_left,p_CB_left,R_CB_right,p_CB_right,distortionModel, hasImu);
-  //优化 accelfactor, Gyrofactor, IMUBiasfactor
+
   std::vector<std::shared_ptr<Eigen::Vector3d>> accbiasArray;
   std::vector<std::shared_ptr<Eigen::Vector3d>> gyrobiasArray;
   std::vector<spline_time_t> imu_t;
@@ -917,7 +917,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   }
   addAccelFactors(vmap,times,imu_t,problem,splineR,splineT,splinebabg,intrinsics_imu,accbiasArray);
   addGyroFactors(vmap,times,imu_t,problem,splineR,splinebabg,intrinsics_imu,gyrobiasArray);
-  addImubiasFactors(times,problem,splinebabg,biasfrequency,intrinsics_imu);
+  addImuBiasFactors(times,problem,splinebabg,biasfrequency,intrinsics_imu);
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
   std::cout << "SensorDelay:" << sensorDelayCamera << std::endl;
@@ -1006,7 +1006,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   }
   addReprojectionFactors(vmap,times,problem,splineR,splineT,sensorDelayCamera,VectorXArray,intrinsics_left,intrinsics_right,
                          R_CB_left,p_CB_left,R_CB_right,p_CB_right,distortionModel,hasImu);
-  //优化 accelfactor, Gyrofactor
+
   std::vector<std::shared_ptr<Eigen::Vector3d>> accbiasArray;
   std::vector<std::shared_ptr<Eigen::Vector3d>> gyrobiasArray;
   std::vector<spline_time_t> imu_t;
@@ -1015,7 +1015,7 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
   }
   addAccelFactors(vmap,times,imu_t,problem,splineR,splineT,splinebabg,intrinsics_imu,accbiasArray);
   addGyroFactors(vmap,times,imu_t,problem,splineR,splinebabg,intrinsics_imu,gyrobiasArray);
-  addImubiasFactors(times,problem,splinebabg,biasfrequency,intrinsics_imu);
+  addImuBiasFactors(times,problem,splinebabg,biasfrequency,intrinsics_imu);
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
   std::cout << "SensorDelay:" << sensorDelayCamera << std::endl;

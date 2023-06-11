@@ -21,29 +21,29 @@ typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
 using PositionPriorFactor =
-    bsplines::PositionPriorfactor<TestSpline::SplineOrder,
+    bsplines::PositionPriorFactor<TestSpline::SplineOrder,
                                   TestSpline::TimePolicy, TestSpline::scalar_t>;
 using RotationPriorFactor =
-    bsplines::RotationPriorfactor<TestSplineSO3::SplineOrder,
+    bsplines::RotationPriorFactor<TestSplineSO3::SplineOrder,
                                   TestSplineSO3::TimePolicy,
                                   TestSplineSO3::scalar_t>;
 using RelativeMotionFactor =
-    bsplines::RelativeMotionfactor<TestSplineBias::SplineOrder,
+    bsplines::RelativeMotionFactor<TestSplineBias::SplineOrder,
                                    TestSplineBias::TimePolicy,
                                    TestSplineBias::scalar_t>;
 using RelativeRotationFactor =
-    bsplines::RelativeRotationfactor<TestSplineSO3::SplineOrder,
+    bsplines::RelativeRotationFactor<TestSplineSO3::SplineOrder,
                                      TestSplineSO3::TimePolicy,
                                      TestSplineSO3::scalar_t>;
 using RelativePositionFactor =
-    bsplines::RelativePositionfactor<TestSplineSO3::SplineOrder,
+    bsplines::RelativePositionFactor<TestSplineSO3::SplineOrder,
                                      TestSplineSO3::TimePolicy,
                                      TestSplineSO3::scalar_t>;
 using AccelT =
-    bsplines::AccelFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    bsplines::AccelFactorOld<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
 using GyroT =
-    bsplines::GyroFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    bsplines::GyroFactorOld<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                          TestSplineSO3::scalar_t>;
 size_t rpid = 1;
 size_t rmid = 1;

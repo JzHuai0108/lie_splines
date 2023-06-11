@@ -28,7 +28,7 @@ namespace bsplines{
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
-class PositionPriorfactor : public ::ceres::DynamicCostFunction {
+class PositionPriorFactor : public ::ceres::DynamicCostFunction {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
@@ -36,9 +36,9 @@ public:
       spline_t;
   typedef typename TTimePolicy::time_t time_t;
 
-  virtual ~PositionPriorfactor() {}
-
-  PositionPriorfactor(time_t measurementTime,
+  virtual ~PositionPriorFactor() {}
+  // TODO(jhuai): the weight is missing.
+  PositionPriorFactor(time_t measurementTime,
                 const Eigen::Matrix<TScalar, 3, 1> &measured_pW,
                 const spline_t &splinet)
       : measurementTime_(measurementTime), measured_pW_(measured_pW),
@@ -106,10 +106,14 @@ private:
   size_t numPositionControlVertices_;
 };
 
+/**
+ * @brief The RotationPriorFactor class uses the right invariant error (\f$ \exp(\epsilon) \hat{R}_{WB} = R_{WB} \f$)
+ *  and the RotationManifold which simplifies the liftJacobian.
+*/
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
-class RotationPriorfactor : public ::ceres::DynamicCostFunction {
+class RotationPriorFactor : public ::ceres::DynamicCostFunction {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
@@ -117,9 +121,9 @@ public:
       spline_r;
   typedef typename TTimePolicy::time_t time_t;
 
-  virtual ~RotationPriorfactor() {}
-
-  RotationPriorfactor(time_t measurementTime,
+  virtual ~RotationPriorFactor() {}
+  // TODO(jhuai): the weight is missing.
+  RotationPriorFactor(time_t measurementTime,
                 const Eigen::Quaternion<TScalar> &measured_qW,
                 const spline_r &spliner)
       : measurementTime_(measurementTime), measured_qW_(measured_qW),
@@ -159,9 +163,7 @@ public:
 
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacs;
       evaluatorR.evalJacobian(jacs);
-      Eigen::Matrix<TScalar,3,1> vectemp = res;
-      vectemp = -vectemp;
-      Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
+      Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::invRightJacobian(res);
       Eigen::Matrix<TScalar,3,3> R_measurement_inv = measured_qW_.conjugate().toRotationMatrix();
       Eigen::Matrix<TScalar, 3, 3> preMatrix = -rightInvJ * R_measurement_inv;
       int k = 0;
@@ -196,11 +198,13 @@ private:
   size_t numRotationControlPoints_;
 };
 
-//Relative Motion Factor 用于表达bias随时间的变化,用一个6维的bias spline表示accel bias, gyro bias
+/**
+ * @brieft The RelativeMotionFactor constrains the change of the 6D biases over time.
+*/
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
-class RelativeMotionfactor : public ::ceres::DynamicCostFunction {
+class RelativeMotionFactor : public ::ceres::DynamicCostFunction {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
@@ -208,11 +212,11 @@ public:
       spline_b;
   typedef typename TTimePolicy::time_t time_t;
 
-  virtual ~RelativeMotionfactor() {}
-
-  RelativeMotionfactor(time_t measurementTimeCur,time_t measurementTimeNext,
-                const Eigen::Matrix<TScalar, 6, 1> &measured_bias,
-                const spline_b &splineb)
+  virtual ~RelativeMotionFactor() {}
+  // TODO(jhuai): the weight is missing.
+  RelativeMotionFactor(time_t measurementTimeCur,time_t measurementTimeNext,
+                       const Eigen::Matrix<TScalar, 6, 1> &measured_bias,
+                       const spline_b &splineb)
       : measurementTimeCur_(measurementTimeCur),measurementTimeNext_(measurementTimeNext),
         measured_bias_(measured_bias),
         splineb_(splineb) {}
@@ -316,10 +320,13 @@ private:
   size_t totalParamBlocks_;
 };
 
+/**
+ * @brief The RelativeRotationFactor class uses the right invariant error and the RotationManifold.
+*/
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
-class RelativeRotationfactor : public ::ceres::DynamicCostFunction {
+class RelativeRotationFactor : public ::ceres::DynamicCostFunction {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
@@ -327,9 +334,9 @@ public:
       splineR;
   typedef typename TTimePolicy::time_t time_t;
 
-  virtual ~RelativeRotationfactor() {}
-
-  RelativeRotationfactor(time_t measurementTimeCur,time_t measurementTimeNext,
+  virtual ~RelativeRotationFactor() {}
+  // TODO(jhuai): the weight is missing.
+  RelativeRotationFactor(time_t measurementTimeCur,time_t measurementTimeNext,
                 Eigen::Quaternion<TScalar> &measured_relrot,
                 const splineR &spliner)
       : measurementTimeCur_(measurementTimeCur),measurementTimeNext_(measurementTimeNext),
@@ -378,18 +385,16 @@ public:
 
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacs;
       evaluatorRCur.evalJacobian(jacs);
+      Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::invRightJacobian(res);
+      Eigen::Matrix<TScalar,3,3> R_measurement = measured_relrot_.toRotationMatrix();
+      Eigen::Matrix<TScalar,3,3> RB_inv = q_WB.conjugate().toRotationMatrix();
+      Eigen::Matrix<TScalar,3,3> preMat = rightInvJ * R_measurement * RB_inv;
       int k = 0;
       for (; i < firstRelevantIndexCur + ISplineOrder; ++i, ++k) {
         if (jacobians[i]) {
             Eigen::Map<Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor>> jR(
                 jacobians[i]);
-            Eigen::Matrix<TScalar,3,3> j;
-            Eigen::Matrix<TScalar,3,1> vectemp = res;
-            vectemp = -vectemp;
-            Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
-            Eigen::Matrix<TScalar,3,3> R_measurement = measured_relrot_.toRotationMatrix();
-            Eigen::Matrix<TScalar,3,3> RB_inv = q_WB.conjugate().toRotationMatrix();
-            j = -rightInvJ * R_measurement * RB_inv * jacs.template block<3, 3>(0, 3 * k);
+            Eigen::Matrix<TScalar,3,3> j = -preMat * jacs.template block<3, 3>(0, 3 * k);
             jR.template leftCols<3>() = j;
             jR.template col(3).setZero();
         }
@@ -415,13 +420,7 @@ public:
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor>> jR1(
               jacobians[i]);
-          Eigen::Matrix<TScalar,3,3> j;
-          Eigen::Matrix<TScalar,3,1> vectemp = res;
-          vectemp = -vectemp;
-          Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
-          Eigen::Matrix<TScalar,3,3> R_measurement = measured_relrot_.toRotationMatrix();
-          Eigen::Matrix<TScalar,3,3> RB_inv = q_WB.conjugate().toRotationMatrix();
-          j = rightInvJ * R_measurement * RB_inv * jacsNext.template block<3, 3>(0, 3 * k);
+          Eigen::Matrix<TScalar,3,3> j = preMat * jacsNext.template block<3, 3>(0, 3 * k);
           jR1.template leftCols<3>() += j;
           jR1.template col(3).setZero();
         }
@@ -430,13 +429,7 @@ public:
          if (jacobians[i]) {
              Eigen::Map<Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor>> jR2(
                                                 jacobians[i]);
-             Eigen::Matrix<TScalar,3,3> j;
-             Eigen::Matrix<TScalar,3,1> vectemp = res;
-             vectemp = -vectemp;
-             Eigen::Matrix<TScalar,3,3> rightInvJ = hamilton::logDiffMat(vectemp);
-             Eigen::Matrix<TScalar,3,3> R_measurement = measured_relrot_.toRotationMatrix();
-             Eigen::Matrix<TScalar,3,3> RB_inv = q_WB.conjugate().toRotationMatrix();
-             j = rightInvJ * R_measurement * RB_inv * jacsNext.template block<3, 3>(0, 3 * k);
+             Eigen::Matrix<TScalar,3,3> j = preMat * jacsNext.template block<3, 3>(0, 3 * k);
              jR2.template leftCols<3>() = j;
              jR2.template col(3).setZero();
          }
@@ -464,7 +457,7 @@ private:
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
-class RelativePositionfactor : public ::ceres::DynamicCostFunction {
+class RelativePositionFactor : public ::ceres::DynamicCostFunction {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
@@ -474,9 +467,9 @@ public:
       splineT;
   typedef typename TTimePolicy::time_t time_t;
 
-  virtual ~RelativePositionfactor() {}
-
-  RelativePositionfactor(time_t measurementTimeCur,time_t measurementTimeNext,
+  virtual ~RelativePositionFactor() {}
+  // TODO(jhuai): the weight is missing.
+  RelativePositionFactor(time_t measurementTimeCur,time_t measurementTimeNext,
                 const Eigen::Matrix<TScalar,3,1> &measured_relpos,
                 const splineR &spliner, const splineT &splinet)
       : measurementTimeCur_(measurementTimeCur),measurementTimeNext_(measurementTimeNext),
@@ -509,6 +502,7 @@ public:
     typename splineT::point_t pA = evaluatorTCur.eval();
     typename splineT::point_t pB = evaluatorTNext.eval();
     Eigen::Map<Eigen::Vector3d> res(residuals);
+    // TODO(jhuai): This measurement is strange, please make sure it is meaningful.
     res = pB - pA - R_WB.transpose() * measured_relpos_;
     if (jacobians) {
       // splineR jacs
@@ -629,7 +623,7 @@ private:
 
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy, typename TScalar = double>
-class AccelFactor : public ::ceres::DynamicCostFunction{
+class AccelFactorOld : public ::ceres::DynamicCostFunction{
 public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
@@ -638,9 +632,10 @@ public:
     typedef bsplines::EuclideanBSpline<ISplineOrder, 6, TTimePolicy,TScalar> biaspline;
     typedef typename TTimePolicy::time_t time_t;
 
-    virtual ~AccelFactor(){}
+    virtual ~AccelFactorOld() {}
 
-    AccelFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a, const spline_t &spline, const Euspline_t &euspline,
+    // TODO(jhuai): the weight is missing.
+    AccelFactorOld(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a, const spline_t &spline, const Euspline_t &euspline,
                 const biaspline &bspline):
         measurementTime_(measurementTime),measured_a(measured_a), spline_(spline),euspline_(euspline),biaspline_(bspline){}
     void setControlVertexRange(
@@ -788,7 +783,7 @@ private:
 
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy, typename TScalar = double>
-class GyroFactor : public ::ceres::DynamicCostFunction{
+class GyroFactorOld : public ::ceres::DynamicCostFunction{
 public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
@@ -796,9 +791,9 @@ public:
     typedef bsplines::EuclideanBSpline<ISplineOrder,6,TTimePolicy,TScalar> biaspline;
     typedef typename TTimePolicy::time_t time_t;
 
-    virtual ~GyroFactor(){}
-
-    GyroFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_w, const spline_t &spline,
+    virtual ~GyroFactorOld(){}
+    // TODO(jhuai): the weight is missing.
+    GyroFactorOld(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_w, const spline_t &spline,
                const biaspline &splineb):
         measurementTime_(measurementTime),measured_w(measured_w), spline_(spline),biaspline_(splineb){}
     void setControlVertexRange(
