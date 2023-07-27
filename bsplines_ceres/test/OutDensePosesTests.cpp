@@ -1,3 +1,9 @@
+/**
+ * @file This file fuses dense odometry trajectory, sparse keyframe pose graph, and IMU data to
+ * to get a consistent dense trajectory.
+ * This file is deprecated and has not been maintained.
+ */
+
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines_ceres/DensePosesFactors.h>
 #include <bsplines_ceres/ImuFactors.hpp>
@@ -493,12 +499,12 @@ TEST(SplineTest, OutDensePoses) {
   std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>>
       gyro_data;
   std::string output_dir =
-      "aslam_splines/bsplines_ceres/test/data/Optimized_poses";
+      "src/lie_splines/bsplines_ceres/test/data/Optimized_poses";
   std::string pose_path =
-      "aslam_splines/bsplines_ceres/test/data/Optimized_poses/scan_states.txt";
+      "src/lie_splines/bsplines_ceres/test/data/Optimized_poses/scan_states.txt";
   std::string imu_path =
-      "aslam_splines/bsplines_ceres/test/data/Optimized_poses/imu0.txt";
-  std::string key_pose_path = "aslam_splines/bsplines_ceres/test/data/"
+      "src/lie_splines/bsplines_ceres/test/data/Optimized_poses/imu0.txt";
+  std::string key_pose_path = "src/lie_splines/bsplines_ceres/test/data/"
                               "Optimized_poses/keyscan_optimized_poses.txt";
   std::ifstream infile(pose_path);
   if (!infile) {

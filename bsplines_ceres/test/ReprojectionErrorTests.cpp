@@ -454,8 +454,10 @@ void addReprojectionFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vecto
     std::unordered_map<int,int> findLandmark;
     for(size_t i = 0; i < vmap->landmarks().size(); i++){
         findLandmark[vmap->landmarks()[i].landmark_index] = i;
+        CHECK_EQ(vmap->landmarks()[i].landmark_index, i) << "Uncommon landmark index.";
     }
-    int errorNum = 0;
+    int dupObs = 0;
+    int uniqueObs = 0;
     for (size_t i = 0; i < vmap->validKeypoints().size(); ++i) {
       spline_time_t measurementTime;
       if(!is_mono){
@@ -465,24 +467,31 @@ void addReprojectionFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vecto
              measurementTime = times[i];
       }
       //判断一个 landmark是否在同一帧的同一frame中被观测到了两次，如果是则剔除。
-      std::vector<int> leftCamLandmarkId;
-      std::vector<int> rightCamLandmarkId;
+      std::unordered_set<int> leftCamLandmarkIds;
+      std::unordered_set<int> rightCamLandmarkIds;
       for (size_t j = 0; j < vmap->validKeypoints()[i].corners.size(); j++) {
         Eigen::Vector2d mz = vmap->validKeypoints()[i].corners[j];
         size_t Xid = vmap->validKeypoints()[i].corner_ids[j];
         if(vmap->validKeypoints()[i].cam_id == 0){
-            if(std::find(leftCamLandmarkId.begin(),leftCamLandmarkId.end(),Xid) == leftCamLandmarkId.end()){
-                leftCamLandmarkId.push_back(Xid);
+            auto res = leftCamLandmarkIds.insert(Xid);
+            if (!res.second) {
+                std::cout << "Landmark " << Xid << " has been observed twice in the left frame of the vertex " << i / vmap->numberCameras() << std::endl;
+                dupObs++;
+                continue;
             }
-            else{
-                std::cout << " error! Same landmark has been observed twice in the same frame of the same vertex!" << std::endl;
-                errorNum++;
+        } else {
+            auto res = rightCamLandmarkIds.insert(Xid);
+            if (!res.second) {
+                std::cout << "Landmark " << Xid << " has been observed twice in the right frame of the vertex " << i / vmap->numberCameras() << std::endl;
+                dupObs++;
                 continue;
             }
         }
+
         auto iter = findLandmark.find(Xid);
         if(iter == findLandmark.end())std::cout<<"can't find a match!"<<std::endl;
         int k = iter->second;
+        CHECK_EQ(k, Xid);
         if(vmap->validKeypoints()[i].cam_id == 0){
             if(!hasImu){
                 R_CB_left.setIdentity();
@@ -492,6 +501,7 @@ void addReprojectionFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vecto
                 addReprojectionFactor(problem, splineR, splineT, sensorDelay,
                                       *VectorXArray[k], intrinsics_left, R_CB_left, p_CB_left, measurementTime,
                                       mz,distortionModel);
+            uniqueObs++;
         }
         else{
             if(!hasImu){
@@ -502,10 +512,14 @@ void addReprojectionFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vecto
                 addReprojectionFactor(problem, splineR, splineT, sensorDelay,
                                       *VectorXArray[k], intrinsics_right, R_CB_right, p_CB_right, measurementTime,
                                       mz,distortionModel);
+            uniqueObs++;
         }
       }
     }
+    std::cout << "Discard " << dupObs << " duplicate observations, keep "
+              << uniqueObs << " unique observations." << std::endl;
 }
+
 void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vector<time_t> times,std::vector<spline_time_t> imu_t,
                      ceres::Problem &problem,TestSplineSO3 &splineR, TestSpline &splineT,TestSplineBias &splineB,
                      Eigen::Matrix<double,4,1> intrinsics_imu,
@@ -815,32 +829,30 @@ void nonuniformVisualOptimization(const std::string &folder,const std::string &p
     saveResults(vmap,save_name,times,splineR,splineT);
 }
 
-TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInitAndNonUniformSpline) {
-  std::string folder = "../../../src/aslam_splines/bsplines_ceres/test/data/MH01/Stereo";
-  std::string paramsFolder = "../../../src/aslam_splines/bsplines_ceres/test/data/euroc_undistort.txt";
-  int distortionModel = 0;
-  bool hasImu = false;
-  nonuniformVisualOptimization(folder, paramsFolder, 20,distortionModel,hasImu);
-}
-
-TEST(ReprojectionErrorTestSuite, OptimizeWithORBSLAMInit) {
-  std::string folder = "/home/liu/catkin_ws/src/aslam_splines/bsplines_ceres/test/maplab/room1";
-  std::string paramsFolder = "../../../src/aslam_splines/bsplines_ceres/test/data/tum_vi.txt";
+TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
+  std::string folder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
+  std::string paramsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
   int distortionModel = 1;
   bool hasImu = true;
+  nonuniformVisualOptimization(folder, paramsFolder, 20, distortionModel, hasImu);
   uniformVisualOptimization(folder, paramsFolder, 20, distortionModel, hasImu);
 }
-TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
-  std::string folder =
-        "../../../src/aslam_splines/bsplines_ceres/test/maplab/room1";
-  std::string cameraParamsFolder = "../../../src/aslam_splines/bsplines_ceres/test/data/tum_vi.txt";
-  std::string imuParamsFolder = "../../../src/aslam_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
+
+TEST(StereoInertialTestSuite, UniformSpline) {
+  std::string folder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
+  std::string cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
+  std::string imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
+  if (true) {
+    folder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+    cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+    imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
+  }
   int knotFrequency = 20;
   std::cout << "folder " << folder << std::endl;
   std::cout << "CameraParamsFolder" << cameraParamsFolder << std::endl;
   std::cout << "ImuParamsFolder" << imuParamsFolder << std::endl;
   unsigned seed;
-  seed = 47; // time(0);
+  seed = 47;
   srand(seed);
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::vector<spline_time_t> times;
@@ -925,17 +937,21 @@ TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInit) {
   saveResults(vmap,save_name,times,splineR,splineT);
 }
 
-TEST(StereoInertialTestSuite, OptimizeFromORBSLAMInitWithNonUniformSpline) {
-  std::string folder =
-        "../../../src/aslam_splines/bsplines_ceres/test/maplab/room1";
-  std::string cameraParamsFolder = "../../../src/aslam_splines/bsplines_ceres/test/data/tum_vi.txt";
-  std::string imuParamsFolder = "../../../src/aslam_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
+TEST(StereoInertialTestSuite, NonUniformSpline) {
+  std::string folder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
+  std::string cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
+  std::string imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
+  if (true) {
+    folder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+    cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+    imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
+  }
   int initialKnotFrequency = 20;
   std::cout << "folder " << folder << std::endl;
   std::cout << "CameraParamsFolder" << cameraParamsFolder << std::endl;
   std::cout << "ImuParamsFolder" << imuParamsFolder << std::endl;
   unsigned seed;
-  seed = 47; // time(0);
+  seed = 47;
   srand(seed);
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::vector<spline_time_t> times;

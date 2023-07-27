@@ -1,14 +1,16 @@
 #ifndef DERIVED_LINE_PATTERNS_H
 #define DERIVED_LINE_PATTERNS_H
 
+
+#include "vio/CsvReader.h"
+#include "vio/utils.h"
+
+#include <iomanip>
+#include <vector>
+
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 #include <Eigen/StdVector>
-#include "vio/CsvReader.h"
-
-#include <iomanip>
-#include <iostream>
-#include <vector>
 
 namespace vio {
 
@@ -199,7 +201,7 @@ class ImuOutputPattern : public LinePattern {
   std::ostream &print(std::ostream &os) const override {
     char delim = ',';
     os << sec_ << std::setw(9) << std::setfill('0') << nsec_ << delim
-       << std::setprecision(6) << a_[0] << delim << a_[1] << delim << a_[2] 
+       << std::setprecision(8) << a_[0] << delim << a_[1] << delim << a_[2]
        << delim << w_[0] << delim << w_[1] << delim << w_[2];
     return os;
   }
@@ -215,8 +217,8 @@ class ImuOutputPattern : public LinePattern {
     std::istringstream ss2(residuals);
     ss2 >> nsec_;
     char delim;
-    is >> w_[0] >> delim >> w_[1] >> delim >> w_[2] >> delim
-       >> a_[0] >> delim >> a_[1] >> delim >> a_[2];
+    is >> a_[0] >> delim >> a_[1] >> delim >> a_[2] >> delim
+       >> w_[0] >> delim >> w_[1] >> delim >> w_[2];
     return is;
   }
 
@@ -309,7 +311,9 @@ class OkvisOutputPattern : public LinePattern {
 class TumTrajPattern : public LinePattern {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  TumTrajPattern(char delim = ' ');
+  explicit TumTrajPattern(char delim = ' ');
+
+  explicit TumTrajPattern(const MaplabVertexPattern &vertex);
 
   virtual ~TumTrajPattern() {}
 
@@ -380,26 +384,49 @@ class ViclamOutputPattern : public LinePattern {
 
 // use CsvReader to load data from a csv file.
 template <class Pattern>
-void loadCsvData(
+void loadCsv(
     std::string csvFile,
     std::vector<Pattern, Eigen::aligned_allocator<Pattern>> &csvData,
-    int headerLines = 1, double startTime = 0.0, double finishTime = 1e20) {
+    double startTime = 0.0, double finishTime = 1e20) {
   if (finishTime <= 0) finishTime = 1e20;
+  int headerLines = countHeaderLines(csvFile);
   CsvReader reader(csvFile, std::shared_ptr<LinePattern>(new Pattern()),
                    headerLines);
   while (reader.getNextObservation()) {
     double time = reader.currentRow()->timestamp();
     if (time < startTime) continue;
     if (time > finishTime) break;
-//    std::cout << "push back row " << (*reader.currentRow()) << std::endl;
-    auto ptr = std::static_pointer_cast<const Pattern>(reader.currentRow());
-//    std::cout << "cast:" << ptr << ". val " << *ptr << "." << std::endl;
     csvData.push_back(
         *std::static_pointer_cast<const Pattern>(reader.currentRow()));
-//    std::cout << "last row " << std::endl;
   }
 }
 
+template <class Pattern>
+void loadCsvData(
+    std::string csvFile,
+    std::vector<Pattern, Eigen::aligned_allocator<Pattern>> &csvData,
+    double startTime = 0.0, double finishTime = 1e20) {
+  loadCsv(csvFile, csvData, startTime, finishTime);
+}
+
+/**
+ * @brief save to csv file
+ * @param outfile
+ * @param data [time(sec) tx ty tz qx qy qz qw] list
+ * @param header header row
+ */
+template <class Pattern>
+void saveCsv(
+    const std::vector<Pattern, Eigen::aligned_allocator<Pattern>> &data,
+    std::string outfile, std::string header = "") {
+  std::ofstream ofs(outfile, std::ofstream::out);
+  ofs << header << "\n";
+  for (const auto &pat : data) {
+    pat.print(ofs);
+    ofs << "\n";
+  }
+  ofs.close();
+}
 }  // namespace vio
 
 #endif  // DERIVED_LINE_PATTERNS_H

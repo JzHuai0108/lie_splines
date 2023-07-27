@@ -23,6 +23,7 @@ cs_add_library(${PROJECT_NAME}
   src/derivedLinePatterns.cpp
   src/CsvReader.cpp
   src/VimapContainer.cpp
+  src/utils.cpp
 )
 
 cs_add_executable(sample_imu
