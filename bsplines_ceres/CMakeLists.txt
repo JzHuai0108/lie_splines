@@ -38,7 +38,7 @@ if(CATKIN_ENABLE_TESTING)
     test/SO3BSplineCeresTests.cpp
     test/ReprojectionErrorTests.cpp
     test/test_main.cpp
-    test/OutDensePosesTests.cpp
+    test/DensifyPosesTests.cpp
   )
   if(TARGET ${PROJECT_NAME}_tests)
     target_link_libraries(${PROJECT_NAME}_tests ${PROJECT_NAME} glog)

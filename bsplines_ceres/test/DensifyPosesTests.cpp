@@ -1,7 +1,6 @@
 /**
  * @file This file fuses dense odometry trajectory, sparse keyframe pose graph, and IMU data to
  * to get a consistent dense trajectory.
- * This file is deprecated and has not been maintained.
  */
 
 #include <bsplines/BSplineFitter.hpp>
@@ -463,7 +462,8 @@ std::pair<uint32_t, uint32_t> parseTime(const std::string &time) {
   return std::make_pair(sec, nsec);
 }
 
-TEST(SplineTest, OutDensePoses) {
+// TODO: Though the optimization converges, the dense poses have many spikes.
+TEST(SplineTest, DensifyPoses) {
   constexpr int kPoseSplineOrder = 4;
   constexpr int kBiasSplineOrder = 4;
   typedef bsplines::EuclideanBSpline<kPoseSplineOrder, 3,
@@ -499,13 +499,13 @@ TEST(SplineTest, OutDensePoses) {
   std::vector<Eigen::Vector3d, Eigen::aligned_allocator<Eigen::Vector3d>>
       gyro_data;
   std::string output_dir =
-      "src/lie_splines/bsplines_ceres/test/data/Optimized_poses";
+      "src/lie_splines/bsplines_ceres/test/data/densify_poses";
   std::string pose_path =
-      "src/lie_splines/bsplines_ceres/test/data/Optimized_poses/scan_states.txt";
+      "src/lie_splines/bsplines_ceres/test/data/densify_poses/scan_states.txt";
   std::string imu_path =
-      "src/lie_splines/bsplines_ceres/test/data/Optimized_poses/imu0.txt";
+      "src/lie_splines/bsplines_ceres/test/data/densify_poses/imu.txt";
   std::string key_pose_path = "src/lie_splines/bsplines_ceres/test/data/"
-                              "Optimized_poses/keyscan_optimized_poses.txt";
+                              "densify_poses/keyscan_poses.txt";
   std::ifstream infile(pose_path);
   if (!infile) {
     std::cerr << "Failed to open odometry file:" << pose_path << "."
