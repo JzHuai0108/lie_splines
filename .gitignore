@@ -17,4 +17,6 @@ build
 
 *.user
 
-bsplines_ceres/test/data/Optimized_poses/imu_poses.txt
+descriptor.csv
+
+bsplines_ceres/test/data/densify_poses/imu_poses.txt

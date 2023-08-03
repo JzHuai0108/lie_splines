@@ -1,0 +1,2 @@
+description(from left to right): acc_noise_density, acc_bias_random_walk_noise_density, gyro_noise_density, gyro_bias_random_walk_noise_density
+0.002 0.003 0.00017 0.000019393
