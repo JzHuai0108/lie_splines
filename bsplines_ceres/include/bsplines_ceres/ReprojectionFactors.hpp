@@ -173,7 +173,6 @@ class KannalaBrandtCamera4 {
       if (z < 1e-5) {
         is_valid = false;
       }
-      std::cout << " z < 1e-5 " << std::endl;
       proj[0] = fx * x / z + cx;
       proj[1] = fy * y / z + cy;
       d_proj_d_p3d.setZero();
@@ -287,7 +286,7 @@ public:
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
 
-    if(distortionModel == 0){
+    if(distortionModel == 0){ // radial tangential
         TScalar invz = 1.0 / p[2];
         TScalar xp = p[0] * invz;
         TScalar yp = p[1] * invz;
@@ -524,11 +523,8 @@ private:
   typename Euspline_::SegmentConstIterator
       firstVertexItEu_;
   Eigen::Matrix<TScalar, 8, 1>
-      intrinsics; //纠正相机畸变的内参
-                  //无论是针孔相机模型的radial-tangential畸变模型还是鱼眼相机的Kannala-brandt8畸变模型，纠正相机畸变的内参统统定义为：
-                  //fx, fy, cx, cy, k1, k2, k3(p1), k4(p2)
-  int distortionModel = 0; //用于判断传入相机的畸变参数模型
-                  // 0 stands for radial-tangential; 1 stands for kannala-brandt8
+      intrinsics;  // fx, fy, cx, cy, k1, k2, k3(p1), k4(p2)
+  int distortionModel = 0; // 0 radial-tangential; 1 kannala-brandt8
 
   Eigen::Matrix<TScalar, 3, 3> R_CB; // body frame到相机坐标系的旋转矩阵
   Eigen::Matrix<TScalar, 3, 1> p_CB; // body frame到相机坐标系的平移矩阵

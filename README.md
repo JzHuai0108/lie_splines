@@ -1,4 +1,4 @@
-lie_splines
+lie_splines - A lightweight and easy-to-use B-spline library for common Lie groups
 ==============================
 
 This repo extends and simplifies the dominant [aslam_splines](https://github.com/ethz-asl/aslam_splines.git) to make it lightweight and easy-to-use in a least squares solver.
@@ -55,7 +55,7 @@ For such cases, we may use a DynamicAutoDiffCostFunction.
 sudo apt-get install libgoogle-glog-dev
 ```
 
-### Workspace - OSX / Ubuntu 16.04 / Ubuntu 14.04
+### Workspace - OSX / Ubuntu 18.04 / Ubuntu 20.04
 ```bash
 # Create catkin workspace.
 export CATKIN_WS=~/catkin_ws
@@ -63,7 +63,7 @@ mkdir -p $CATKIN_WS/src
 cd $CATKIN_WS
 catkin init
 catkin config --merge-devel
-catkin config --extend /opt/ros/<YOUR_ROS_DISTRO>
+catkin config --extend /opt/ros/$ROS_DISTRO
 catkin config --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 # Clone the repositories and its dependencies.
@@ -75,7 +75,7 @@ wstool merge lie_splines/dependencies.rosinstall
 wstool update -j 8
 
 cd ..
-catkin build bsplines bsplines_ceres
+catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3 
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
 catkin build --make-args tests -- bsplines bsplines_ceres # -DUSE_SANITIZER=Address # Build tests
@@ -85,6 +85,10 @@ source devel/setup.bash
 rosrun bsplines_ceres bsplines_ceres_tests --gtest_filter="*EuclideanBSplineCeresTestSuite*:*SO3BSplineCeresTestSuite*"
 
 ```
+
+If "caktin build" is called without specifying the package names, all packages will be built.
+Some errors will occur because two unnecessary dependencies are not put in the [dependencies.rosinstall](./dependencies.rosinstall).
+For the perfectionists, uncomment the lines for numpy_eigen and catkin_boost_python_buildtool.
 
 ## Optimization of B splines examples
 The example on using [Euclidean B-Splines](./bsplines_ceres/test/EuclideanBSplineCeresTests.cpp) 
@@ -117,6 +121,10 @@ the "Apply Changes to Project" option is recommended.
 To format the code properly, it is strongly recommended to use the Beautifier plugin, following
 [instructions here](https://github.com/VladyslavUsenko/basalt-mirror/blob/master/doc/DevSetup.md).
 The current codebase is formatted by clang-format-11 with predefined style option FILE.
+
+## Roadmap
+- [x] Remove the sparse_block_matrix module which is outdated and largely unused.
+- [x] Remove the massive schweizer_messer module of which only several core files are used.
 
 ## References
 The algorithms are based on the following papers. Please cite the appropriate papers when using parts of it in an academic publication.

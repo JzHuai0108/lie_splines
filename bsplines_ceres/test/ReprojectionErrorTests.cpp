@@ -475,14 +475,14 @@ void addReprojectionFactors(std::shared_ptr<vio::VimapContainer> vmap,std::vecto
         if(vmap->validKeypoints()[i].cam_id == 0){
             auto res = leftCamLandmarkIds.insert(Xid);
             if (!res.second) {
-                std::cout << "Landmark " << Xid << " has been observed twice in the left frame of the vertex " << i / vmap->numberCameras() << std::endl;
+                // std::cout << "Landmark " << Xid << " has been observed twice in the left frame of the vertex " << i / vmap->numberCameras() << std::endl;
                 dupObs++;
                 continue;
             }
         } else {
             auto res = rightCamLandmarkIds.insert(Xid);
             if (!res.second) {
-                std::cout << "Landmark " << Xid << " has been observed twice in the right frame of the vertex " << i / vmap->numberCameras() << std::endl;
+                // std::cout << "Landmark " << Xid << " has been observed twice in the right frame of the vertex " << i / vmap->numberCameras() << std::endl;
                 dupObs++;
                 continue;
             }
@@ -726,7 +726,7 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
     std::cout<<"number of nonuniform knots is:"<<starttoendValidKnots.size()<<std::endl;
 }
 
-void uniformVisualOptimization(const std::string &folder,const std::string& paramsFolder, int knotFrequency, int distortionModel=0, bool hasImu = false) {
+void uniformVisualOptimization(const std::string &folder,const std::string& paramsFolder, int knotFrequency, int distortionModel, bool hasImu) {
   std::cout << "\nFolder: " << folder << ", knotFrequency " << knotFrequency << ".\n";
   unsigned seed;
   seed = 47;
@@ -772,11 +772,11 @@ void uniformVisualOptimization(const std::string &folder,const std::string& para
                          R_CB_left,p_CB_left,R_CB_right,p_CB_right,distortionModel,hasImu);
   std::cout << "Optimizing the problem..." << std::endl;
   optimize(problem);
-  std::string save_name = "vertices_after_optimzation.txt";
+  std::string save_name = "vertices_after_optimization_uniform.txt";
   saveResults(vmap,save_name,times,splineR,splineT);
 }
 
-void nonuniformVisualOptimization(const std::string &folder,const std::string &paramsFolder, int initialKnotFrequency,int distortionModel = 0, bool hasImu = false) {
+void nonuniformVisualOptimization(const std::string &folder,const std::string &paramsFolder, int initialKnotFrequency,int distortionModel, bool hasImu) {
     std::cout << "\nFolder: " << folder << ", initialKnotFrequency " << initialKnotFrequency << ".\n";
     unsigned seed;
     seed = 47;
@@ -825,7 +825,7 @@ void nonuniformVisualOptimization(const std::string &folder,const std::string &p
                            R_CB_left,p_CB_left,R_CB_right,p_CB_right,distortionModel,hasImu);
     std::cout << "Optimizing the problem..." << std::endl;
     optimize(problem);
-    std::string save_name = "vertices_after_optimization_Stereo_nonuniform.txt";
+    std::string save_name = "vertices_after_optimization_stereo_nonuniform.txt";
     saveResults(vmap,save_name,times,splineR,splineT);
 }
 
@@ -834,18 +834,29 @@ TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
   std::string paramsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
   int distortionModel = 1;
   bool hasImu = true;
+  if (false) {
+    folder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+    paramsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+    distortionModel = 0;
+  }
+  // TODO(jhuai): The optimization resulting trajectories for tumvi room1 have many spikes despite ceres reported convergence.
+  // The trajectories for euroc mh_01 look good.
   nonuniformVisualOptimization(folder, paramsFolder, 20, distortionModel, hasImu);
   uniformVisualOptimization(folder, paramsFolder, 20, distortionModel, hasImu);
 }
 
+// TODO(jhuai): The optimization resulting trajectories for both euroc mh_01 and tumvi room1 look good, 
+// but the uniform case does not converge.
 TEST(StereoInertialTestSuite, UniformSpline) {
   std::string folder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
   std::string cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
   std::string imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
-  if (true) {
+  int distortionModel = 1;
+  if (false) {
     folder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
     cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
     imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
+    distortionModel = 0;
   }
   int knotFrequency = 20;
   std::cout << "folder " << folder << std::endl;
@@ -895,7 +906,6 @@ TEST(StereoInertialTestSuite, UniformSpline) {
 
   ceres::Problem problem;
   double sensorDelayCamera = 0.03;
-  int distortionModel = 1;
   bool hasImu = true;
   ceres::RotationManifold *so3manifold =
       new ceres::RotationManifold();
@@ -933,7 +943,7 @@ TEST(StereoInertialTestSuite, UniformSpline) {
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
   std::cout << "SensorDelay:" << sensorDelayCamera << std::endl;
-  std::string save_name = "vertices_after_optimization_Stereo_Intertial.txt";
+  std::string save_name = "vertices_after_optimization_stereo_inertial.txt";
   saveResults(vmap,save_name,times,splineR,splineT);
 }
 
@@ -941,10 +951,12 @@ TEST(StereoInertialTestSuite, NonUniformSpline) {
   std::string folder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
   std::string cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
   std::string imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
-  if (true) {
+  int distortionModel = 1;
+  if (false) {
     folder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
     cameraParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
     imuParamsFolder = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
+    distortionModel = 0;
   }
   int initialKnotFrequency = 20;
   std::cout << "folder " << folder << std::endl;
@@ -997,7 +1009,6 @@ TEST(StereoInertialTestSuite, NonUniformSpline) {
 
   ceres::Problem problem;
   double sensorDelayCamera = 0.05;
-  int distortionModel = 1;
   bool hasImu = true;
   ceres::RotationManifold *so3manifold =
       new ceres::RotationManifold();
@@ -1035,6 +1046,6 @@ TEST(StereoInertialTestSuite, NonUniformSpline) {
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
   std::cout << "SensorDelay:" << sensorDelayCamera << std::endl;
-  std::string save_name = "vertices_after_optimization_Stereo_Intertial_nonuniform.txt";
+  std::string save_name = "vertices_after_optimization_stereo_inertial_nonuniform.txt";
   saveResults(vmap,save_name,times,splineR,splineT);
 }
