@@ -30,6 +30,10 @@ cs_add_executable(sample_imu
   src/SampleImu.cpp)
 target_link_libraries(sample_imu ${PROJECT_NAME})
 
+cs_add_executable(visual_inertial_odometry
+  src/VisualInertialOdometry.cpp)
+target_link_libraries(visual_inertial_odometry ${PROJECT_NAME})
+
 include(./cmake/sanitizers.cmake)
 
 if(CATKIN_ENABLE_TESTING)

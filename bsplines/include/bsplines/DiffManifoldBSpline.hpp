@@ -759,7 +759,7 @@ public:
     int _numVertexInParameters;  // number of control vertices in _parameters whose first element is a control vertex.
 
     /**
-     * @brief compuEvaluatorte Vi, the Bi vector integrated in time,
+     * @brief computeEvaluator Vi, the Bi vector integrated in time,
      * \f$V_i =Evaluator M^T \int(U^T) \f$
      * where U is \f$ U = [1, r, r^2, ..., r^{k-1}] \f$ and \f$ r = (t - t_i) /
      * (t_{i+1} - t_i) \f$.
