@@ -18,7 +18,9 @@ else()
   set(CMAKE_CXX_STANDARD 14)
 endif()
 
-cs_add_library(${PROJECT_NAME} 
+cs_add_library(${PROJECT_NAME}
+  src/okvis/IdProvider.cpp
+  src/okvis/MarginalizationError.cpp
   src/SO3RelMotion.cpp
   src/derivedLinePatterns.cpp
   src/CsvReader.cpp
