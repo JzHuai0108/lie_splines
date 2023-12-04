@@ -270,7 +270,6 @@ public:
     predicted_z[1] = y_dis;
 
     if (d_proj_d_p3d) {
-      T rp = 1 + k1 * r2 + k2 * r2 * r2;
       Eigen::Matrix<T, 2, 3> Cin;
       Cin(0, 0) = invz;
       Cin(0, 1) = 0;
@@ -356,6 +355,10 @@ public:
     firstVertexItEu_ = firstVertexIterEu;
     numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
     numTranslationControlPoints_ = std::distance(firstVertexIterEu, lastVertexIterEu) + 1;
+  }
+
+  Eigen::Matrix<TScalar, 2, 1> measurement() const {
+    return measured_z_;
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
@@ -533,6 +536,7 @@ public:
         parameters[i][2] = oldvalue(2);
         parameters[i][3] = oldvalue(3);
       }
+      jT.col(3).setZero();
     }
     for (size_t i = numRotationControlPoints_; i < numRotationControlPoints_+numTranslationControlPoints_; i++) {
       TScalar *block = parameters[i];
@@ -564,7 +568,7 @@ public:
 
     // point W
     TScalar *pw = parameters[numRotationControlPoints_ + numTranslationControlPoints_ + 1];
-    Eigen::Map<Eigen::Matrix<TScalar, 2, 3>> jpw(jacobians[numRotationControlPoints_ + numTranslationControlPoints_ + 1]);
+    Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jpw(jacobians[numRotationControlPoints_ + numTranslationControlPoints_ + 1]);
     for (size_t j = 0; j < 3; ++j) {
       pw[j] += eps;
       Eigen::Matrix<TScalar, 2, 1> residualplus;

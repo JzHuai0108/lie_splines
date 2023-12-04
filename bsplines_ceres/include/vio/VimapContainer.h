@@ -134,7 +134,7 @@ class VimapContainer {
       imuData_;
 
   size_t numberCameras_;
-  // keypoints in each image associated to landmarks.
+  // keypoints in each image associated to landmarks. Note a vertex has numberCamera() images.
   std::vector<CornersInImage, Eigen::aligned_allocator<CornersInImage>>
       validKeypoints_;
 };

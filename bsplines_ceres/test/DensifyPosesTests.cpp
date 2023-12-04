@@ -610,8 +610,7 @@ TEST(SplineTest, DensifyPoses) {
       splinebabg, bmin_time, bmax_time, times, babgdata, numOfSegmentsbias);
   spline_time_t minvalidtime = splineR.getMinTime();
   spline_time_t maxvalidtimeexclusive = splineR.getMaxTime();
-  ::ceres::Problem::Options problemOptions;
-  ::ceres::Problem problem(problemOptions);
+  ::ceres::Problem problem;
 
   int count = 0;
   ceres::RotationManifold *so3manifold =
