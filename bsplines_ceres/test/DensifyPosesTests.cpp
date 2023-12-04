@@ -18,6 +18,9 @@
 #include <string>
 #include <vector>
 
+#include <ceres/problem.h>
+#include <ceres/solver.h>
+
 namespace {
 typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE
     TestSpline;
@@ -242,8 +245,7 @@ addRelativeRotationFactor(ceres::Problem &problem, TestSplineSO3 &spliner,
 
   RRF->SetNumResiduals(3);
   problem.AddResidualBlock(
-      RRF, NULL,
-      /*RT->cauchyLossFunctionPtr_ ? RT->cauchyLossFunctionPtr_ : NULL,*/ vec);
+      RRF, NULL, vec);
   Eigen::Vector3d residuals;
   RRF->Evaluate(vec.data(), residuals.data(), nullptr);
   return std::make_pair(RRF, vec);

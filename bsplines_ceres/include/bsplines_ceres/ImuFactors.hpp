@@ -11,8 +11,9 @@
 #ifndef IMUFACTORS_HPP
 #define IMUFACTORS_HPP
 
-#include "ceres/ceres.h"
-#include "ceres/local_parameterization.h"
+#include <ceres/dynamic_cost_function.h>
+#include <ceres/loss_function.h>
+#include <ceres/manifold.h>
 
 #include <Eigen/Geometry>
 
@@ -39,7 +40,9 @@ public:
     AccelFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a,const Eigen::Matrix<TScalar,4,1>& intrinsics_imu,
                 const spline_t &spline, const Euspline_t &euspline,
                 const biaspline &bspline):
-        measurementTime_(measurementTime),measured_a(measured_a),intrinsics_imu(intrinsics_imu), spline_(spline),euspline_(euspline),biaspline_(bspline){}
+        measurementTime_(measurementTime),measured_a(measured_a),
+        intrinsics_imu(intrinsics_imu), spline_(spline),euspline_(euspline),biaspline_(bspline){}
+    
     void setControlVertexRange(
             typename spline_t::SegmentConstIterator firstVertexIter,
             typename spline_t::SegmentConstIterator lastVertexIter,
@@ -188,18 +191,19 @@ public:
         }
         return true;
     }
-    ::ceres::LossFunction *cauchyLossFunctionPtr_;
+    ::ceres::Manifold *rotationManifold_;
 private:
     time_t measurementTime_;
     Eigen::Matrix<TScalar,3,1> measured_a;
+    // accel noise density, accel random walk, gyro noise density, gyro random walk in metric units.
+    Eigen::Matrix<TScalar, 4, 1> intrinsics_imu;
     const spline_t & spline_;
     const Euspline_t & euspline_;
     const biaspline & biaspline_;
     size_t numRotationControlPoints_;
     size_t numTranslationControlPoints_;
     size_t numBiasControlPoints_;
-    Eigen::Matrix<TScalar, 4, 1>
-        intrinsics_imu;
+
 
     typename spline_t::SegmentConstIterator firstVertexItSO3_; //time of the first control vertex in the parameters passed to the cost function
 
@@ -326,17 +330,17 @@ public:
         }
         return true;
     }
-    ::ceres::LossFunction *cauchyLossFunctionPtr_;
+    ::ceres::Manifold *rotationManifold_;
 private:
     time_t measurementTime_;
     Eigen::Matrix<TScalar,3,1> measured_w;
+    // accel noise density, accel random walk, gyro noise density, gyro random walk in metric units.
+    Eigen::Matrix<TScalar, 4, 1> intrinsics_imu;
     const spline_t & spline_;
     const biaspline & biaspline_;
 
     size_t numRotationControlPoints_;
     size_t numBiasControlPoints_;
-    Eigen::Matrix<TScalar, 4, 1>
-        intrinsics_imu;
     typename spline_t::SegmentConstIterator firstVertexItSO3_;
     typename biaspline::SegmentConstIterator firstVertexItBias_;
     size_t id_;
@@ -431,7 +435,6 @@ public:
         }
         return true;
     }
-    ::ceres::LossFunction *cauchyLossFunctionPtr_;
 private:
     time_t measurementTime_; //time of measurement in sensor clock
     const biaspline & biaspline_;

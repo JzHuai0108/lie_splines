@@ -16,7 +16,10 @@
 #include "bsplines/NsecTimePolicy.hpp"
 #include "bsplines/SO3BSpline.hpp"
 #include "bsplines/hamilton_quaternion.h"
-#include "ceres/ceres.h"
+#include <ceres/dynamic_cost_function.h>
+#include <ceres/loss_function.h>
+#include <ceres/manifold.h>
+
 #include <Eigen/Geometry>
 #include <cstdlib>
 
@@ -88,7 +91,7 @@ class KannalaBrandtCamera4 {
   /// @return if projection is valid
   inline bool project(const Eigen::Matrix<Scalar,3,1>& p3d,
                       Eigen::Matrix<Scalar,2,1>& proj,
-                      Eigen::Matrix<Scalar,2,3>& d_proj_d_p3d = nullptr) const {
+                      Eigen::Matrix<Scalar,2,3>* d_proj_d_p3d = nullptr) const {
     const Scalar& fx = param_[0];
     const Scalar& fy = param_[1];
     const Scalar& cx = param_[2];
@@ -125,48 +128,48 @@ class KannalaBrandtCamera4 {
 
       proj[0] = fx * mx + cx;
       proj[1] = fy * my + cy;
+      if (d_proj_d_p3d) {
+        const Scalar d_r_d_x = x / r;
+        const Scalar d_r_d_y = y / r;
 
-      const Scalar d_r_d_x = x / r;
-      const Scalar d_r_d_y = y / r;
+        const Scalar tmp = (z * z + r2);
+        const Scalar d_theta_d_x = d_r_d_x * z / tmp;
+        const Scalar d_theta_d_y = d_r_d_y * z / tmp;
+        const Scalar d_theta_d_z = -r / tmp;
 
-      const Scalar tmp = (z * z + r2);
-      const Scalar d_theta_d_x = d_r_d_x * z / tmp;
-      const Scalar d_theta_d_y = d_r_d_y * z / tmp;
-      const Scalar d_theta_d_z = -r / tmp;
+        Scalar d_r_theta_d_theta = Scalar(9) * k4 * theta2;
+        d_r_theta_d_theta += Scalar(7) * k3;
+        d_r_theta_d_theta *= theta2;
+        d_r_theta_d_theta += Scalar(5) * k2;
+        d_r_theta_d_theta *= theta2;
+        d_r_theta_d_theta += Scalar(3) * k1;
+        d_r_theta_d_theta *= theta2;
+        d_r_theta_d_theta += Scalar(1);
 
-      Scalar d_r_theta_d_theta = Scalar(9) * k4 * theta2;
-      d_r_theta_d_theta += Scalar(7) * k3;
-      d_r_theta_d_theta *= theta2;
-      d_r_theta_d_theta += Scalar(5) * k2;
-      d_r_theta_d_theta *= theta2;
-      d_r_theta_d_theta += Scalar(3) * k1;
-      d_r_theta_d_theta *= theta2;
-      d_r_theta_d_theta += Scalar(1);
+        d_proj_d_p3d->setZero();
 
-      d_proj_d_p3d.setZero();
+        (*d_proj_d_p3d)(0, 0) =
+            fx *
+            (r_theta * r + x * r * d_r_theta_d_theta * d_theta_d_x -
+            x * x * r_theta / r) /
+            r2;
+        (*d_proj_d_p3d)(1, 0) =
+            fy * y * (d_r_theta_d_theta * d_theta_d_x * r - x * r_theta / r) /
+            r2;
 
-      (d_proj_d_p3d)(0, 0) =
-          fx *
-          (r_theta * r + x * r * d_r_theta_d_theta * d_theta_d_x -
-           x * x * r_theta / r) /
-          r2;
-      (d_proj_d_p3d)(1, 0) =
-          fy * y * (d_r_theta_d_theta * d_theta_d_x * r - x * r_theta / r) /
-          r2;
+        (*d_proj_d_p3d)(0, 1) =
+            fx * x * (d_r_theta_d_theta * d_theta_d_y * r - y * r_theta / r) /
+            r2;
 
-      (d_proj_d_p3d)(0, 1) =
-          fx * x * (d_r_theta_d_theta * d_theta_d_y * r - y * r_theta / r) /
-          r2;
+        (*d_proj_d_p3d)(1, 1) =
+            fy *
+            (r_theta * r + y * r * d_r_theta_d_theta * d_theta_d_y -
+            y * y * r_theta / r) /
+            r2;
 
-      (d_proj_d_p3d)(1, 1) =
-          fy *
-          (r_theta * r + y * r * d_r_theta_d_theta * d_theta_d_y -
-           y * y * r_theta / r) /
-          r2;
-
-      (d_proj_d_p3d)(0, 2) = fx * x * d_r_theta_d_theta * d_theta_d_z / r;
-      (d_proj_d_p3d)(1, 2) = fy * y * d_r_theta_d_theta * d_theta_d_z / r;
-
+        (*d_proj_d_p3d)(0, 2) = fx * x * d_r_theta_d_theta * d_theta_d_z / r;
+        (*d_proj_d_p3d)(1, 2) = fy * y * d_r_theta_d_theta * d_theta_d_z / r;
+      }
     } else {
       // Check that the point is not cloze to zero norm
       // Sophus::Constants<Scalar>::eqsilonSqrt 1e-5
@@ -175,14 +178,15 @@ class KannalaBrandtCamera4 {
       }
       proj[0] = fx * x / z + cx;
       proj[1] = fy * y / z + cy;
-      d_proj_d_p3d.setZero();
-      const Scalar z2 = z * z;
-      (d_proj_d_p3d)(0, 0) = fx / z;
-      (d_proj_d_p3d)(0, 2) = -fx * x / z2;
-      (d_proj_d_p3d)(1, 1) = fy / z;
-      (d_proj_d_p3d)(1, 2) = -fy * y / z2;
+      if (d_proj_d_p3d) {
+        d_proj_d_p3d->setZero();
+        const Scalar z2 = z * z;
+        (*d_proj_d_p3d)(0, 0) = fx / z;
+        (*d_proj_d_p3d)(0, 2) = -fx * x / z2;
+        (*d_proj_d_p3d)(1, 1) = fy / z;
+        (*d_proj_d_p3d)(1, 2) = -fy * y / z2;
+      }
     }
-
     return is_valid;
   }
 
@@ -221,32 +225,127 @@ class KannalaBrandtCamera4 {
     VecN param_;
 };
 
+template <typename T>
+class RadialTangentialCamera {
+public:
+  static constexpr int N = 8;  ///< Number of intrinsic parameters.
+
+  using VecN = Eigen::Matrix<T, N, 1>;
+
+  RadialTangentialCamera() { intrinsics.setZero(); }
+
+  /// @brief Construct camera model with given vector of intrinsics
+  ///
+  /// @param[in] p vector of intrinsic parameters [fx, fy, cx, cy, k1, k2, k3,
+  /// k4]
+  explicit RadialTangentialCamera(const VecN& p) { intrinsics = p; }
+
+  static std::string getName() { return "rt4"; }
+
+  inline bool project(const Eigen::Matrix<T,3,1>& p,
+                      Eigen::Matrix<T,2,1>& predicted_z,
+                      Eigen::Matrix<T,2,3>* d_proj_d_p3d = nullptr) const {
+    T invz = 1.0 / p[2];
+    T xp = p[0] * invz;
+    T yp = p[1] * invz;
+    T r2 = xp * xp + yp * yp;
+    const T &fx = intrinsics[0];
+    const T &fy = intrinsics[1];
+    const T &cx = intrinsics[2];
+    const T &cy = intrinsics[3];
+    const T &k1 = intrinsics[4];
+    const T &k2 = intrinsics[5];
+    const T &p1 = intrinsics[6];
+    const T &p2 = intrinsics[7];
+
+    T x_dis = xp * (1.0 + r2 * (k1 + k2 * r2)) +
+                    2 * p1 * xp * yp +
+                    p2 * (r2 + 2 * xp * xp);
+    T y_dis = yp * (1.0 + r2 * (k1 + k2 * r2)) +
+                    2 * p2 * xp * yp +
+                    p1 * (r2 + 2 * yp * yp);
+    x_dis = fx * x_dis + cx;
+    y_dis = fy * y_dis + cy;
+    predicted_z[0] = x_dis;
+    predicted_z[1] = y_dis;
+
+    if (d_proj_d_p3d) {
+      T rp = 1 + k1 * r2 + k2 * r2 * r2;
+      Eigen::Matrix<T, 2, 3> Cin;
+      Cin(0, 0) = invz;
+      Cin(0, 1) = 0;
+      Cin(0, 2) = -p[0] * invz * invz;
+      Cin(1, 0) = 0;
+      Cin(1, 1) = invz;
+      Cin(1, 2) = -p[1] * invz * invz;
+      Eigen::Matrix<T, 2, 2> r1;
+      r1(0, 0) = fx;
+      r1(0, 1) = 0;
+      r1(1, 0) = 0;
+      r1(1, 1) = fy;
+      Eigen::Matrix<T, 2, 2> r3;
+      /*
+        matlab script
+        syms xp yp xd yd k1 k2 p1 p2 r2 real
+        r2 = xp * xp + yp * yp;
+
+        xd = xp * (1 + k1 * r2 + k2 * r2 * r2) + 2 * p1 * xp * yp  + p2 * (r2 + 2 * xp * xp);
+        yd = yp * (1 + k1 * r2 + k2 * r2 * r2) + 2 * p2 * xp * yp  + p1 * (r2 + 2 * yp * yp);
+        [diff(xd, xp); diff(xd, yp)]
+        [diff(yd, xp); diff(yd, yp)]
+      */
+
+      r3(0, 0) = k2*r2*r2 + 6*p2*xp + 2*p1*yp + xp*(2*k1*xp + 4*k2*xp*r2) + k1*r2 + 1;
+      r3(0, 1) = 2*p1*xp + 2*p2*yp + xp*(2*k1*yp + 4*k2*yp*r2);
+      r3(1, 0) = 2*p1*xp + 2*p2*yp + yp*(2*k1*xp + 4*k2*xp*r2);
+      r3(1, 1) = k2*r2*r2 + 2*p2*xp + 6*p1*yp + yp*(2*k1*yp + 4*k2*yp*r2) + k1*r2 + 1;
+      *d_proj_d_p3d =  r1 * r3 * Cin;
+    }
+    return true;
+  }
+  /// @brief Projections used for unit-tests
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+private:
+  VecN intrinsics;
+};
+
 
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
 class ReprojectionFactor : public ::ceres::DynamicCostFunction {
+  /* Parameters: 
+   * param blocks for the rotation bspline
+   * param blocks for the translation bspline
+   * time delay
+   * 3D point coordinates in the world frame
+   * 
+   * The extrinsic parameters are assumed fixed and known.
+   */
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
-  //the spline order is assumed to be 4 by the ReprojectionFactor.
   typedef ::ceres::CostFunction base_t;
 
   typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy> splineR_;
   typedef bsplines::EuclideanBSpline<ISplineOrder, 3, TTimePolicy, TScalar>
-      Euspline_; // stands for matrix T
+      Euspline_;
   typedef typename TTimePolicy::time_t time_t;
 
   virtual ~ReprojectionFactor() {}
 
   ReprojectionFactor(time_t measurementTime,
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
-                     Eigen::Matrix<TScalar, 8, 1> &intrinsics,
+                     const TScalar sigmaz,
+                     Eigen::Matrix<TScalar, 8, 1> &intrinsics, int distortionModel,
                      Eigen::Matrix<TScalar, 3, 3> _R_CB,
                      Eigen::Matrix<TScalar, 3, 1> _p_CB, const splineR_ &spline,
-                     const Euspline_ &euspline, int distortionModel)
-      : spline_(spline), euspline_(euspline), measurementTime_(measurementTime), measured_z_(measured_z),
-        intrinsics(intrinsics), R_CB(_R_CB), p_CB(_p_CB),distortionModel(distortionModel) {}
+                     const Euspline_ &euspline,
+                     ::ceres::Manifold *rotationManifold)
+      : measurementTime_(measurementTime), measured_z_(measured_z), sigmaz_(sigmaz),
+        intrinsics(intrinsics), distortionModel(distortionModel), 
+        R_CB(_R_CB), p_CB(_p_CB), spline_(spline), euspline_(euspline),
+        rotationManifold_(rotationManifold) {}
 
   void setControlVertexRange(
       typename splineR_::SegmentConstIterator firstVertexIter,
@@ -261,7 +360,6 @@ public:
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                 TScalar **jacobians) const final {
-    //首先通过获得的参数将世界坐标系的3D点坐标变换到相机坐标系
     double timeDelay =
         parameters[numRotationControlPoints_+numTranslationControlPoints_][0];
     typename TTimePolicy::duration_t onesec = TTimePolicy::getOne();
@@ -274,79 +372,37 @@ public:
     auto evaluatorT = euspline_.template getEvaluatorAt<2>(
         clampedTime, parameters + numRotationControlPoints_, firstVertexItEu_, numTranslationControlPoints_);
     Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
-      vectorX(parameters[numRotationControlPoints_+numTranslationControlPoints_+1]);
+      pointW(parameters[numRotationControlPoints_+numTranslationControlPoints_+1]);
     typename splineR_::point_t q_WB = evaluatorR.evalGeneric();
     typename Euspline_::point_t p_WB = evaluatorT.eval();
     Eigen::Matrix<TScalar, 3, 3> R_WB = hamilton::quat2r(q_WB);
     Eigen::Matrix<TScalar, 3, 3> R_BW = R_WB.transpose();
-    Eigen::Matrix<TScalar, 3, 1> p_BX_W = vectorX - p_WB;
+    Eigen::Matrix<TScalar, 3, 1> p_BX_W = pointW - p_WB;
     Eigen::Matrix<TScalar, 3, 1> p = R_CB * R_BW * p_BX_W + p_CB;
-    Eigen::Matrix<TScalar, 3, 3> Xinv = hamilton::skew(p_BX_W);
+    Eigen::Matrix<TScalar, 3, 3> skew_p_BX_W = hamilton::skew(p_BX_W);
 
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
 
-    if(distortionModel == 0){ // radial tangential
-        TScalar invz = 1.0 / p[2];
-        TScalar xp = p[0] * invz;
-        TScalar yp = p[1] * invz;
-        TScalar r2 = xp * xp + yp * yp;
-        const TScalar &l1 = intrinsics[4];
-        const TScalar &l2 = intrinsics[5];
-        const TScalar &focal_x = intrinsics[0];
-        const TScalar &focal_y = intrinsics[1];
-        TScalar x_dis = xp * (1.0 + r2 * (l1 + l2 * r2)) +
-                        2 * intrinsics[6] * xp * yp +
-                        intrinsics[7] * (r2 + 2 * xp * xp);
-        TScalar y_dis = yp * (1.0 + r2 * (l1 + l2 * r2)) +
-                        2 * intrinsics[7] * xp * yp +
-                        intrinsics[6] * (r2 + 2 * yp * yp);
-        x_dis = focal_x * x_dis + intrinsics[2];
-        y_dis = focal_y * y_dis + intrinsics[3];
-        predicted_z[0] = x_dis;
-        predicted_z[1] = y_dis;
-        //calculate d_proj_d_p3d
-        TScalar rp = 1 + intrinsics[4] * r2 + intrinsics[5] * r2 * r2;
-        Eigen::Matrix<TScalar, 2, 3> Cin;
-        Cin(0, 0) = invz;
-        Cin(0, 1) = 0;
-        Cin(0, 2) = -p[0] * invz * invz;
-        Cin(1, 0) = 0;
-        Cin(1, 1) = invz;
-        Cin(1, 2) = -p[1] * invz * invz;
-        Eigen::Matrix<TScalar, 2, 2> r1;
-        r1(0, 0) = focal_x;
-        r1(0, 1) = 0;
-        r1(1, 0) = 0;
-        r1(1, 1) = focal_y;
-        Eigen::Matrix<TScalar, 2, 2> r3;
-        // 判断投影过程是否需要去除畸变
-        int is_corrected = 1;
-        r3(0, 0) = rp + 2 * intrinsics[4] * xp * xp + 4 * intrinsics[5] * xp * xp * xp * xp + 4 * xp * xp * yp * yp * is_corrected +
-                2 * intrinsics[6] * yp + 6 * intrinsics[7] * xp;
-        r3(0, 1) = 2 * intrinsics[4] * yp + 4 * intrinsics[5] * yp * yp * yp + 4 * xp * xp * yp * is_corrected + 2 * intrinsics[6] * xp + 2 * intrinsics[7] * yp;
-        r3(1, 0) = 2 * intrinsics[4] * xp + 4 * intrinsics[5] * xp * xp * xp + 4 * xp * yp * yp * is_corrected + 2 * intrinsics[6] * xp + 2 * intrinsics[7] * yp;
-        r3(1, 1) = rp + 2 * intrinsics[4] * yp * yp + 4 * intrinsics[5] * yp * yp * yp * yp + 4 * xp * xp * yp * yp * is_corrected +
-                2 * intrinsics[6] * xp + 6 * intrinsics[7] * yp;
-        d_proj_d_p3d =  r1 * r3 * Cin;
-    }
-    else if(distortionModel == 1){
+    if(distortionModel == 0) {
+        using RTCamera = RadialTangentialCamera<TScalar>;
+        RTCamera rtcam(intrinsics);
+        rtcam.project(p, predicted_z, &d_proj_d_p3d);
+    } else if(distortionModel == 1) {
         using KB4 = KannalaBrandtCamera4<TScalar>;
-        KB4* kb4 = new KB4(intrinsics);
-        kb4->project(p,predicted_z,d_proj_d_p3d);
-        delete kb4;
-    }
-    else{
-        std::cout << "unknown distortion model, error!" << std::endl;
+        KB4 kb4(intrinsics);
+        kb4.project(p,predicted_z, &d_proj_d_p3d);
+    } else {
+        std::cerr << "Unknown distortion model " << distortionModel << std::endl;
     }
 
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
     res = predicted_z - measured_z_;
     Eigen::Matrix<TScalar, 2, 2> covariance;
-    covariance(0, 0) = 4;
+    covariance(0, 0) = sigmaz_ * sigmaz_;
     covariance(0, 1) = 0;
     covariance(1, 0) = 0;
-    covariance(1, 1) = 4;
+    covariance(1, 1) = sigmaz_ * sigmaz_;
     Eigen::Matrix<TScalar, 2, 2> information;
     information = covariance.inverse().eval();
     Eigen::LLT<Eigen::Matrix<TScalar, 2, 2>> lltofinformation(information);
@@ -355,7 +411,7 @@ public:
     res = squareRootinformation * res;
 
     if (jacobians) {
-      //rotation
+      // rotation
       int i = 0;
       int numControlVerticesR = numRotationControlPoints_;
       int firstRelevantIndexR = std::distance(
@@ -367,21 +423,21 @@ public:
           jR1.setZero();
         }
       }
-      Eigen::Matrix<TScalar,3,1> w = evaluatorR.evalAngularVelocityLocal();
-      Eigen::Matrix<TScalar,3,3> winv = hamilton::skew(w);
-      Eigen::Matrix<TScalar, 3, 3 * 4> jacs;
-
+      Eigen::Matrix<TScalar,3,1> omegaB = evaluatorR.evalAngularVelocityLocal();
+      Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacs;
+      Eigen::Matrix<TScalar, 2, 3> leftMultiplier = squareRootinformation * d_proj_d_p3d * R_CB * R_BW;
       evaluatorR.evalJacobian(jacs);
       int k = 0;
-      for (; i < firstRelevantIndexR + 4; ++i, ++k) {
+      for (; i < firstRelevantIndexR + ISplineOrder; ++i, ++k) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jR2(
               jacobians[i]);
 
-          Eigen::Matrix<TScalar, 2, 3> j = squareRootinformation * d_proj_d_p3d * R_CB * R_BW * Xinv *
+          Eigen::Matrix<TScalar, 2, 3> j = leftMultiplier * skew_p_BX_W *
               jacs.template block<3, 3>(0, 3 * k);
-          jR2.template leftCols<3>() = j;
-          jR2.template col(3).setZero();
+          Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor> minusJac;
+          rotationManifold_->MinusJacobian(parameters[i], minusJac.data());
+          jR2 = j * minusJac;
         }
       }
       for (; i < numControlVerticesR; ++i) {
@@ -392,7 +448,7 @@ public:
         }
       }
 
-      //translation
+      // translation
       int firstRelevantIndexT = std::distance(
           firstVertexItEu_, evaluatorT.getFirstRelevantSegmentIterator());
       for (; i < firstRelevantIndexT + (int)numRotationControlPoints_; ++i) {
@@ -404,14 +460,13 @@ public:
       }
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacsT;
       evaluatorT.evalJacobian(0, jacsT);
-      Eigen::Matrix<TScalar, 3, 1> vel = evaluatorT.evalD(1);
+      Eigen::Matrix<TScalar, 3, 1> vW = evaluatorT.evalD(1);
       k = 0;
       for (; i < firstRelevantIndexT + ISplineOrder + (int)numRotationControlPoints_; ++i, ++k) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT2(
               jacobians[i]);
-          jT2 = squareRootinformation * d_proj_d_p3d * R_CB * -R_BW *
-                 jacsT.template block<3, 3>(0, 3 * k);
+          jT2 = (-leftMultiplier) * jacsT.template block<3, 3>(0, 3 * k);
         }
       }
       for (; i < (int)(numRotationControlPoints_ + numTranslationControlPoints_); ++i) {
@@ -422,21 +477,21 @@ public:
         }
       }
 
-      //jacs for the timeDelay
-      /*if(jacobians[i]){
+      // timeDelay
+      if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,1>> jTi(jacobians[i]);
           if (validTime)
-            jTi = squareRootinformation * d_proj_d_p3d * (R_CB * winv.transpose() * R_BW * p_BX_W - R_CB * R_BW * vel);
+            jTi = leftMultiplier * (p_BX_W.cross(R_WB * omegaB)  - vW);
           else
             jTi.setZero();
-      }*/
+      }
       i++;
 
-      //jacs for the vectorX
-      /*if(jacobians[i]){
+      // pointW
+      if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,3,Eigen::RowMajor>> jX(jacobians[i]);
-          jX = squareRootinformation * d_proj_d_p3d * R_CB * R_BW;
-      }*/
+          jX = leftMultiplier;
+      }
     }
     return true;
   }
@@ -470,8 +525,8 @@ public:
         Evaluate(parameters, residualplus.data(), nullptr);
 
         Eigen::Matrix<TScalar, 2, 1> temp;
-        temp(0, 0) = (residualplus[0] - initial_res_x) / eps;
-        temp(1, 0) = (residualplus[1] - initial_res_y) / eps;
+        temp[0] = (residualplus[0] - initial_res_x) / eps;
+        temp[1] = (residualplus[1] - initial_res_y) / eps;
         jT.col(k) = temp;
         parameters[i][0] = oldvalue(0);
         parameters[i][1] = oldvalue(1);
@@ -489,47 +544,62 @@ public:
 
         Evaluate(parameters, residualplus.data(), nullptr);
         Eigen::Matrix<TScalar, 2, 1> temp;
-        temp(0, 0) = (residualplus[0] - initial_res_x) / eps;
-        temp(1, 0) = (residualplus[1] - initial_res_y) / eps;
+        temp[0] = (residualplus[0] - initial_res_x) / eps;
+        temp[1] = (residualplus[1] - initial_res_y) / eps;
         jT.col(j) = temp;
         block[j] -= eps;
       }
     }
+    // time delay
     TScalar *block = parameters[numRotationControlPoints_ + numTranslationControlPoints_];
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> jTi(jacobians[numRotationControlPoints_ + numTranslationControlPoints_]);
     block[0] += eps;
     Eigen::Matrix<TScalar, 2, 1> residualplus;
     Evaluate(parameters,residualplus.data(),nullptr);
     Eigen::Matrix<TScalar, 2, 1> temp;
-    temp(0,0) = (residualplus[0] - initial_res_x) / eps;
-    temp(1,0) = (residualplus[1] - initial_res_y) / eps;
+    temp[0] = (residualplus[0] - initial_res_x) / eps;
+    temp[1] = (residualplus[1] - initial_res_y) / eps;
     jTi.col(0) = temp;
     block[0] -= eps;
+
+    // point W
+    TScalar *pw = parameters[numRotationControlPoints_ + numTranslationControlPoints_ + 1];
+    Eigen::Map<Eigen::Matrix<TScalar, 2, 3>> jpw(jacobians[numRotationControlPoints_ + numTranslationControlPoints_ + 1]);
+    for (size_t j = 0; j < 3; ++j) {
+      pw[j] += eps;
+      Eigen::Matrix<TScalar, 2, 1> residualplus;
+      Evaluate(parameters,residualplus.data(),nullptr);
+      Eigen::Matrix<TScalar, 2, 1> temp;
+      temp[0] = (residualplus[0] - initial_res_x) / eps;
+      temp[1] = (residualplus[1] - initial_res_y) / eps;
+      jpw.col(j) = temp;
+      pw[j] -= eps;
+    }
   }
-  ::ceres::LossFunction *cauchyLossFunctionPtr_;
 
 private:
-  const splineR_ &spline_;
-  const Euspline_ &euspline_;
   size_t numRotationControlPoints_;
   size_t numTranslationControlPoints_;
 
   time_t measurementTime_;
   Eigen::Matrix<TScalar, 2, 1> measured_z_;
+  TScalar sigmaz_;
 
   typename splineR_::SegmentConstIterator
       firstVertexItSO3_;
 
   typename Euspline_::SegmentConstIterator
       firstVertexItEu_;
-  Eigen::Matrix<TScalar, 8, 1>
-      intrinsics;  // fx, fy, cx, cy, k1, k2, k3(p1), k4(p2)
+  // fx, fy, cx, cy, k1, k2, k3(p1), k4(p2)
+  Eigen::Matrix<TScalar, 8, 1> intrinsics;
   int distortionModel = 0; // 0 radial-tangential; 1 kannala-brandt8
 
-  Eigen::Matrix<TScalar, 3, 3> R_CB; // body frame到相机坐标系的旋转矩阵
-  Eigen::Matrix<TScalar, 3, 1> p_CB; // body frame到相机坐标系的平移矩阵
+  Eigen::Matrix<TScalar, 3, 3> R_CB; // rotation of body frame in camera frame
+  Eigen::Matrix<TScalar, 3, 1> p_CB; // translation of body frame in camera frame
+  const splineR_ &spline_;
+  const Euspline_ &euspline_;
+  ::ceres::Manifold *rotationManifold_;
 };
-
 
 } // namespace bsplines
 
