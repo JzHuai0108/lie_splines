@@ -75,7 +75,7 @@ wstool merge lie_splines/dependencies.rosinstall
 wstool update -j 8
 
 cd ..
-catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3 
+catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
 catkin build --make-args tests -- bsplines bsplines_ceres # -DUSE_SANITIZER=Address # Build tests

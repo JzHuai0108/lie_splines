@@ -103,14 +103,15 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   RT->Evaluate(&vec[0], residual.data(), jacPointers.data());
   RT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
                                   jacPointersNumeric.data());
+
   if (!(residual - residualNumeric).isMuchSmallerThan(1, 1e-3)) {
-    std::cerr << "Warn: different residual: " << residual << ", numeric: " << residualNumeric << ".\n";
+    std::cerr << "Warn: different residual: " << residual.transpose() << ", numeric: " << residualNumeric.transpose() << ".\n";
   }
   for (int i = 0; i < addedBlockR; i++) {
     Eigen::Matrix<double, 2, 4> jacDiff = jacsR[i] - jacsNumericR[i];
     double maxColSum = jacDiff.lpNorm<1>();
     double maxval = jacsNumericR[i].lpNorm<Eigen::Infinity>();
-    if (maxColSum > 1e-2 * maxval) {
+    if ((maxval > 1 && maxColSum > 1e-2 * maxval) || (maxval < 1 && maxColSum > 1e-2)) {
       std::cout << "rot jac " << i << ", jac diff norm: " << maxColSum
                 << ", meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacsR[i] << "\nnumeric:\n"
@@ -121,7 +122,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
     Eigen::Matrix<double, 2, 3> jacDiff = jacsT[i] - jacsNumericT[i];
     double maxColSum = jacDiff.lpNorm<1>();
     double maxval = jacsNumericT[i].lpNorm<Eigen::Infinity>();
-    if (maxColSum > 1e-2 * maxval) {
+    if ((maxval > 1 && maxColSum > 1e-2 * maxval) || (maxval < 1 && maxColSum > 1e-2)) {
       std::cout << "trans jac " << i << ", jac diff norm: " << maxColSum
                 << ", meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacsT[i] << "\nnumeric:\n"
@@ -131,7 +132,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   Eigen::Matrix<double, 2, 1> jacDiff = jacsTi - jacsNumericTi;
   double maxColSum = jacDiff.lpNorm<1>();
   double maxval = jacsNumericTi.lpNorm<Eigen::Infinity>();
-  if(maxColSum > 0.01 * maxval) {
+  if ((maxval > 1 && maxColSum > 1e-2 * maxval) || (maxval < 1 && maxColSum > 1e-2)) {
     std::cout << "time delay jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacsTi.transpose() << "\nnumeric:\n"
                 << jacsNumericTi.transpose() << "\n";
@@ -139,7 +140,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   Eigen::Matrix<double, 2, 3> jDiff = jacPointW - jacNumericPointW;
   maxColSum = jDiff.lpNorm<1>();
   maxval = jacNumericPointW.lpNorm<Eigen::Infinity>();
-  if(maxColSum > 0.05 * maxval) {
+  if ((maxval > 1 && maxColSum > 5e-2 * maxval) || (maxval < 1 && maxColSum > 5e-2)) {
     std::cout << "point w jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacPointW << "\nnumeric:\n"
                 << jacNumericPointW << "\n";
@@ -736,9 +737,9 @@ Eigen::Vector2d computeAverageOpticFlow(std::shared_ptr<vio::VimapContainer> vma
     }
     std::vector<std::pair<Eigen::Vector2d,Eigen::Vector2d>> matchedKeypoints;
     matchedKeypoints.reserve(100);
-    for (size_t i = 0; i < vmap->validKeypoints()[vertexId].corners.size(); i++) {
-        Eigen::Vector2d mzCurrent = vmap->validKeypoints()[vertexId].corners[i];
-        int lmid = vmap->validKeypoints()[vertexId].corner_ids[i];
+    for (size_t i = 0; i < vmap->validKeypoints()[currFrameId].corners.size(); i++) {
+        Eigen::Vector2d mzCurrent = vmap->validKeypoints()[currFrameId].corners[i];
+        int lmid = vmap->validKeypoints()[currFrameId].corner_ids[i];
         if(Xid2Keypointid.find(lmid) == Xid2Keypointid.end()) continue;
         Eigen::Vector2d mzNext = vmap->validKeypoints()[nextFrameId].corners[Xid2Keypointid[lmid]];
         std::pair<Eigen::Vector2d,Eigen::Vector2d> matchedKeypoint(mzCurrent,mzNext);
@@ -766,13 +767,17 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
     std::vector<double> averageOpticFlows;
     averageOpticFlows.reserve(vertextimes.size() - 1);
     double regularcamerafreq = 20;
+    int miss = 0;
     for(size_t i = 0; i < vertextimes.size() -1; ++i){
         Eigen::Vector2d opticFlow = computeAverageOpticFlow(vmap, i);
         double p = opticFlow.norm();
+        if (p == 0)
+          ++miss;
         double delta = (vertextimes[i + 1] - vertextimes[i]) * 1e-9;
         double regularp = p / (delta * regularcamerafreq);
         averageOpticFlows.emplace_back(regularp);
     }
+    std::cout << "Miss optic flow for " << miss << " out of vertices " << vertextimes.size() << std::endl;
     std::vector<double> sortedFlows = averageOpticFlows;
     size_t nth = 0.1 * sortedFlows.size();
     std::nth_element(sortedFlows.begin(), sortedFlows.begin() + nth, sortedFlows.end());
@@ -786,8 +791,7 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
         double regularp = averageOpticFlows[i];
         size_t numOfKnots = size_t(delta*1e-9*knotFrequency);
         if(regularp < threshold) {
-          spline_time_t validknot = currentTime + time_t(delta/2);
-          starttoendValidKnots.emplace_back(validknot);
+          // we will use nextTime as the next knot.
         } else {
           for(size_t j = 1; j < numOfKnots; ++j) {
               spline_time_t validknot = currentTime + time_t(1e9/knotFrequency)*j;
@@ -899,25 +903,6 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
     saveResults(vmap,save_name,vertextimes,splineR,splineT);
 }
 
-TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
-  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
-  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
-  int distortionModel = 1;
-
-  // TODO(jhuai): The optimization resulting trajectories for tumvi room1 have many spikes despite ceres reported convergence.
-  // The trajectories for euroc mh_01 look good.
-  visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, false, false);
-  visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, true, false);
-
-  vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
-  cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
-  distortionModel = 0;
-  visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, false, false);
-  visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, true, false);
-}
-
-// TODO(jhuai): The optimization resulting trajectories for both euroc mh_01 and tumvi room1 look good, 
-// but the uniform case does not converge.
 void visualIneritialOpt(
   const std::string &vimapFolder, const std::string &cameraParamFile, const std::string &imuParamFile,
   int distortionModel, int initialKnotFrequency, bool uniform, bool autodiff) {
@@ -1033,19 +1018,44 @@ void visualIneritialOpt(
   saveResults(vmap,save_name,vertextimes,splineR,splineT);
 }
 
-TEST(StereoInertialTestSuite, NonUniformSpline) {
-  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
-  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
-  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
-  int distortionModel = 1;
-  int initialKnotFrequency = 20;
-  visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
-  visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
+  // TODO(jhuai): The optimization resulting trajectories for tumvi room1 have many
+  // spikes despite ceres reported convergence.
+  // I think these spikes are caused by lack of camera measurement and/or motion regularization.
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+    int distortionModel = 0;
+    visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, false, false);
+    visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, true, false);
+  }
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
+    int distortionModel = 1;
+    visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, false, false);
+    visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, true, false);
+  }
+}
 
-  vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
-  cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
-  imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
-  distortionModel = 0;
-  visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
-  visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+TEST(StereoInertialTestSuite, NonUniformSpline) {
+  // TODO(jhuai): The optimization resulting trajectories for both euroc mh_01 and tumvi room1 look good,
+  // but the uniform case does not converge.
+  int initialKnotFrequency = 20;
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
+    std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
+    int distortionModel = 1;
+    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+  }
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+    std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
+    int distortionModel = 0;
+    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+  }
 }

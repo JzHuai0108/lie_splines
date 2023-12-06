@@ -109,7 +109,7 @@ class KannalaBrandtCamera4 {
     const Scalar r = sqrt(r2);
 
     bool is_valid = true;
-    if (r > 1e-5) {
+    if (r > Scalar(1e-5)) {
       const Scalar theta = atan2(r, z);
       const Scalar theta2 = theta * theta;
 
@@ -173,7 +173,7 @@ class KannalaBrandtCamera4 {
     } else {
       // Check that the point is not cloze to zero norm
       // Sophus::Constants<Scalar>::eqsilonSqrt 1e-5
-      if (z < 1e-5) {
+      if (z < Scalar(0.15)) {  // we require a point to be at least 15 cm away from the camera center.
         is_valid = false;
       }
       proj[0] = fx * x / z + cx;
@@ -300,7 +300,11 @@ public:
       r3(1, 1) = k2*r2*r2 + 2*p2*xp + 6*p1*yp + yp*(2*k1*yp + 4*k2*yp*r2) + k1*r2 + 1;
       *d_proj_d_p3d =  r1 * r3 * Cin;
     }
-    return true;
+    if (p[2] < T(0.15)) {
+      return false;
+    } else {
+      return true;
+    }
   }
   /// @brief Projections used for unit-tests
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -361,6 +365,33 @@ public:
     return measured_z_;
   }
 
+  void setJacobiansZero(TScalar **jacobians) const {
+    size_t i = 0;
+    for (; i < numRotationControlPoints_; ++i) {
+      if (jacobians[i]) {
+        Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jR(
+            jacobians[i]);
+        jR.setZero();
+      }
+    }
+    for (; i < numRotationControlPoints_ + numTranslationControlPoints_; ++i) {
+      if (jacobians[i]) {
+        Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT(
+            jacobians[i]);
+        jT.setZero();
+      }
+    }
+    if (jacobians[i]) {
+      Eigen::Map<Eigen::Matrix<TScalar,2,1>> jt(jacobians[i]);
+      jt.setZero();
+    }
+    i++;
+    if (jacobians[i]) {
+      Eigen::Map<Eigen::Matrix<TScalar,2,3,Eigen::RowMajor>> jp(jacobians[i]);
+      jp.setZero();
+    }
+  }
+
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                 TScalar **jacobians) const final {
     double timeDelay =
@@ -386,15 +417,15 @@ public:
 
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
-
+    isvalid_ = false;
     if(distortionModel == 0) {
         using RTCamera = RadialTangentialCamera<TScalar>;
         RTCamera rtcam(intrinsics);
-        rtcam.project(p, predicted_z, &d_proj_d_p3d);
+        isvalid_ = rtcam.project(p, predicted_z, &d_proj_d_p3d);
     } else if(distortionModel == 1) {
         using KB4 = KannalaBrandtCamera4<TScalar>;
         KB4 kb4(intrinsics);
-        kb4.project(p,predicted_z, &d_proj_d_p3d);
+        isvalid_ = kb4.project(p,predicted_z, &d_proj_d_p3d);
     } else {
         std::cerr << "Unknown distortion model " << distortionModel << std::endl;
     }
@@ -414,9 +445,12 @@ public:
     res = squareRootinformation * res;
 
     if (jacobians) {
+      if (!isvalid_) {
+        setJacobiansZero(jacobians);
+        return true;
+      }
       // rotation
       int i = 0;
-      int numControlVerticesR = numRotationControlPoints_;
       int firstRelevantIndexR = std::distance(
           firstVertexItSO3_, evaluatorR.getFirstRelevantSegmentIterator());
       for (; i < firstRelevantIndexR; ++i) {
@@ -443,7 +477,7 @@ public:
           jR2 = j * minusJac;
         }
       }
-      for (; i < numControlVerticesR; ++i) {
+      for (; i < (int)numRotationControlPoints_; ++i) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jR3(
               jacobians[i]);
@@ -505,79 +539,84 @@ public:
     const double initial_res_x = residuals[0];
     const double initial_res_y = residuals[1];
     double eps = 1e-5;
-
-    for (size_t i = 0; i < numRotationControlPoints_; i++) {
-      Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jT(
-          jacobians[i]);
-      for (int k = 0; k < 3; k++) {
-        Eigen::Vector4d qblock(parameters[i][0], parameters[i][1],
-                               parameters[i][2], parameters[i][3]);
-        Eigen::Matrix<TScalar, 2, 1> residualplus;
-        Eigen::Matrix<TScalar, 4, 1> oldvalue;
-        oldvalue(0) = parameters[i][0];
-        oldvalue(1) = parameters[i][1];
-        oldvalue(2) = parameters[i][2];
-        oldvalue(3) = parameters[i][3];
-        Eigen::Matrix<TScalar, 3, 1> epsvec(0, 0, 0);
-        epsvec(k) = eps;
-        qblock = hamilton::qplus(hamilton::axisAngle2quat(epsvec), qblock);
-        parameters[i][0] = qblock(0);
-        parameters[i][1] = qblock(1);
-        parameters[i][2] = qblock(2);
-        parameters[i][3] = qblock(3);
-        Evaluate(parameters, residualplus.data(), nullptr);
-
-        Eigen::Matrix<TScalar, 2, 1> temp;
-        temp[0] = (residualplus[0] - initial_res_x) / eps;
-        temp[1] = (residualplus[1] - initial_res_y) / eps;
-        jT.col(k) = temp;
-        parameters[i][0] = oldvalue(0);
-        parameters[i][1] = oldvalue(1);
-        parameters[i][2] = oldvalue(2);
-        parameters[i][3] = oldvalue(3);
+    if (jacobians) {
+      if (!isvalid_) {
+        setJacobiansZero(jacobians);
+        return;
       }
-      jT.col(3).setZero();
-    }
-    for (size_t i = numRotationControlPoints_; i < numRotationControlPoints_+numTranslationControlPoints_; i++) {
-      TScalar *block = parameters[i];
-      Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT(
-          jacobians[i]);
-      for (size_t j = 0; j < 3; j++) {
-        block[j] += eps;
-        Eigen::Matrix<TScalar, 2, 1> residualplus;
+      for (size_t i = 0; i < numRotationControlPoints_; i++) {
+        Eigen::Map<Eigen::Matrix<TScalar, 2, 4, Eigen::RowMajor>> jT(
+            jacobians[i]);
+        for (int k = 0; k < 3; k++) {
+          Eigen::Vector4d qblock(parameters[i][0], parameters[i][1],
+                                 parameters[i][2], parameters[i][3]);
+          Eigen::Matrix<TScalar, 2, 1> residualplus;
+          Eigen::Matrix<TScalar, 4, 1> oldvalue;
+          oldvalue(0) = parameters[i][0];
+          oldvalue(1) = parameters[i][1];
+          oldvalue(2) = parameters[i][2];
+          oldvalue(3) = parameters[i][3];
+          Eigen::Matrix<TScalar, 3, 1> epsvec(0, 0, 0);
+          epsvec(k) = eps;
+          qblock = hamilton::qplus(hamilton::axisAngle2quat(epsvec), qblock);
+          parameters[i][0] = qblock(0);
+          parameters[i][1] = qblock(1);
+          parameters[i][2] = qblock(2);
+          parameters[i][3] = qblock(3);
+          Evaluate(parameters, residualplus.data(), nullptr);
 
-        Evaluate(parameters, residualplus.data(), nullptr);
-        Eigen::Matrix<TScalar, 2, 1> temp;
-        temp[0] = (residualplus[0] - initial_res_x) / eps;
-        temp[1] = (residualplus[1] - initial_res_y) / eps;
-        jT.col(j) = temp;
-        block[j] -= eps;
+          Eigen::Matrix<TScalar, 2, 1> temp;
+          temp[0] = (residualplus[0] - initial_res_x) / eps;
+          temp[1] = (residualplus[1] - initial_res_y) / eps;
+          jT.col(k) = temp;
+          parameters[i][0] = oldvalue(0);
+          parameters[i][1] = oldvalue(1);
+          parameters[i][2] = oldvalue(2);
+          parameters[i][3] = oldvalue(3);
+        }
+        jT.col(3).setZero();
       }
-    }
-    // time delay
-    TScalar *block = parameters[numRotationControlPoints_ + numTranslationControlPoints_];
-    Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> jTi(jacobians[numRotationControlPoints_ + numTranslationControlPoints_]);
-    block[0] += eps;
-    Eigen::Matrix<TScalar, 2, 1> residualplus;
-    Evaluate(parameters,residualplus.data(),nullptr);
-    Eigen::Matrix<TScalar, 2, 1> temp;
-    temp[0] = (residualplus[0] - initial_res_x) / eps;
-    temp[1] = (residualplus[1] - initial_res_y) / eps;
-    jTi.col(0) = temp;
-    block[0] -= eps;
+      for (size_t i = numRotationControlPoints_; i < numRotationControlPoints_+numTranslationControlPoints_; i++) {
+        TScalar *block = parameters[i];
+        Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jT(
+            jacobians[i]);
+        for (size_t j = 0; j < 3; j++) {
+          block[j] += eps;
+          Eigen::Matrix<TScalar, 2, 1> residualplus;
 
-    // point W
-    TScalar *pw = parameters[numRotationControlPoints_ + numTranslationControlPoints_ + 1];
-    Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jpw(jacobians[numRotationControlPoints_ + numTranslationControlPoints_ + 1]);
-    for (size_t j = 0; j < 3; ++j) {
-      pw[j] += eps;
+          Evaluate(parameters, residualplus.data(), nullptr);
+          Eigen::Matrix<TScalar, 2, 1> temp;
+          temp[0] = (residualplus[0] - initial_res_x) / eps;
+          temp[1] = (residualplus[1] - initial_res_y) / eps;
+          jT.col(j) = temp;
+          block[j] -= eps;
+        }
+      }
+      // time delay
+      TScalar *block = parameters[numRotationControlPoints_ + numTranslationControlPoints_];
+      Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> jTi(jacobians[numRotationControlPoints_ + numTranslationControlPoints_]);
+      block[0] += eps;
       Eigen::Matrix<TScalar, 2, 1> residualplus;
       Evaluate(parameters,residualplus.data(),nullptr);
       Eigen::Matrix<TScalar, 2, 1> temp;
       temp[0] = (residualplus[0] - initial_res_x) / eps;
       temp[1] = (residualplus[1] - initial_res_y) / eps;
-      jpw.col(j) = temp;
-      pw[j] -= eps;
+      jTi.col(0) = temp;
+      block[0] -= eps;
+
+      // point W
+      TScalar *pw = parameters[numRotationControlPoints_ + numTranslationControlPoints_ + 1];
+      Eigen::Map<Eigen::Matrix<TScalar, 2, 3, Eigen::RowMajor>> jpw(jacobians[numRotationControlPoints_ + numTranslationControlPoints_ + 1]);
+      for (size_t j = 0; j < 3; ++j) {
+        pw[j] += eps;
+        Eigen::Matrix<TScalar, 2, 1> residualplus;
+        Evaluate(parameters,residualplus.data(),nullptr);
+        Eigen::Matrix<TScalar, 2, 1> temp;
+        temp[0] = (residualplus[0] - initial_res_x) / eps;
+        temp[1] = (residualplus[1] - initial_res_y) / eps;
+        jpw.col(j) = temp;
+        pw[j] -= eps;
+      }
     }
   }
 
@@ -603,6 +642,8 @@ private:
   const splineR_ &spline_;
   const Euspline_ &euspline_;
   ::ceres::Manifold *rotationManifold_;
+
+  mutable bool isvalid_;
 };
 
 } // namespace bsplines
