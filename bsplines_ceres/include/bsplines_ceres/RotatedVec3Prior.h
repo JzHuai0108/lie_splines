@@ -101,7 +101,7 @@ public:
     JScalar mtime(TTimePolicy::getTimeAsDouble(measurementTime_));
     auto result = spline_.template clampTimeJet(mtime + stime);
     JScalar clampedTime = result.first;
-    bool validTime = result.second;
+//    bool validTime = result.second;
     auto evaluator = spline_.template getEvaluatorJetAt<JScalar, 2>(
         clampedTime, parameters, firstVertexIt_, sensorParameterIndex_);
     Eigen::Matrix<JScalar, 3, 1> omegaB = evaluator.evalAngularVelocityLocal();

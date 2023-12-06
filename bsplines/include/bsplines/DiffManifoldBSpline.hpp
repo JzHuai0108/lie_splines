@@ -239,7 +239,6 @@ struct SegmentMap
   {
     // adapted from template code at https://cplusplus.com/reference/algorithm/upper_bound/
     ForwardIterator first = this->begin();
-    ForwardIterator last = this->end();
     ForwardIterator it;
     typename std::iterator_traits<ForwardIterator>::difference_type count, step;
     count = this->size();

@@ -1,10 +1,9 @@
 /**
  * @file   ReprojectionErrorTests.cpp
- * @author ShangJia Liu
- * @date   April 4 2023
+ * @author ShangJia Liu, Jianzhu Huai
+ * @date   April 4 2023, Dec 5 2023
  *
- * @brief  ReprojectionErrorTests on Euroc & tumvi datasets
- *
+ * @brief  stereo visual opt and stereo visual inertial opt on Euroc & tumvi datasets
  *
  */
 #include <bsplines/BSplineFitter.hpp>
@@ -47,6 +46,9 @@ using ImuBiasT =
                           TestSplineBias::scalar_t>;
 size_t aid = 1;
 size_t gid = 1;
+// The buffer should be larger than the expected camera delay.
+spline_duration_t buffer(0.5e9);
+
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
   ceres::Solver::Options options;
   options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
@@ -157,8 +159,6 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     const Eigen::Vector2d &mz, double sigmaz) {
   ReprojectionT *RT(new ReprojectionT(measurementTime, mz, sigmaz, intrinsics, distortionModel, R_CB, p_CB,
                                       splineR, splineT, rotationManifold));
-  // The buffer should be larger than the expected camera delay.
-  spline_duration_t buffer(0.05e9);
   auto resb = splineR.clampTime(measurementTime - buffer);
   spline_time_t beginTimeR = resb.first;
   auto rese = splineR.clampTime(measurementTime + buffer);
@@ -417,13 +417,11 @@ void getInitialNoisyPoses(std::shared_ptr<vio::VimapContainer> vmap,
   std::normal_distribution<double> rot_distribution(0, 0.017);
   std::normal_distribution<double> trans_distribution(0, 0.02);
   for (size_t i = 0; i < vmap->vertices().size(); i++) {
-    //double noise = rot_distribution(generator);
-    double noise = 0;
     Eigen::Matrix<double, 3, 1> delta;
     TestSplineSO3::point_t q = vmap->vertices()[i].q_WS_.coeffs();
-    delta[0] = noise;
-    delta[1] = noise;
-    delta[2] = noise;
+    for (int j = 0; j < 3; ++j) {
+      delta[j] = rot_distribution(generator);
+    }
     Eigen::Matrix<double, 4, 1> qplus;
     qplus = hamilton::qplus(hamilton::axisAngle2quat(delta), q);
     qplus.normalize();
@@ -431,12 +429,10 @@ void getInitialNoisyPoses(std::shared_ptr<vio::VimapContainer> vmap,
   }
 
   for (size_t i = 0; i < vmap->vertices().size(); i++) {
-    //double noise = trans_distribution(generator);
-    double noise = 0;
     TestSpline::point_t t = vmap->vertices()[i].p_WS_;
-    t[0] += noise;
-    t[1] += noise;
-    t[2] += noise;
+    for (int j = 0; j < 3; ++j) {
+      t[j] += trans_distribution(generator);
+    }
     rlist.emplace_back(t);
   }
 }
@@ -516,8 +512,6 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
                             Eigen::Matrix<double,8,1> intrinsics_right, int distortionModel, Eigen::Matrix<double, 3, 3> R_CB_left,
                             Eigen::Matrix<double, 3, 1> p_CB_left, Eigen::Matrix<double, 3, 3> R_CB_right,
                             Eigen::Matrix<double, 3, 1> p_CB_right, double sigmaz) {
-    bool is_mono = true;
-    if(vmap->numberCameras() == 2) is_mono = false;
     spline_duration_t onesec = TestSpline::TimePolicy::getOne();
     spline_time_t sensorDelayNs = simulatedCameraDelay * onesec;
 
@@ -532,13 +526,9 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
     for (size_t i = 0; i < vmap->validKeypoints().size(); ++i) {
       // i enumerates the frames of the left camera in the mono case, 
       // i enumerates the frames of the left and the right camera in the stereo case.
-      spline_time_t measurementTime;
-      if (!is_mono) {
-        measurementTime = vertextimes[i/vmap->numberCameras()];
-      } else {
-        measurementTime = vertextimes[i];
-      }
-      measurementTime += sensorDelayNs;
+      spline_time_t measurementTime = vertextimes[i/vmap->numberCameras()];
+
+      measurementTime -= sensorDelayNs;
       std::unordered_set<int> leftCamLandmarkIds;
       std::unordered_set<int> rightCamLandmarkIds;
       for (size_t j = 0; j < vmap->validKeypoints()[i].corners.size(); j++) {
@@ -903,7 +893,7 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
     saveResults(vmap,save_name,vertextimes,splineR,splineT);
 }
 
-void visualIneritialOpt(
+void visualInertialOpt(
   const std::string &vimapFolder, const std::string &cameraParamFile, const std::string &imuParamFile,
   int distortionModel, int initialKnotFrequency, bool uniform, bool autodiff) {
   std::cout << "vimapFolder " << vimapFolder << "\n";
@@ -938,10 +928,10 @@ void visualIneritialOpt(
     initNonUniformSpline(vertextimes,starttoendValidKnots,qlist,rlist,splineR,splineT);
     save_name = base_name(vimapFolder) + "_stereo_inertial_nonuniform.txt";
   }
-  
+
   // initialize 10hz uniform biasspline using odometry data
-  int relbiasobsfreq = 4;  // relative bias measurement frequency
-  int biasfrequency = 10;
+  double relbiasobsfreq = 1;  // relative bias measurement frequency
+  int biasfrequency = 4;
   spline_duration_t onesec = TestSpline::TimePolicy::getOne();
   spline_duration_t bbuffer = 2 * onesec / biasfrequency;
   spline_time_t bmin_time = vertextimes[0] - bbuffer;
@@ -973,8 +963,8 @@ void visualIneritialOpt(
   }
   ceres::LossFunction *lossFunction(new ceres::CauchyLoss(1.0));
   ceres::LossFunction *huberLoss(new ceres::HuberLoss(2.0));
-  double initSensorDelay = 0.0;
-  double simulatedCameraDelay = 0.1;
+  double initSensorDelay = 0.135;
+  double simulatedCameraDelay = 0.15;
   double sensorDelayBlock = initSensorDelay;
   ceres::RotationManifold *so3manifold =
       new ceres::RotationManifold();
@@ -1000,10 +990,6 @@ void visualIneritialOpt(
   Eigen::Matrix<double, 4, 1> imuNoiseSigmas;
   initCameraParams(cameraParamFile, R_CB_left, p_CB_left, R_CB_right, p_CB_right, intrinsics_left, intrinsics_right);
   initImuParams(imuParamFile,imuNoiseSigmas);
-  addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
-                        rotationManifold, lossFunction,
-                        landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
-                        R_CB_left,p_CB_left,R_CB_right,p_CB_right, sigmaz);
 
   std::vector<spline_time_t> imutimes;
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
@@ -1012,9 +998,16 @@ void visualIneritialOpt(
   addAccelFactors(vmap,vertextimes,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, rotationManifold, huberLoss);
   addGyroFactors(vmap,vertextimes,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, huberLoss);
   addImuBiasFactors(vertextimes,problem,splinebabg,relbiasobsfreq,imuNoiseSigmas);
+
+  addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
+                        rotationManifold, lossFunction,
+                        landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
+                        R_CB_left,p_CB_left,R_CB_right,p_CB_right, sigmaz);
+  std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
+  saveResults(vmap, fn_before, vertextimes,splineR,splineT);
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
-  std::cout << "Estimated sensor delay:" << sensorDelayBlock << ", expected " << -simulatedCameraDelay << std::endl;
+  std::cout << "Estimated sensor delay:" << sensorDelayBlock << ", expected " << simulatedCameraDelay << std::endl;
   saveResults(vmap,save_name,vertextimes,splineR,splineT);
 }
 
@@ -1041,21 +1034,38 @@ TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
 TEST(StereoInertialTestSuite, NonUniformSpline) {
   // TODO(jhuai): The optimization resulting trajectories for both euroc mh_01 and tumvi room1 look good,
   // but the uniform case does not converge.
-  int initialKnotFrequency = 20;
+  int initialKnotFrequency = 10;
   {
     std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
     std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
     int distortionModel = 1;
-    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
-    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+  }
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/cameras.txt";
+    std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/imu.txt";
+    int distortionModel = 1;
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+  }
+
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_mono";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/cameras.txt";
+    std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/imu.txt";
+    int distortionModel = 1;
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
   }
   {
     std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
     std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
     int distortionModel = 0;
-    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
-    visualIneritialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
   }
 }

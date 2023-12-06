@@ -1000,10 +1000,10 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
       _numVertexInParameters(numVertices) {
   if (parameters) {
     std::stringstream ss;
-    ss << "First used parameter block " << _firstUsedBlock << " not in parameters!";
+    ss << "First used parameter block has index " << _firstUsedBlock << " in parameters!";
     SM_ASSERT_GE(Exception, _firstUsedBlock, 0, ss.str());
 
-    ss << "Last used parameter block " << _lastUsedBlock << " not in parameters!";
+    ss << "Last used parameter block has index " << _lastUsedBlock << " in parameters! If time delay is estimated, maybe increase the time buffer.";
     SM_ASSERT_GE(Exception, _lastUsedBlock, 0, ss.str());
     SM_ASSERT_GT(Exception, numVertices, _lastUsedBlock, ss.str());
   }
