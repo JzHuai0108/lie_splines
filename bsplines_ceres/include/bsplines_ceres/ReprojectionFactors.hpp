@@ -440,10 +440,8 @@ public:
     Eigen::Matrix<TScalar, 2, 2> information;
     information = covariance.inverse().eval();
     Eigen::LLT<Eigen::Matrix<TScalar, 2, 2>> lltofinformation(information);
-    Eigen::Matrix<TScalar, 2, 2> squareRootinformation;
-    squareRootinformation = lltofinformation.matrixL().transpose();
-    res = squareRootinformation * res;
-
+    Eigen::Matrix<TScalar, 2, 2> sqrtInfo = lltofinformation.matrixL().transpose();
+    res = sqrtInfo * res;
     if (jacobians) {
       if (!isvalid_) {
         setJacobiansZero(jacobians);
@@ -462,7 +460,7 @@ public:
       }
       Eigen::Matrix<TScalar,3,1> omegaB = evaluatorR.evalAngularVelocityLocal();
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacs;
-      Eigen::Matrix<TScalar, 2, 3> leftMultiplier = squareRootinformation * d_proj_d_p3d * R_CB * R_BW;
+      Eigen::Matrix<TScalar, 2, 3> leftMultiplier = sqrtInfo * d_proj_d_p3d * R_CB * R_BW;
       evaluatorR.evalJacobian(jacs);
       int k = 0;
       for (; i < firstRelevantIndexR + ISplineOrder; ++i, ++k) {

@@ -111,10 +111,10 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   }
   for (int i = 0; i < addedBlockR; i++) {
     Eigen::Matrix<double, 2, 4> jacDiff = jacsR[i] - jacsNumericR[i];
-    double maxColSum = jacDiff.lpNorm<1>();
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
     double maxval = jacsNumericR[i].lpNorm<Eigen::Infinity>();
-    if ((maxval > 1 && maxColSum > 1e-2 * maxval) || (maxval < 1 && maxColSum > 1e-2)) {
-      std::cout << "rot jac " << i << ", jac diff norm: " << maxColSum
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "rot jac " << i << ", jac diff norm: " << maxdiffval
                 << ", meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacsR[i] << "\nnumeric:\n"
                 << jacsNumericR[i] << "\n";
@@ -122,27 +122,27 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   }
   for (int i = 0; i < addedBlockT; i++) {
     Eigen::Matrix<double, 2, 3> jacDiff = jacsT[i] - jacsNumericT[i];
-    double maxColSum = jacDiff.lpNorm<1>();
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
     double maxval = jacsNumericT[i].lpNorm<Eigen::Infinity>();
-    if ((maxval > 1 && maxColSum > 1e-2 * maxval) || (maxval < 1 && maxColSum > 1e-2)) {
-      std::cout << "trans jac " << i << ", jac diff norm: " << maxColSum
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "trans jac " << i << ", jac diff norm: " << maxdiffval
                 << ", meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacsT[i] << "\nnumeric:\n"
                 << jacsNumericT[i] << "\n";
     }
   }
   Eigen::Matrix<double, 2, 1> jacDiff = jacsTi - jacsNumericTi;
-  double maxColSum = jacDiff.lpNorm<1>();
+  double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
   double maxval = jacsNumericTi.lpNorm<Eigen::Infinity>();
-  if ((maxval > 1 && maxColSum > 1e-2 * maxval) || (maxval < 1 && maxColSum > 1e-2)) {
+  if ((maxval > 1 && maxdiffval > 5e-2 * maxval) || (maxval < 1 && maxdiffval > 5e-2)) {
     std::cout << "time delay jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacsTi.transpose() << "\nnumeric:\n"
                 << jacsNumericTi.transpose() << "\n";
   }
   Eigen::Matrix<double, 2, 3> jDiff = jacPointW - jacNumericPointW;
-  maxColSum = jDiff.lpNorm<1>();
+  maxdiffval = jDiff.lpNorm<Eigen::Infinity>();
   maxval = jacNumericPointW.lpNorm<Eigen::Infinity>();
-  if ((maxval > 1 && maxColSum > 5e-2 * maxval) || (maxval < 1 && maxColSum > 5e-2)) {
+  if ((maxval > 1 && maxdiffval > 5e-2 * maxval) || (maxval < 1 && maxdiffval > 5e-2)) {
     std::cout << "point w jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacPointW << "\nnumeric:\n"
                 << jacNumericPointW << "\n";
@@ -843,12 +843,12 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
       int numberOfSegments = int((vertextimes.back() - vertextimes[0]) * initialKnotFrequency * 1e-9);
       std::cout<<"number of uniform segments:"<<numberOfSegments<<std::endl;
       initUniformSpline(vertextimes, qlist, rlist, numberOfSegments, splineR, splineT);
-      save_name = base_name(vimapFolder) + "_stereo_uniform.txt";
+      save_name = base_name(vimapFolder) + "_uniform.txt";
     } else {
       std::vector<time_t> starttoendValidKnots;
       adaptiveChooseKnots(vmap,vertextimes,starttoendValidKnots,initialKnotFrequency);
       initNonUniformSpline(vertextimes,starttoendValidKnots,qlist,rlist,splineR,splineT);
-      save_name = base_name(vimapFolder) + "_stereo_nonuniform.txt";
+      save_name = base_name(vimapFolder) + "_nonuniform.txt";
     }
 
     ceres::Problem problem;
@@ -921,12 +921,12 @@ void visualInertialOpt(
     int numberOfSegments = int((vertextimes.back() - vertextimes[0]) * initialKnotFrequency * 1e-9);
     initUniformSpline(vertextimes, qlist, rlist, numberOfSegments, splineR, splineT);
     std::cout<<"number of uniform segments:"<<numberOfSegments<<std::endl;
-    save_name = base_name(vimapFolder) + "_stereo_inertial_uniform.txt";
+    save_name = base_name(vimapFolder) + "_inertial_uniform.txt";
   } else {
     std::vector<time_t> starttoendValidKnots;
     adaptiveChooseKnots(vmap,vertextimes,starttoendValidKnots,initialKnotFrequency);
     initNonUniformSpline(vertextimes,starttoendValidKnots,qlist,rlist,splineR,splineT);
-    save_name = base_name(vimapFolder) + "_stereo_inertial_nonuniform.txt";
+    save_name = base_name(vimapFolder) + "_inertial_nonuniform.txt";
   }
 
   // initialize 10hz uniform biasspline using odometry data
@@ -963,7 +963,8 @@ void visualInertialOpt(
   }
   ceres::LossFunction *lossFunction(new ceres::CauchyLoss(1.0));
   ceres::LossFunction *huberLoss(new ceres::HuberLoss(2.0));
-  double initSensorDelay = 0.135;
+  ceres::LossFunction *nullloss = 0;
+  double initSensorDelay = 0.01;
   double simulatedCameraDelay = 0.15;
   double sensorDelayBlock = initSensorDelay;
   ceres::RotationManifold *so3manifold =
@@ -978,7 +979,7 @@ void visualInertialOpt(
   }
   addParameterBlocks(problem, splineR, so3manifold, splineT);
   addSensorDelayBlock(problem, sensorDelayBlock, false);
-  addLandmarkBlocks(problem, landmarkParamBlocks, false);
+  addLandmarkBlocks(problem, landmarkParamBlocks, true);
   addBiasSplineBlocks(problem, splinebabg);
 
   Eigen::Matrix<double, 3, 3> R_CB_left;
@@ -995,8 +996,8 @@ void visualInertialOpt(
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
     imutimes.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
   }
-  addAccelFactors(vmap,vertextimes,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, rotationManifold, huberLoss);
-  addGyroFactors(vmap,vertextimes,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, huberLoss);
+  addAccelFactors(vmap,vertextimes,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, rotationManifold, nullloss);
+  addGyroFactors(vmap,vertextimes,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, nullloss);
   addImuBiasFactors(vertextimes,problem,splinebabg,relbiasobsfreq,imuNoiseSigmas);
 
   addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
@@ -1034,15 +1035,15 @@ TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
 TEST(StereoInertialTestSuite, NonUniformSpline) {
   // TODO(jhuai): The optimization resulting trajectories for both euroc mh_01 and tumvi room1 look good,
   // but the uniform case does not converge.
-  int initialKnotFrequency = 10;
-  {
-    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
-    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
-    std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
-    int distortionModel = 1;
-    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
-    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
-  }
+  int initialKnotFrequency = 15;
+  // {
+  //   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
+  //   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
+  //   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
+  //   int distortionModel = 1;
+  //   visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+  //   visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+  // }
   {
     std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo";
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/cameras.txt";

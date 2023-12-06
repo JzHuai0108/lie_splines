@@ -100,9 +100,8 @@ public:
         Eigen::Matrix<TScalar, 3, 3> information;
         information = covariance.inverse().eval();
         Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 3, 3> squareRootinformation;
-        squareRootinformation = lltofinformation.matrixL().transpose();
-        res = squareRootinformation * res;
+        Eigen::Matrix<TScalar, 3, 3> sqrtInfo = lltofinformation.matrixL().transpose();
+        res = sqrtInfo * res;
 
         if(jacobians){
             // rotation
@@ -130,7 +129,7 @@ public:
                     Eigen::Map<Eigen::Matrix<TScalar,3,4,Eigen::RowMajor>> jR2(
                                 jacobians[i]);
 
-                    Eigen::Matrix<TScalar,3,3> j = da_dtheta_wb * jacs.template block<3,3>(0,3*k);
+                    Eigen::Matrix<TScalar,3,3> j = sqrtInfo * da_dtheta_wb * jacs.template block<3,3>(0,3*k);
 
                     Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor> minusJac;
                     rotationManifold_->MinusJacobian(parameters[i], minusJac.data());
@@ -165,7 +164,7 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,3,Eigen::RowMajor>> jT2(
                                 jacobians[i]);
-                    jT2 = R_WB.transpose() * jacsT.template block<3,3>(0,3*k);
+                    jT2 = sqrtInfo * R_WB.transpose() * jacsT.template block<3,3>(0,3*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, (int)(numRotationControlPoints_ + numTranslationControlPoints_),
@@ -186,7 +185,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = jacsB.template block<3,6>(0,6*k);
+                    jB = sqrtInfo * jacsB.template block<3,6>(0,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 3, "Inconsistent number of parameters!");
@@ -284,9 +283,8 @@ public:
         Eigen::Matrix<TScalar, 3, 3> information;
         information = covariance.inverse().eval();
         Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 3, 3> squareRootinformation;
-        squareRootinformation = lltofinformation.matrixL().transpose();
-        res = squareRootinformation * res;
+        Eigen::Matrix<TScalar, 3, 3> sqrtInfo = lltofinformation.matrixL().transpose();
+        res = sqrtInfo * res;
         if(jacobians){
             int i = 0;
             int numControlVerticesR = numRotationControlPoints_;
@@ -310,7 +308,7 @@ public:
 
                     Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor> minusJac;
                     rotationManifold_->MinusJacobian(parameters[i], minusJac.data());
-                    jR2 = jacsOmega.template block<3,3>(0,3*k) * minusJac;
+                    jR2 = sqrtInfo * jacsOmega.template block<3,3>(0,3*k) * minusJac;
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder, "Last parameter should also be used when time offset is not considered!");
@@ -330,7 +328,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = jacsB.template block<3,6>(3,6*k);
+                    jB = sqrtInfo * jacsB.template block<3,6>(3,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2, "wrong i in gyrofactor ");
@@ -415,9 +413,8 @@ public:
         Eigen::Matrix<TScalar, 6, 6> information;
         information = covariance.inverse().eval();
         Eigen::LLT<Eigen::Matrix<TScalar, 6, 6>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 6, 6> squareRootinformation;
-        squareRootinformation = lltofinformation.matrixL().transpose();
-        res = squareRootinformation * res;
+        Eigen::Matrix<TScalar, 6, 6> sqrtInfo = lltofinformation.matrixL().transpose();
+        res = sqrtInfo * res;
 
         if (jacobians) {
             int i = 0;
@@ -439,7 +436,7 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,6,6,Eigen::RowMajor>> jB2(
                                 jacobians[i]);
-                    jB2 = -jacsB.template block<6,6>(0,6*k);
+                    jB2 = sqrtInfo * (-jacsB.template block<6,6>(0,6*k));
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder, "The number of parameter blocks for the first time should be the spline order!");
@@ -459,7 +456,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,6,6,Eigen::RowMajor>> jB2(
                                 jacobians[i]);
-                    jB2 += jacsBk.template block<6,6>(0,6*k);
+                    jB2 += sqrtInfo * jacsBk.template block<6,6>(0,6*k);
                 }
             }
         }
