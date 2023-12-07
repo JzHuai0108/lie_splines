@@ -30,9 +30,10 @@ public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
     typedef ::ceres::CostFunction base_t;
-    typedef bsplines::SO3BSpline<4,TTimePolicy> so3spline_t;
-    typedef bsplines::EuclideanBSpline<ISplineOrder,3,TTimePolicy,TScalar> rdspline_t;
-    typedef bsplines::EuclideanBSpline<ISplineOrder, 6, TTimePolicy,TScalar> biasspline_t;
+    typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy> so3spline_t;
+    typedef bsplines::EuclideanBSpline<ISplineOrder, 3, TTimePolicy,TScalar> rdspline_t;
+    static constexpr int BiasSplineOrder = 4;
+    typedef bsplines::EuclideanBSpline<BiasSplineOrder, 6, TTimePolicy,TScalar> biasspline_t;
     typedef typename TTimePolicy::time_t time_t;
 
     virtual ~AccelFactor(){}
@@ -178,20 +179,85 @@ public:
             }
 
             // bias
-            Eigen::Matrix<TScalar,6,6*ISplineOrder> jacsB;
+            Eigen::Matrix<TScalar,6,6*BiasSplineOrder> jacsB;
             evaluatorB.evalJacobian(0,jacsB);
             k = 0;
-            for(; i < (int)(numRotationControlPoints_ + numTranslationControlPoints_ + ISplineOrder); ++i, ++k){
+            for(; i < (int)(numRotationControlPoints_ + numTranslationControlPoints_ + BiasSplineOrder); ++i, ++k){
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
                     jB = sqrtInfo * jacsB.template block<3,6>(0,6*k);
                 }
             }
-            SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 3, "Inconsistent number of parameters!");
-
+            SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2 + BiasSplineOrder, "Inconsistent number of parameters!");
         }
         return true;
+    }
+
+    void EvaluateNumericJacobian(TScalar **parameters, TScalar *residuals,
+                                 TScalar **jacobians) const {
+        Evaluate(parameters, residuals, nullptr);
+        Eigen::Matrix<TScalar, 3, 1> residuals0 = Eigen::Map<Eigen::Matrix<TScalar, 3, 1>>(residuals);
+        Eigen::Matrix<TScalar, 3, 1> residuals1;
+        for (size_t i = 0; i < numRotationControlPoints_; ++i) {
+            if (jacobians[i]) {
+                Eigen::Map<Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor>> jR(
+                            jacobians[i]);
+                Eigen::Matrix<TScalar, 3, 1> delta;
+                delta.setZero();
+                for (size_t j = 0; j < 3; ++j) {
+                    delta[j] = 1e-5;
+                    Eigen::Map<Eigen::Matrix<TScalar, 4, 1>> qblock(parameters[i]);
+                    Eigen::Matrix<TScalar, 4, 1> oldq = qblock;
+                    qblock = hamilton::qplus(hamilton::axisAngle2quat(delta), qblock);
+                    Evaluate(parameters, residuals1.data(), nullptr);
+                    jR.col(j) = (residuals1 - residuals0) / 1e-5;
+                    delta[j] = 0;
+                    qblock = oldq;
+                }
+                jR.col(3).setZero();
+            }
+        }
+        for (size_t i = numRotationControlPoints_; i < numRotationControlPoints_ + numTranslationControlPoints_; ++i) {
+            if (jacobians[i]) {
+                Eigen::Map<Eigen::Matrix<TScalar, 3, 3, Eigen::RowMajor>> jT(
+                            jacobians[i]);
+                Eigen::Matrix<TScalar, 3, 1> delta;
+                delta.setZero();
+                for (size_t j = 0; j < 3; ++j) {
+                    delta[j] = 1e-5;
+                    Eigen::Map<Eigen::Matrix<TScalar, 3, 1>> tblock(parameters[i]);
+                    Eigen::Matrix<TScalar, 3, 1> oldt = tblock;
+                    tblock += delta;
+                    Evaluate(parameters, residuals1.data(), nullptr);
+                    jT.col(j) = (residuals1 - residuals0) / 1e-5;
+                    delta[j] = 0;
+                    tblock = oldt;
+                }
+            }
+        }
+        for (size_t i = numRotationControlPoints_ + numTranslationControlPoints_; i < totalParamBlocks_; ++i) {
+            if (jacobians[i]) {
+                Eigen::Map<Eigen::Matrix<TScalar, 3, 6, Eigen::RowMajor>> jB(
+                            jacobians[i]);
+                Eigen::Matrix<TScalar, 6, 1> delta;
+                delta.setZero();
+                for (size_t j = 0; j < 6; ++j) {
+                    delta[j] = 1e-5;
+                    Eigen::Map<Eigen::Matrix<TScalar, 6, 1>> bblock(parameters[i]);
+                    Eigen::Matrix<TScalar, 6, 1> oldb = bblock;
+                    bblock += delta;
+                    Evaluate(parameters, residuals1.data(), nullptr);
+                    jB.col(j) = (residuals1 - residuals0) / 1e-5;
+                    delta[j] = 0;
+                    bblock = oldb;
+                }
+            }
+        }
+    }
+
+    Eigen::Matrix<TScalar, 3, 1> measurement() const {
+        return measured_a;
     }
 
 private:
@@ -226,8 +292,9 @@ public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 
     typedef ::ceres::CostFunction base_t;
-    typedef bsplines::SO3BSpline<4,TTimePolicy> so3spline_t;
-    typedef bsplines::EuclideanBSpline<ISplineOrder,6,TTimePolicy,TScalar> biasspline_t;
+    typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy> so3spline_t;
+    static constexpr int BiasSplineOrder = 4;
+    typedef bsplines::EuclideanBSpline<BiasSplineOrder, 6, TTimePolicy, TScalar> biasspline_t;
     typedef typename TTimePolicy::time_t time_t;
 
     virtual ~GyroFactor(){}
@@ -322,19 +389,69 @@ public:
             // calculate the bias Jac
             int current = i;
             k = 0;
-            Eigen::Matrix<TScalar,6,6*ISplineOrder> jacsB;
+            Eigen::Matrix<TScalar,6,6*BiasSplineOrder> jacsB;
             evaluatorB.evalJacobian(0,jacsB);
-            for(; i < current + ISplineOrder; ++i, ++k){
+            for(; i < current + BiasSplineOrder; ++i, ++k){
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
                     jB = sqrtInfo * jacsB.template block<3,6>(3,6*k);
                 }
             }
-            SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2, "wrong i in gyrofactor ");
+            SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder + BiasSplineOrder, "wrong i in gyrofactor ");
         }
         return true;
     }
+
+    void EvaluateNumericJacobian(TScalar **parameters, TScalar *residuals,
+                                 TScalar **jacobians) const {
+        Evaluate(parameters, residuals, nullptr);
+        Eigen::Matrix<TScalar, 3, 1> residuals0 = Eigen::Map<Eigen::Matrix<TScalar, 3, 1>>(residuals);
+        Eigen::Matrix<TScalar, 3, 1> residuals1;
+        for (size_t i = 0; i < numRotationControlPoints_; ++i) {
+            if (jacobians[i]) {
+                Eigen::Map<Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor>> jR(
+                            jacobians[i]);
+                Eigen::Matrix<TScalar, 3, 1> delta;
+                delta.setZero();
+                for (size_t j = 0; j < 3; ++j) {
+                    delta[j] = 1e-5;
+                    Eigen::Map<Eigen::Matrix<TScalar, 4, 1>> qblock(parameters[i]);
+                    Eigen::Matrix<TScalar, 4, 1> oldq = qblock;
+                    qblock = hamilton::qplus(hamilton::axisAngle2quat(delta), qblock);
+                    Evaluate(parameters, residuals1.data(), nullptr);
+                    jR.col(j) = (residuals1 - residuals0) / 1e-5;
+                    delta[j] = 0;
+                    qblock = oldq;
+                }
+                jR.col(3).setZero();
+            }
+        }
+        for (size_t i = numRotationControlPoints_; i < totalParamBlocks_; ++i) {
+            if (jacobians[i]) {
+                Eigen::Map<Eigen::Matrix<TScalar, 3, 6, Eigen::RowMajor>> jB(
+                            jacobians[i]);
+                Eigen::Matrix<TScalar, 6, 1> delta;
+                delta.setZero();
+                for (size_t j = 0; j < 6; ++j) {
+                    delta[j] = 1e-5;
+                    Eigen::Map<Eigen::Matrix<TScalar, 6, 1>> bblock(parameters[i]);
+                    Eigen::Matrix<TScalar, 6, 1> oldb = bblock;
+                    bblock += delta;
+                    Evaluate(parameters, residuals1.data(), nullptr);
+                    jB.col(j) = (residuals1 - residuals0) / 1e-5;
+                    delta[j] = 0;
+                    bblock = oldb;
+                }
+            }
+        }
+    }
+
+    Eigen::Matrix<TScalar, 3, 1> measurement() const {
+        return measured_w;
+    }
+
+
 private:
     time_t measurementTime_;
     Eigen::Matrix<TScalar,3,1> measured_w;
@@ -372,7 +489,7 @@ public:
             typename biasspline_t::SegmentConstIterator lastIterBkm1,
             typename biasspline_t::SegmentConstIterator firstIterBk,
             typename biasspline_t::SegmentConstIterator lastIterBk,
-            int firstIterBkStartId) {
+            size_t firstIterBkStartId) {
         firstIterBkm1_ = firstIterBkm1;
         lastIterBkm1_ = lastIterBkm1;
         firstIterBk_ = firstIterBk;
@@ -391,11 +508,11 @@ public:
     bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                   TScalar **jacobians) const final{
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(bkm1time_, parameters, firstIterBkm1_, numBiasControlPoints_);
-        Eigen::Matrix<TScalar,6,1> biasVel = evaluatorB.evalD(1);
+        Eigen::Matrix<TScalar,6,1> biaskm1 = evaluatorB.eval();
         auto evaluatorBk = biaspline_.template getEvaluatorAt<1>(bktime_, parameters + firstIterBkStartId_, firstIterBk_, numBiasControlPoints_ - firstIterBkStartId_);
-        Eigen::Matrix<TScalar,6,1> biasVelk = evaluatorBk.evalD(1);
+        Eigen::Matrix<TScalar,6,1> biask = evaluatorBk.eval();
         Eigen::Map<Eigen::Matrix<TScalar,6,1>> res(residuals);
-        res = biasVelk - biasVel;
+        res = biask - biaskm1;
 
         double acc_walk = imuNoiseSigmas[1];
         double gyro_walk = imuNoiseSigmas[3];
@@ -441,7 +558,7 @@ public:
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder, "The number of parameter blocks for the first time should be the spline order!");
             // Now we initialize the other Jacobians zero in order to accumulate for the overlapping parameter blocks for the time k.            
-            for(; i < numBiasControlPoints_; ++i){
+            for(; i < (int)numBiasControlPoints_; ++i){
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,6,6,Eigen::RowMajor>> jB3(
                                 jacobians[i]);
@@ -452,7 +569,7 @@ public:
             Eigen::Matrix<TScalar,6,6*ISplineOrder> jacsBk;
             evaluatorBk.evalJacobian(0,jacsBk);
             k = 0;
-            for(i = firstIterBkStartId_; i < numBiasControlPoints_; ++i, ++k){
+            for(i = (int)firstIterBkStartId_; i < (int)numBiasControlPoints_; ++i, ++k){
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,6,6,Eigen::RowMajor>> jB2(
                                 jacobians[i]);
@@ -462,6 +579,36 @@ public:
         }
         return true;
     }
+
+    void EvaluateNumericJacobian(TScalar **parameters, TScalar *residuals,
+                                 TScalar **jacobians) const {
+        Evaluate(parameters, residuals, nullptr);
+        Eigen::Matrix<TScalar, 6, 1> residuals0 = Eigen::Map<Eigen::Matrix<TScalar, 6, 1>>(residuals);
+        Eigen::Matrix<TScalar, 6, 1> residuals1;
+        for (size_t i = 0; i < numBiasControlPoints_; ++i) {
+            if (jacobians[i]) {
+                Eigen::Map<Eigen::Matrix<TScalar, 6, 6, Eigen::RowMajor>> jB(
+                            jacobians[i]);
+                Eigen::Matrix<TScalar, 6, 1> delta;
+                delta.setZero();
+                for (size_t j = 0; j < 6; ++j) {
+                    delta[j] = 1e-5;
+                    Eigen::Map<Eigen::Matrix<TScalar, 6, 1>> bblock(parameters[i]);
+                    Eigen::Matrix<TScalar, 6, 1> oldb = bblock;
+                    bblock += delta;
+                    Evaluate(parameters, residuals1.data(), nullptr);
+                    jB.col(j) = (residuals1 - residuals0) / 1e-5;
+                    delta[j] = 0;
+                    bblock = oldb;
+                }
+            }
+        }
+    }
+
+    Eigen::Matrix<TScalar, 6, 1> measurement() const {
+        return Eigen::Matrix<TScalar, 6, 1>::Zero();
+    }
+
 private:
     time_t bkm1time_;
     time_t bktime_;
@@ -473,9 +620,9 @@ private:
     typename biasspline_t::SegmentConstIterator firstIterBk_;
     typename biasspline_t::SegmentConstIterator lastIterBk_;
     // the index in the parameter blocks of the block corresponding to firstIterBk_.
-    int firstIterBkStartId_;
+    size_t firstIterBkStartId_;
     // total number of control points from the bias spline.
-    int numBiasControlPoints_;
+    size_t numBiasControlPoints_;
 };
 }  // namespace bsplines
 

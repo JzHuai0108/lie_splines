@@ -784,7 +784,7 @@ inline typename _CLASS::SegmentIterator
 _CLASS::getSegmentIterator(const time_t &t) {
   SegmentMapIterator ub;
   SM_ASSERT_GE(Exception, t, getMinTime(),
-               "The time is less then the spline's minimum time :"
+               "The time is less than the spline's minimum time :"
                    << (computeDuration(getMinTime(), t)));
   SM_ASSERT_LE(Exception, t, getMaxTime(),
                "The time is greater than the spline's maximum time :"
@@ -833,7 +833,7 @@ _CLASS::getSegmentIteratorJet(const time_t_jet &t) const {
   SegmentMapIterator ub;
   time_t_jet mintime(TTimePolicy::getTimeAsDouble(getMinTime()));
   SM_ASSERT_GE(Exception, t, mintime,
-               "The time is less then the spline's minimum time :"
+               "The time is less than the spline's minimum time :"
                    << t << " < " << mintime);
   time_t_jet maxtime(TTimePolicy::getTimeAsDouble(getMaxTime()));
   SM_ASSERT_LE(Exception, t, maxtime,

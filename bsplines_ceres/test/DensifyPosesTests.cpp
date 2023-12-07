@@ -365,13 +365,13 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
 
   TestSplineBias::SegmentIterator endB = tiB;
   endB++;
-  int addBlockBias = 0;
+  int addedBlockBias = 0;
   for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != endB; ++it) {
     vec.emplace_back(it->getControlVertex().data());
     AT->AddParameterBlock(6);
-    ++addBlockBias;
+    ++addedBlockBias;
   }
-  if (addBlockBias != splineB.getSplineOrder()) {
+  if (addedBlockBias != splineB.getSplineOrder()) {
     std::cerr << "unequal order block bias " << std::endl;
   }
 

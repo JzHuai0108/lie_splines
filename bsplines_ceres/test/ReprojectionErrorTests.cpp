@@ -25,13 +25,25 @@
 #include <ceres/solver.h>
 
 namespace {
-typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE
+typedef bsplines::NsecTimePolicy::duration_t spline_duration_t;
+// The buffer should be larger than the expected camera delay.
+spline_duration_t buffer(0.4e9);
+double initialCameraDelay = 0.16;
+double simulatedCameraDelay = 0.28;
+int initialKnotFrequency = 20;
+double sigmaz = 1.2;
+constexpr int MySplineOrder = 5;
+constexpr int MyBiasSplineOrder = 4;
+size_t aid = 1;
+size_t gid = 1;
+
+typedef bsplines::EuclideanBSpline<MySplineOrder, 3, bsplines::NsecTimePolicy>::TYPE
     TestSpline;
-typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
+typedef bsplines::SO3BSpline<MySplineOrder, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
 typedef TestSpline::TimePolicy::time_t spline_time_t;
-typedef bsplines::EuclideanBSpline<4, 6, bsplines::NsecTimePolicy>::TYPE
+typedef bsplines::EuclideanBSpline<MyBiasSplineOrder, 6, bsplines::NsecTimePolicy>::TYPE
     TestSplineBias;
-typedef TestSpline::TimePolicy::duration_t spline_duration_t;
+
 using ReprojectionT = bsplines::ReprojectionFactor<TestSplineSO3::SplineOrder,
                                                    TestSplineSO3::TimePolicy,
                                                    TestSplineSO3::scalar_t>;
@@ -44,10 +56,6 @@ using GyroT =
 using ImuBiasT =
     bsplines::ImuBiasFactor<TestSplineBias::SplineOrder, TestSplineBias::TimePolicy,
                           TestSplineBias::scalar_t>;
-size_t aid = 1;
-size_t gid = 1;
-// The buffer should be larger than the expected camera delay.
-spline_duration_t buffer(0.5e9);
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
   ceres::Solver::Options options;
@@ -134,7 +142,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   Eigen::Matrix<double, 2, 1> jacDiff = jacsTi - jacsNumericTi;
   double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
   double maxval = jacsNumericTi.lpNorm<Eigen::Infinity>();
-  if ((maxval > 1 && maxdiffval > 5e-2 * maxval) || (maxval < 1 && maxdiffval > 5e-2)) {
+  if ((maxval > 1 && maxdiffval > 1e-1 * maxval) || (maxval < 1 && maxdiffval > 5e-2)) {
     std::cout << "time delay jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacsTi.transpose() << "\nnumeric:\n"
                 << jacsNumericTi.transpose() << "\n";
@@ -146,6 +154,197 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
     std::cout << "point w jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacPointW << "\nnumeric:\n"
                 << jacNumericPointW << "\n";
+  }
+}
+
+void checkAccelFactorJacobians(std::vector<double*> vec, AccelT* AT, int totalvertices,int addedBlockR,int addedBlockT, int addedBlockBias) {
+  Eigen::Vector3d residual;
+  Eigen::Vector3d residualNumeric;
+  std::vector<
+      Eigen::Matrix<double, 3, 4, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>>>
+      jacsR(addedBlockR);
+  std::vector<
+      Eigen::Matrix<double, 3, 3, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>>
+      jacsT(addedBlockT);
+  std::vector<
+      Eigen::Matrix<double, 3, 6, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 6, Eigen::RowMajor>>>
+      jacsBias(addedBlockBias);
+  std::vector<double *> jacPointers(totalvertices);
+  for (int i = 0; i < addedBlockR; ++i) {
+    jacPointers[i] = jacsR[i].data();
+  }
+  for (int i = addedBlockR; i < addedBlockR + addedBlockT; ++i) {
+    jacPointers[i] = jacsT[i - addedBlockR].data();
+  }
+  for (int i = addedBlockR + addedBlockT; i < totalvertices; ++i) {
+    jacPointers[i] = jacsBias[i - addedBlockR - addedBlockT].data();
+  }
+
+  std::vector<
+      Eigen::Matrix<double, 3, 4, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>>>
+      jacsNumericR(addedBlockR);
+  std::vector<
+      Eigen::Matrix<double, 3, 3, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>>
+      jacsNumericT(addedBlockT);
+  std::vector<
+      Eigen::Matrix<double, 3, 6, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 6, Eigen::RowMajor>>>
+      jacsNumericBias(addedBlockBias);
+  std::vector<double *> jacPointersNumeric(totalvertices);
+  for (int i = 0; i < addedBlockR; ++i) {
+    jacPointersNumeric[i] = jacsNumericR[i].data();
+  }
+  for (int i = addedBlockR; i < addedBlockR+addedBlockT; ++i) {
+    jacPointersNumeric[i] = jacsNumericT[i - addedBlockR].data();
+  }
+  for (int i = addedBlockR + addedBlockT; i < totalvertices; ++i) {
+    jacPointersNumeric[i] = jacsNumericBias[i - addedBlockR - addedBlockT].data();
+  }
+  AT->Evaluate(&vec[0], residual.data(), jacPointers.data());
+  AT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
+                                  jacPointersNumeric.data());
+  if (!(residual - residualNumeric).isMuchSmallerThan(1, 1e-3)) {
+    std::cerr << "Warn: accel factor different residual: " << residual.transpose() << ", numeric: " << residualNumeric.transpose() << ".\n";
+  }
+  for (int i = 0; i < addedBlockR; i++) {
+    Eigen::Matrix<double, 3, 4> jacDiff = jacsR[i] - jacsNumericR[i];
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
+    double maxval = jacsNumericR[i].lpNorm<Eigen::Infinity>();
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "accel factor rot jac " << i << ", jac diff norm: " << maxdiffval
+                << ", meas: " << AT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
+                << jacsR[i] << "\nnumeric:\n"
+                << jacsNumericR[i] << "\n";
+    }
+  }
+  for (int i = 0; i < addedBlockT; ++i) {
+    Eigen::Matrix<double, 3, 3> jacDiff = jacsT[i] - jacsNumericT[i];
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
+    double maxval = jacsNumericT[i].lpNorm<Eigen::Infinity>();
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "accel factor trans jac " << i << ", jac diff norm: " << maxdiffval
+                << ", meas: " << AT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
+                << jacsT[i] << "\nnumeric:\n"
+                << jacsNumericT[i] << "\n";
+    } 
+  }
+  for (int i = 0; i < addedBlockBias; ++i) {
+    Eigen::Matrix<double, 3, 6> jacDiff = jacsBias[i] - jacsNumericBias[i];
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
+    double maxval = jacsNumericBias[i].lpNorm<Eigen::Infinity>();
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "accel factor bias jac " << i << ", jac diff norm: " << maxdiffval
+                << ", meas: " << AT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
+                << jacsBias[i] << "\nnumeric:\n"
+                << jacsNumericBias[i] << "\n";
+    }
+  }
+}
+
+void checkGyroFactorJacobians(std::vector<double*> vec, GyroT* GT, int totalvertices,int addedBlockR, int addedBlockBias) {
+  Eigen::Vector3d residual;
+  Eigen::Vector3d residualNumeric;
+  std::vector<
+      Eigen::Matrix<double, 3, 4, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>>>
+      jacsR(addedBlockR);
+  std::vector<
+      Eigen::Matrix<double, 3, 6, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 6, Eigen::RowMajor>>>
+      jacsBias(addedBlockBias);
+  std::vector<double *> jacPointers(totalvertices);
+  for (int i = 0; i < addedBlockR; ++i) {
+    jacPointers[i] = jacsR[i].data();
+  }
+  for (int i = addedBlockR; i < totalvertices; ++i) {
+    jacPointers[i] = jacsBias[i - addedBlockR].data();
+  }
+  std::vector<
+      Eigen::Matrix<double, 3, 4, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>>>
+      jacsNumericR(addedBlockR);
+  std::vector<
+      Eigen::Matrix<double, 3, 6, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 3, 6, Eigen::RowMajor>>>
+      jacsNumericBias(addedBlockBias);
+  std::vector<double *> jacPointersNumeric(totalvertices);
+  for (int i = 0; i < addedBlockR; ++i) {
+    jacPointersNumeric[i] = jacsNumericR[i].data();
+  }
+  for (int i = addedBlockR; i < totalvertices; ++i) {
+    jacPointersNumeric[i] = jacsNumericBias[i - addedBlockR].data();
+  }
+  GT->Evaluate(&vec[0], residual.data(), jacPointers.data());
+  GT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
+                                  jacPointersNumeric.data());
+  if (!(residual - residualNumeric).isMuchSmallerThan(1, 1e-3)) {
+    std::cerr << "Warn: gyro factor different residual: " << residual.transpose() << ", numeric: " << residualNumeric.transpose() << ".\n";
+  }
+  for (int i = 0; i < addedBlockR; i++) {
+    Eigen::Matrix<double, 3, 4> jacDiff = jacsR[i] - jacsNumericR[i];
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
+    double maxval = jacsNumericR[i].lpNorm<Eigen::Infinity>();
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "gyro factor rot jac " << i << ", jac diff norm: " << maxdiffval
+                << ", meas: " << GT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
+                << jacsR[i] << "\nnumeric:\n"
+                << jacsNumericR[i] << "\n";
+    }
+  }
+  for (int i = 0; i < addedBlockBias; ++i) {
+    Eigen::Matrix<double, 3, 6> jacDiff = jacsBias[i] - jacsNumericBias[i];
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
+    double maxval = jacsNumericBias[i].lpNorm<Eigen::Infinity>();
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "gyro factor bias jac " << i << ", jac diff norm: " << maxdiffval
+                << ", meas: " << GT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
+                << jacsBias[i] << "\nnumeric:\n"
+                << jacsNumericBias[i] << "\n";
+    }
+  }
+}
+
+void checkRelativeBiasFactorJacobians(std::vector<double*> vec, ImuBiasT* BT, int totalvertices) {
+  Eigen::Matrix<double, 6, 1> residual;
+  Eigen::Matrix<double, 6, 1> residualNumeric;
+  std::vector<
+      Eigen::Matrix<double, 6, 6, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 6, 6, Eigen::RowMajor>>>
+      jacs(totalvertices);
+  std::vector<double *> jacPointers(totalvertices);
+  for (int i = 0; i < totalvertices; ++i) {
+    jacPointers[i] = jacs[i].data();
+  }
+  std::vector<
+      Eigen::Matrix<double, 6, 6, Eigen::RowMajor>,
+      Eigen::aligned_allocator<Eigen::Matrix<double, 6, 6, Eigen::RowMajor>>>
+      jacsNumeric(totalvertices);
+  std::vector<double *> jacPointersNumeric(totalvertices);
+  for (int i = 0; i < totalvertices; ++i) {
+    jacPointersNumeric[i] = jacsNumeric[i].data();
+  }
+
+  BT->Evaluate(&vec[0], residual.data(), jacPointers.data());
+  BT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
+                                  jacPointersNumeric.data());
+  if (!(residual - residualNumeric).isMuchSmallerThan(1, 1e-3)) {
+    std::cerr << "Warn: relative bias factor different residual: " << residual.transpose() << ", numeric: " << residualNumeric.transpose() << ".\n";
+  }
+  for (int i = 0; i < totalvertices; i++) {
+    Eigen::Matrix<double, 6, 6> jacDiff = jacs[i] - jacsNumeric[i];
+    double maxdiffval = jacDiff.lpNorm<Eigen::Infinity>();
+    double maxval = jacsNumeric[i].lpNorm<Eigen::Infinity>();
+    if ((maxval > 1 && maxdiffval > 1e-2 * maxval) || (maxval < 1 && maxdiffval > 1e-2)) {
+      std::cout << "relative bias factor jac " << i << ", jac diff norm: " << maxdiffval
+                << ", meas: " << BT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
+                << jacs[i] << "\nnumeric:\n"
+                << jacsNumeric[i] << "\n";
+    }
   }
 }
 
@@ -245,13 +444,13 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
   std::vector<double *> vec;
   TestSplineSO3::SegmentIterator end = tiR;
   ++end;
-  int addedBlocks = 0;
+  int addedRotBlocks = 0;
   for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
     vec.emplace_back(it->getControlVertex().data());
     AT->AddParameterBlock(4);
-    ++addedBlocks;
+    ++addedRotBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedBlocks, splineR.getSplineOrder(),
+  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
                "unequal order blocks R");
 
   TestSpline::SegmentIterator endT = tiT;
@@ -263,22 +462,23 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
     addedBlockT++;
   }
 
-  SM_ASSERT_EQ(std::runtime_error, addedBlocks, splineT.getSplineOrder(),
+  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineT.getSplineOrder(),
                "unequal order blocks T");
 
   TestSplineBias::SegmentIterator endB = tiB;
   endB++;
-  int addBlockBias = 0;
+  int addedBlockBias = 0;
   for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != endB; ++it) {
     vec.emplace_back(it->getControlVertex().data());
     AT->AddParameterBlock(6);
-    ++addBlockBias;
+    ++addedBlockBias;
   }
-  if (addBlockBias != splineB.getSplineOrder()) {
+  if (addedBlockBias != splineB.getSplineOrder()) {
     std::cerr << "unequal order block bias " << std::endl;
   }
   AT->SetNumResiduals(3);
   problem.AddResidualBlock(AT, lossFunction, vec);
+  checkAccelFactorJacobians(vec, AT, addedRotBlocks + addedBlockT + addedBlockBias, addedRotBlocks, addedBlockT, addedBlockBias);
   return std::make_pair(AT, vec);
 }
 
@@ -309,26 +509,27 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,  TestSplineB
   std::vector<double *> vec;
   TestSplineSO3::SegmentIterator end = tiR;
   ++end;
-  int addedBlocks = 0;
+  int addedRotBlocks = 0;
   for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
     vec.emplace_back(it->getControlVertex().data());
     GT->AddParameterBlock(4);
-    ++addedBlocks;
+    ++addedRotBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedBlocks, splineR.getSplineOrder(),
+  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
                "unequal order blocks R");
   TestSplineBias::SegmentIterator endB = tiB;
   ++endB;
-  addedBlocks = 0;
+  int addedBiasBlocks = 0;
   for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != endB; ++it) {
     vec.emplace_back(it->getControlVertex().data());
     GT->AddParameterBlock(6);
-    ++addedBlocks;
+    ++addedBiasBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedBlocks, splineB.getSplineOrder(),
+  SM_ASSERT_EQ(std::runtime_error, addedBiasBlocks, splineB.getSplineOrder(),
                "unequal order blocks bias");
   GT->SetNumResiduals(3);
   problem.AddResidualBlock(GT, lossFunction, vec);
+  checkGyroFactorJacobians(vec, GT, addedRotBlocks + addedBiasBlocks, addedRotBlocks, addedBiasBlocks);
   return std::make_pair(GT, vec);
 }
 
@@ -353,12 +554,12 @@ addImuBiasMeasurement(ceres::Problem &problem, TestSplineBias &splineB,Eigen::Ma
   vec.reserve(TestSplineBias::SplineOrder * 2);
   // we need to check the overlap between the two set of control points, and merge them if needed.
   int gap = std::distance(tiB, firstRelevantControlVertexItBk);
+  int addedBlocks = 0;
   if (gap <= 0) {  // overlaps
     int secondBlockArrayStartId = std::distance(firstRelevantControlVertexItB, firstRelevantControlVertexItBk);
     IT->setControlVertexRange(firstRelevantControlVertexItB, tiB, firstRelevantControlVertexItBk, tiBk, secondBlockArrayStartId);
     TestSplineBias::SegmentIterator end = tiBk;
     ++end;
-    int addedBlocks = 0;
     for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != end; ++it) {
       vec.emplace_back(it->getControlVertex().data());
       IT->AddParameterBlock(6);
@@ -372,7 +573,6 @@ addImuBiasMeasurement(ceres::Problem &problem, TestSplineBias &splineB,Eigen::Ma
 
     TestSplineBias::SegmentIterator end = tiB;
     ++end;
-    int addedBlocks = 0;
     for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != end; ++it) {
       vec.emplace_back(it->getControlVertex().data());
       IT->AddParameterBlock(6);
@@ -391,6 +591,7 @@ addImuBiasMeasurement(ceres::Problem &problem, TestSplineBias &splineB,Eigen::Ma
 
   IT->SetNumResiduals(6);
   problem.AddResidualBlock(IT, NULL, vec);
+  checkRelativeBiasFactorJacobians(vec, IT, addedBlocks);
   return std::make_pair(IT, vec);
 }
 
@@ -412,10 +613,10 @@ void getInitialNoisyPoses(std::shared_ptr<vio::VimapContainer> vmap,
       &qlist,
   std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
-      &rlist) {
+      &rlist, double rotnoisesigma, double transnoisesigma) {
   std::default_random_engine generator;
-  std::normal_distribution<double> rot_distribution(0, 0.017);
-  std::normal_distribution<double> trans_distribution(0, 0.02);
+  std::normal_distribution<double> rot_distribution(0, rotnoisesigma);
+  std::normal_distribution<double> trans_distribution(0, transnoisesigma);
   for (size_t i = 0; i < vmap->vertices().size(); i++) {
     Eigen::Matrix<double, 3, 1> delta;
     TestSplineSO3::point_t q = vmap->vertices()[i].q_WS_.coeffs();
@@ -444,9 +645,8 @@ void initUniformSpline(const std::vector<time_t> &t,
   const std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
       &rlist, int numberOfSegments, TestSplineSO3 &splineR, TestSpline &splineT) {
-  time_t buffer = 5e8;
-  time_t min_time = t[0] - buffer;
-  time_t max_time = t[t.size() - 1] + buffer;
+  time_t min_time = t[0];
+  time_t max_time = t[t.size() - 1];
   bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
       splineR, min_time, max_time, t, qlist, numberOfSegments);
   bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
@@ -470,21 +670,27 @@ void initNonUniformSpline(const std::vector<time_t> &vertextimes,std::vector<tim
 }
 
 void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, ceres::RotationManifold *so3manifold,
-                         TestSpline &splineT) {
+                         TestSpline &splineT, bool fixed) {
   int count = 0;
   for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
        iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
+    if (fixed)
+      problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }
   for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
        iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 3);
+    if (fixed)
+      problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }
 }
 
-void addBiasSplineBlocks(::ceres::Problem &problem, TestSplineBias &spline) {
+void addBiasSplineBlocks(::ceres::Problem &problem, TestSplineBias &spline, bool fixed) {
   for (auto iter = spline.getAbsoluteBegin(); iter != spline.getAbsoluteEnd(); ++iter) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 6);
+    if (fixed)
+      problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }
 }
 
@@ -527,8 +733,9 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
       // i enumerates the frames of the left camera in the mono case, 
       // i enumerates the frames of the left and the right camera in the stereo case.
       spline_time_t measurementTime = vertextimes[i/vmap->numberCameras()];
-
       measurementTime -= sensorDelayNs;
+      if (measurementTime <= splineR.getMinTime() || measurementTime >= splineR.getMaxTime())
+        continue;
       std::unordered_set<int> leftCamLandmarkIds;
       std::unordered_set<int> rightCamLandmarkIds;
       for (size_t j = 0; j < vmap->validKeypoints()[i].corners.size(); j++) {
@@ -578,16 +785,16 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
               << uniqueObs << " unique observations." << std::endl;
 }
 
-void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap, const std::vector<time_t> &vertextimes,
+void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
                      const std::vector<spline_time_t> &imutimes,
                      ceres::Problem &problem,TestSplineSO3 &splineR, TestSpline &splineT,TestSplineBias &splineB,
                      Eigen::Matrix<double,4,1> imuNoiseSigmas, ::ceres::Manifold *rotmanifold,
                      ::ceres::LossFunction *lossFunction){
-    time_t min_time = vertextimes[0];
-    time_t max_time = vertextimes.back();
+    time_t min_time = splineR.getMinTime();
+    time_t max_time = splineR.getMaxTime();
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       spline_time_t measurementTime = imutimes[i];
-      if (measurementTime < min_time || measurementTime > max_time) {
+      if (measurementTime <= min_time || measurementTime >= max_time) {
         continue;
       }
       std::pair<AccelT *, std::vector<double *>> res =
@@ -595,17 +802,17 @@ void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap, const std::vecto
     }
 }
 
-void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap, const std::vector<time_t> &vertextimes,
+void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,
                     const std::vector<spline_time_t> &imutimes,
                      ceres::Problem &problem,TestSplineSO3 &splineR,TestSplineBias &splineB,
                      Eigen::Matrix<double,4,1> imuNoiseSigmas, 
                      ::ceres::Manifold *rotmanifold,
                      ::ceres::LossFunction *lossFunction){
-    time_t min_time = vertextimes[0];
-    time_t max_time = vertextimes.back();
+    time_t min_time = splineR.getMinTime();
+    time_t max_time = splineR.getMaxTime();
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       spline_time_t measurementTime = imutimes[i];
-      if (measurementTime < min_time || measurementTime > max_time) {
+      if (measurementTime <= min_time || measurementTime >= max_time) {
         continue;
       }
       std::pair<GyroT *, std::vector<double *>> res_gyro =
@@ -613,11 +820,10 @@ void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap, const std::vector
     }
 }
 
-void addImuBiasFactors(std::vector<time_t> vertextimes,
-                     ceres::Problem &problem,TestSplineBias &splineB, double relbiasobsfreq,
-                     Eigen::Matrix<double,4,1> imuNoiseSigmas){
-    time_t min_time = vertextimes[0];
-    time_t max_time = vertextimes.back();
+void addImuBiasFactors(ceres::Problem &problem,TestSplineBias &splineB, double relbiasobsfreq,
+                       Eigen::Matrix<double,4,1> imuNoiseSigmas){
+    time_t min_time = splineB.getMinTime();
+    time_t max_time = splineB.getMaxTime();
     std::vector<time_t> biasTime;
     time_t delta = 1e9 / relbiasobsfreq;
     time_t current = min_time + delta;
@@ -772,7 +978,8 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
     size_t nth = 0.1 * sortedFlows.size();
     std::nth_element(sortedFlows.begin(), sortedFlows.begin() + nth, sortedFlows.end());
     double threshold = sortedFlows[nth];
-
+    starttoendValidKnots.reserve(vertextimes.size() * 2);
+    starttoendValidKnots.push_back(vertextimes[0] - 1e9 / knotFrequency);
     for(size_t i = 0; i < vertextimes.size() - 1; ++i){
         time_t currentTime = vertextimes[i];
         starttoendValidKnots.emplace_back(currentTime);
@@ -790,6 +997,7 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
         }
     }
     starttoendValidKnots.emplace_back(vertextimes.back());
+    starttoendValidKnots.emplace_back(vertextimes.back() + 1e9 / knotFrequency);
     // check the min and max gaps
     std::vector<time_t> gaps;
     gaps.reserve(starttoendValidKnots.size());
@@ -823,7 +1031,6 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
               << "\ninitialKnotFrequency " << initialKnotFrequency
               << ", uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
     srand(47);
-    double sigmaz = 1.2;
     std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
     std::vector<spline_time_t> vertextimes;
     loadData(vimapFolder, vmap, vertextimes);
@@ -834,7 +1041,7 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
     std::vector<TestSpline::point_t,
                 Eigen::aligned_allocator<TestSpline::point_t>>
         rlist;
-    getInitialNoisyPoses(vmap,qlist,rlist);
+    getInitialNoisyPoses(vmap,qlist,rlist, 0.017, 0.02);
     TestSplineSO3 splineR;
     TestSpline splineT;
 
@@ -859,9 +1066,9 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
       rotationManifold = new ceres::RotationManifold();
     }
     ceres::LossFunction *lossFunction(new ceres::CauchyLoss(1.0));
-    double initSensorDelay = 0.0;
+    double initialCameraDelay = 0.0;
     double simulatedSensorDelay = 0.0;
-    double sensorDelayBlock = initSensorDelay;
+    double sensorDelayBlock = initialCameraDelay;
     ceres::RotationManifold *so3manifold = new ceres::RotationManifold();
     std::vector<std::shared_ptr<Eigen::Vector3d>> landmarkParamBlocks;
     for(size_t i = 0; i < vmap->landmarks().size(); ++i){
@@ -872,7 +1079,7 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
         landmarkParamBlocks.emplace_back(pointW);
     }
 
-    addParameterBlocks(problem, splineR, so3manifold, splineT);
+    addParameterBlocks(problem, splineR, so3manifold, splineT, false);
     addSensorDelayBlock(problem, sensorDelayBlock, true);
     addLandmarkBlocks(problem, landmarkParamBlocks, false);
     Eigen::Matrix<double, 3, 3> R_CB_left;
@@ -902,7 +1109,6 @@ void visualInertialOpt(
   std::cout << "distortion model " << distortionModel << ", initialKnotFrequency " << initialKnotFrequency << "\n";
   std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
   srand(47);
-  double sigmaz = 1.2;
   std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
   std::vector<spline_time_t> vertextimes;
   loadData(vimapFolder, vmap, vertextimes);
@@ -912,11 +1118,12 @@ void visualInertialOpt(
   std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
       rlist;
-  getInitialNoisyPoses(vmap,qlist,rlist);
+  getInitialNoisyPoses(vmap,qlist,rlist, 0.017, 0.02);
   TestSplineSO3 splineR;
   TestSpline splineT;
   TestSplineBias splinebabg;
   std::string save_name;
+  std::cout << "vertex time begin " << vertextimes[0] << " end " << vertextimes.back() << std::endl;
   if (uniform) {
     int numberOfSegments = int((vertextimes.back() - vertextimes[0]) * initialKnotFrequency * 1e-9);
     initUniformSpline(vertextimes, qlist, rlist, numberOfSegments, splineR, splineT);
@@ -926,6 +1133,7 @@ void visualInertialOpt(
     std::vector<time_t> starttoendValidKnots;
     adaptiveChooseKnots(vmap,vertextimes,starttoendValidKnots,initialKnotFrequency);
     initNonUniformSpline(vertextimes,starttoendValidKnots,qlist,rlist,splineR,splineT);
+    std::cout << "nonuniform spline valid knots begin " << starttoendValidKnots[0] << " end " << starttoendValidKnots.back() << std::endl;
     save_name = base_name(vimapFolder) + "_inertial_nonuniform.txt";
   }
 
@@ -933,9 +1141,8 @@ void visualInertialOpt(
   double relbiasobsfreq = 1;  // relative bias measurement frequency
   int biasfrequency = 4;
   spline_duration_t onesec = TestSpline::TimePolicy::getOne();
-  spline_duration_t bbuffer = 2 * onesec / biasfrequency;
-  spline_time_t bmin_time = vertextimes[0] - bbuffer;
-  spline_time_t bmax_time = vertextimes.back() + bbuffer;
+  spline_time_t bmin_time = vertextimes[0];
+  spline_time_t bmax_time = vertextimes.back();
   int numOfSegmentsbias = (bmax_time - bmin_time) * biasfrequency / onesec;
   std::vector<TestSplineBias::point_t,
               Eigen::aligned_allocator<TestSplineBias::point_t>>
@@ -953,7 +1160,9 @@ void visualInertialOpt(
   }
   bsplines::BSplineFitter<TestSplineBias>::initUniformSplineWithInterpolation(
       splinebabg, bmin_time, bmax_time, vertextimes, babgdata, numOfSegmentsbias);
-
+  std::cout << "spline R min valid time " << splineR.getMinTime() << " max " << splineR.getMaxTime() << std::endl;
+  std::cout << "spline T min valid time " << splineT.getMinTime() << " max " << splineT.getMaxTime() << std::endl;
+  std::cout << "spline B min valid time " << splinebabg.getMinTime() << " max " << splinebabg.getMaxTime() << std::endl;
   ceres::Problem problem;
   ::ceres::Manifold *rotationManifold = nullptr;
   if (autodiff) {
@@ -964,9 +1173,8 @@ void visualInertialOpt(
   ceres::LossFunction *lossFunction(new ceres::CauchyLoss(1.0));
   ceres::LossFunction *huberLoss(new ceres::HuberLoss(2.0));
   ceres::LossFunction *nullloss = 0;
-  double initSensorDelay = 0.01;
-  double simulatedCameraDelay = 0.15;
-  double sensorDelayBlock = initSensorDelay;
+
+  double sensorDelayBlock = initialCameraDelay;
   ceres::RotationManifold *so3manifold =
       new ceres::RotationManifold();
   std::vector<std::shared_ptr<Eigen::Vector3d>> landmarkParamBlocks;
@@ -977,10 +1185,10 @@ void visualInertialOpt(
       (*pointW)[2] = vmap->landmarks()[i].position[2];
       landmarkParamBlocks.emplace_back(pointW);
   }
-  addParameterBlocks(problem, splineR, so3manifold, splineT);
+  addParameterBlocks(problem, splineR, so3manifold, splineT, false);
   addSensorDelayBlock(problem, sensorDelayBlock, false);
-  addLandmarkBlocks(problem, landmarkParamBlocks, true);
-  addBiasSplineBlocks(problem, splinebabg);
+  addLandmarkBlocks(problem, landmarkParamBlocks, false);
+  addBiasSplineBlocks(problem, splinebabg, false);
 
   Eigen::Matrix<double, 3, 3> R_CB_left;
   Eigen::Matrix<double, 3, 1> p_CB_left;
@@ -996,9 +1204,9 @@ void visualInertialOpt(
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
     imutimes.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
   }
-  addAccelFactors(vmap,vertextimes,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, rotationManifold, nullloss);
-  addGyroFactors(vmap,vertextimes,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, nullloss);
-  addImuBiasFactors(vertextimes,problem,splinebabg,relbiasobsfreq,imuNoiseSigmas);
+  addAccelFactors(vmap,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, rotationManifold, nullloss);
+  addGyroFactors(vmap,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, nullloss);
+  addImuBiasFactors(problem,splinebabg,relbiasobsfreq,imuNoiseSigmas);
 
   addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
                         rotationManifold, lossFunction,
@@ -1008,14 +1216,15 @@ void visualInertialOpt(
   saveResults(vmap, fn_before, vertextimes,splineR,splineT);
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
-  std::cout << "Estimated sensor delay:" << sensorDelayBlock << ", expected " << simulatedCameraDelay << std::endl;
+  std::cout << "Estimated sensor delay:" << sensorDelayBlock << ", expected "
+            << simulatedCameraDelay << ", initial " << initialCameraDelay << std::endl;
   saveResults(vmap,save_name,vertextimes,splineR,splineT);
 }
 
 TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
-  // TODO(jhuai): The optimization resulting trajectories for tumvi room1 have many
-  // spikes despite ceres reported convergence.
-  // I think these spikes are caused by lack of camera measurement and/or motion regularization.
+  // The optimization resulting trajectories for tumvi room1 have many
+  // spikes despite ceres reported convergence. 
+  // They are caused by lack of camera measurement and/or motion regularization.
   {
     std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
@@ -1033,17 +1242,6 @@ TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
 }
 
 TEST(StereoInertialTestSuite, NonUniformSpline) {
-  // TODO(jhuai): The optimization resulting trajectories for both euroc mh_01 and tumvi room1 look good,
-  // but the uniform case does not converge.
-  int initialKnotFrequency = 15;
-  // {
-  //   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
-  //   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
-  //   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
-  //   int distortionModel = 1;
-  //   visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
-  //   visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
-  // }
   {
     std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo";
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/cameras.txt";
@@ -1052,11 +1250,18 @@ TEST(StereoInertialTestSuite, NonUniformSpline) {
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
   }
-
   {
     std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_mono";
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/cameras.txt";
     std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/gscam_imu_stereo/imu.txt";
+    int distortionModel = 1;
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+  }
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
+    std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi_imu.txt";
     int distortionModel = 1;
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);

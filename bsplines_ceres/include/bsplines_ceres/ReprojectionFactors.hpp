@@ -400,7 +400,7 @@ public:
     typename TTimePolicy::duration_t timeDelayNs = timeDelay * onesec;
     auto result = spline_.clampTime(measurementTime_ + timeDelayNs);
     auto clampedTime = result.first;
-    auto validTime = result.second;
+    istimevalid_ = result.second;
     auto evaluatorR = spline_.template getEvaluatorAt<2>(
         clampedTime, parameters, firstVertexItSO3_, numRotationControlPoints_);
     auto evaluatorT = euspline_.template getEvaluatorAt<2>(
@@ -417,15 +417,15 @@ public:
 
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
-    isvalid_ = false;
+    isprojectionvalid_ = false;
     if(distortionModel == 0) {
         using RTCamera = RadialTangentialCamera<TScalar>;
         RTCamera rtcam(intrinsics);
-        isvalid_ = rtcam.project(p, predicted_z, &d_proj_d_p3d);
+        isprojectionvalid_ = rtcam.project(p, predicted_z, &d_proj_d_p3d);
     } else if(distortionModel == 1) {
         using KB4 = KannalaBrandtCamera4<TScalar>;
         KB4 kb4(intrinsics);
-        isvalid_ = kb4.project(p,predicted_z, &d_proj_d_p3d);
+        isprojectionvalid_ = kb4.project(p,predicted_z, &d_proj_d_p3d);
     } else {
         std::cerr << "Unknown distortion model " << distortionModel << std::endl;
     }
@@ -443,7 +443,7 @@ public:
     Eigen::Matrix<TScalar, 2, 2> sqrtInfo = lltofinformation.matrixL().transpose();
     res = sqrtInfo * res;
     if (jacobians) {
-      if (!isvalid_) {
+      if (!isprojectionvalid_) {
         setJacobiansZero(jacobians);
         return true;
       }
@@ -515,7 +515,7 @@ public:
       // timeDelay
       if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,1>> jTi(jacobians[i]);
-          if (validTime)
+          if (istimevalid_)
             jTi = leftMultiplier * (p_BX_W.cross(R_WB * omegaB)  - vW);
           else
             jTi.setZero();
@@ -538,7 +538,7 @@ public:
     const double initial_res_y = residuals[1];
     double eps = 1e-5;
     if (jacobians) {
-      if (!isvalid_) {
+      if (!isprojectionvalid_) {
         setJacobiansZero(jacobians);
         return;
       }
@@ -593,14 +593,18 @@ public:
       // time delay
       TScalar *block = parameters[numRotationControlPoints_ + numTranslationControlPoints_];
       Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> jTi(jacobians[numRotationControlPoints_ + numTranslationControlPoints_]);
-      block[0] += eps;
-      Eigen::Matrix<TScalar, 2, 1> residualplus;
-      Evaluate(parameters,residualplus.data(),nullptr);
-      Eigen::Matrix<TScalar, 2, 1> temp;
-      temp[0] = (residualplus[0] - initial_res_x) / eps;
-      temp[1] = (residualplus[1] - initial_res_y) / eps;
-      jTi.col(0) = temp;
-      block[0] -= eps;
+      if (istimevalid_) {
+        block[0] += eps;
+        Eigen::Matrix<TScalar, 2, 1> residualplus;
+        Evaluate(parameters,residualplus.data(),nullptr);
+        Eigen::Matrix<TScalar, 2, 1> temp;
+        temp[0] = (residualplus[0] - initial_res_x) / eps;
+        temp[1] = (residualplus[1] - initial_res_y) / eps;
+        jTi.col(0) = temp;
+        block[0] -= eps;
+      } else {
+        jTi.setZero();
+      }
 
       // point W
       TScalar *pw = parameters[numRotationControlPoints_ + numTranslationControlPoints_ + 1];
@@ -641,7 +645,8 @@ private:
   const Euspline_ &euspline_;
   ::ceres::Manifold *rotationManifold_;
 
-  mutable bool isvalid_;
+  mutable bool isprojectionvalid_; 
+  mutable bool istimevalid_;
 };
 
 } // namespace bsplines
