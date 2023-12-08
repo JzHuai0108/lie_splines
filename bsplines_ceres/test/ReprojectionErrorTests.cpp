@@ -904,14 +904,15 @@ void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_nam
       std::cout << "Failed to open: " << save_name << std::endl;
     }
     outcsv1 << std::fixed;
-
+    const int64_t ns = 1000000000;
     for (size_t i = 0; i < vmap->vertices().size(); ++i) {
       auto evaluatorR = splineR.template getEvaluatorAt<5>(vertextimes[i]);
       auto evaluatorT = splineT.template getEvaluatorAt<5>(vertextimes[i]);
       TestSplineSO3::point_t R = evaluatorR.eval();
       TestSpline::point_t T = evaluatorT.eval();
-      outcsv1 << vertextimes[i] * 1e-9  << " ";
-      outcsv1 << T[0] << " " << T[1] << " " << T[2] << " " << R[0] << " " << R[1]
+      outcsv1 << vertextimes[i] / ns  << "." << std::setw(9) << std::setfill('0') << vertextimes[i] % ns << " ";
+      outcsv1 << std::fixed << std::setprecision(8) << T[0] << " " << T[1] << " " << T[2] 
+              << " " << std::setprecision(10) << R[0] << " " << R[1]
               << " " << R[2] << " " << R[3];
       outcsv1 << std::endl;
     }
@@ -1224,20 +1225,21 @@ void visualInertialOpt(
 TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
   // The optimization resulting trajectories for tumvi room1 have many
   // spikes despite ceres reported convergence. 
-  // They are caused by lack of camera measurement and/or motion regularization.
-  {
-    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
-    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
-    int distortionModel = 0;
-    visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, false, false);
-    visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, true, false);
-  }
+  // They are caused by lack of camera measurement and/or motion regularization as 
+  // indicated by the stereo inertial test suite.
   {
     std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tum_vi.txt";
     int distortionModel = 1;
     visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, false, false);
     visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, true, false);
+  }
+  {
+    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+    int distortionModel = 0;
+    visualOpt(vimapFolder, cameraParamFile, distortionModel, 10, false, false);
+    visualOpt(vimapFolder, cameraParamFile, distortionModel, 10, true, false);
   }
 }
 
@@ -1271,6 +1273,7 @@ TEST(StereoInertialTestSuite, NonUniformSpline) {
     std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
     std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
     int distortionModel = 0;
+    initialKnotFrequency = 10;
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
   }
