@@ -1,6 +1,8 @@
 /**
- * @file This file fuses dense odometry trajectory, sparse keyframe pose graph, and IMU data to
- * to get a consistent dense trajectory.
+ * @file This program fuses dense odometry trajectory, sparse keyframe poses optimized by say loop closure, 
+ * and IMU data to get a consistent dense trajectory.
+ * This problem involves PositionPriorFactor, RotationPriorFactor, RelativeMotionFactor, RelativePoseFactor, and Imu factors.
+ * The output is dense poses at say 400 Hz.
  * TODO(jhuai): The resulting trajectory in imu_poses.txt have many large spikes.
  */
 

@@ -1,7 +1,7 @@
 /**
  * @file   ImuFactors.hpp
- * @author ShangJia Liu
- * @date   April 3 2023
+ * @author ShangJia Liu, Jianzhu Huai
+ * @date   April 3 2023, Dec 6 2023
  *
  * @brief  The IMU factors ceres solver error term based on SO3 b splines.
  *

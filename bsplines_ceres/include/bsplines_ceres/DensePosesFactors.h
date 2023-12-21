@@ -1,5 +1,6 @@
 /**
- * @file   DensePosesFactors.hpp
+ * @file   Factors used in the DensifyPosesTests.cpp.
+ * @warning jhuai: Deprecated due to lack of maintenance.
  * @author ShangJia Liu
  * @date   April 3 2023
  *
@@ -9,10 +10,6 @@
  */
 #ifndef DENSEPOSESFACTORS_H
 #define DENSEPOSESFACTORS_H
-
-//需要解决的问题是：输入经过优化的关键帧、以及Odometry输出的相邻帧观测、还有imu数据
-//需要优化输入数据之间的依赖,包括PositionPriorFactor、RotationPriorFactor、RelativeMotionFactor、RelativePoseFactor、以及imu Factors等
-//最终输出400HZ dense poses.
 
 #include "bsplines/DiffManifoldBSpline.hpp"
 #include "bsplines/EuclideanBSpline.hpp"

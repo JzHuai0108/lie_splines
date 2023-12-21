@@ -1234,13 +1234,14 @@ TEST(ReprojectionErrorTestSuite, UniformVsNonuniform) {
     visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, false, false);
     visualOpt(vimapFolder, cameraParamFile, distortionModel, 20, true, false);
   }
-  {
-    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
-    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
-    int distortionModel = 0;
-    visualOpt(vimapFolder, cameraParamFile, distortionModel, 10, false, false);
-    visualOpt(vimapFolder, cameraParamFile, distortionModel, 10, true, false);
-  }
+  // we comment out the euroc mh01 test because the tracks.csv (160MB) is too big to be pushed to github.
+  // {
+  //   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+  //   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+  //   int distortionModel = 0;
+  //   visualOpt(vimapFolder, cameraParamFile, distortionModel, 10, false, false);
+  //   visualOpt(vimapFolder, cameraParamFile, distortionModel, 10, true, false);
+  // }
 }
 
 TEST(StereoInertialTestSuite, NonUniformSpline) {
@@ -1268,13 +1269,14 @@ TEST(StereoInertialTestSuite, NonUniformSpline) {
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
     visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
   }
-  {
-    std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
-    std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
-    std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
-    int distortionModel = 0;
-    initialKnotFrequency = 10;
-    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
-    visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
-  }
+  // we comment out the euroc mh01 test because the tracks.csv (160MB) is too big to be pushed to github.
+  // {
+  //   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
+  //   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc.txt";
+  //   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_imu.txt";
+  //   int distortionModel = 0;
+  //   initialKnotFrequency = 10;
+  //   visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, false, false);
+  //   visualInertialOpt(vimapFolder, cameraParamFile, imuParamFile, distortionModel, initialKnotFrequency, true, false);
+  // }
 }
