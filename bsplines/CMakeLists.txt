@@ -1,5 +1,5 @@
-cmake_minimum_required(VERSION 2.8.12)
-project(bsplines)
+cmake_minimum_required(VERSION 3.0)
+project(bsplines VERSION 1.0.0)
 
 find_package(catkin_simple REQUIRED)
 
@@ -22,6 +22,11 @@ cs_add_library(${PROJECT_NAME}
   src/BSpline.cpp
   src/BSplinePose.cpp
 )
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../sparse_block_matrix/cmake")
+find_package(SUITESPARSE REQUIRED)
+target_link_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS})
+target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES})
 
 if(CATKIN_ENABLE_TESTING)
   catkin_add_gtest(${PROJECT_NAME}_tests

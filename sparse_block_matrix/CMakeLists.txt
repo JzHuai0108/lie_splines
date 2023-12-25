@@ -1,6 +1,5 @@
-cmake_minimum_required(VERSION 2.8.3)
-
-project(sparse_block_matrix)
+cmake_minimum_required(VERSION 3.0)
+project(sparse_block_matrix VERSION 1.0.0)
 find_package(catkin_simple REQUIRED)
 catkin_simple(ALL_DEPS_REQUIRED)
 
@@ -14,11 +13,17 @@ else()
   set(CMAKE_CXX_STANDARD 11)
 endif()
 
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+find_package(SUITESPARSE REQUIRED)
+
 cs_add_library(${PROJECT_NAME} 
   src/matrix_structure.cpp
   src/sparse_helper.cpp
   src/marginal_covariance_cholesky.cpp
 )
+
+target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_INCLUDE_DIRS})
+target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES})
 
 if(CATKIN_ENABLE_TESTING)
   catkin_add_gtest( ${PROJECT_NAME}_tests

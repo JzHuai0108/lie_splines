@@ -1,7 +1,7 @@
 lie_splines - A lightweight and easy-to-use B-spline library for common Lie groups
 ==============================
 
-This repo extends and simplifies the dominant [aslam_splines](https://github.com/ethz-asl/aslam_splines.git) to make it lightweight and easy-to-use in a least squares solver.
+This repo extends and simplifies the dormant [aslam_splines](https://github.com/ethz-asl/aslam_splines.git) to make it lightweight and easy-to-use in a least squares solver.
 
 ## Motivation
 The original aslam_splines implements bsplines usable as design variables and expressions by the aslam_optimizer (https://github.com/ethz-asl/aslam_optimizer).
@@ -52,7 +52,7 @@ For such cases, we may use a DynamicAutoDiffCostFunction.
 ### Dependencies
 
 ```
-sudo apt-get install libgoogle-glog-dev
+sudo apt-get install libgoogle-glog-dev libeigen3-dev libsuitesparse-dev
 ```
 
 ### Workspace - OSX / Ubuntu 18.04 / Ubuntu 20.04
@@ -91,8 +91,11 @@ Some errors will occur because two unnecessary dependencies are not put in the [
 For the perfectionists, uncomment the lines for numpy_eigen and catkin_boost_python_buildtool.
 
 ## Optimization of B splines examples
-The example on using [Euclidean B-Splines](./bsplines_ceres/test/EuclideanBSplineCeresTests.cpp) 
-and the one on using [SO3 B-Splines](./bsplines_ceres/test/SO3BSplineCeresTests.cpp).
+
+The example [Euclidean B-Splines](./bsplines_ceres/test/EuclideanBSplineCeresTests.cpp) shows estimating the time offset with Euclidean B-splines and autodiff.
+
+The example [SO3 B-Splines](./bsplines_ceres/test/SO3BSplineCeresTests.cpp) shows estimating the time offset with SO3 B-splines and autodiff.
+
 
 ## Debug in QtCreator
 ```

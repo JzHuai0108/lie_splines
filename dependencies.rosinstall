@@ -1,19 +1,19 @@
 - git:
     local-name: catkin_simple
     uri: https://github.com/catkin/catkin_simple.git
-- git:
-    local-name: asl_cmake_modules
-    uri: 'https://github.com/ethz-asl/asl_cmake_modules.git'
+# - git:
+#     local-name: asl_cmake_modules
+#     uri: 'https://github.com/ethz-asl/asl_cmake_modules.git'
 - git:
     local-name: schweizer_messer
     uri: https://github.com/JzHuai0108/schweizer_messer.git
     version: dev
-- git:
-    local-name: eigen_catkin
-    uri: https://github.com/ethz-asl/eigen_catkin.git
-- git:
-    local-name: suitesparse
-    uri: 'https://github.com/ethz-asl/suitesparse.git'
+# - git:
+#     local-name: eigen_catkin
+#     uri: https://github.com/ethz-asl/eigen_catkin.git
+# - git:
+#     local-name: suitesparse
+#     uri: 'https://github.com/ethz-asl/suitesparse.git'
 - git:
     local-name: ceres_catkin
     uri: https://bitbucket.org/JzHuai0108/ceres_catkin.git
