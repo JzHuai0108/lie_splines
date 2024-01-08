@@ -341,14 +341,14 @@ public:
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
                      const TScalar sigmaz,
                      Eigen::Matrix<TScalar, 8, 1> &intrinsics, int distortionModel,
-                     Eigen::Matrix<TScalar, 3, 3> _R_CB,
-                     Eigen::Matrix<TScalar, 3, 1> _p_CB, const splineR_ &spline,
+                     const splineR_ &spline,
                      const Euspline_ &euspline,
-                     ::ceres::Manifold *rotationManifold)
+                     ::ceres::Manifold *rotationManifold, 
+                     ::ceres::Manifold *poseManifold)
       : measurementTime_(measurementTime), measured_z_(measured_z), sigmaz_(sigmaz),
         intrinsics(intrinsics), distortionModel(distortionModel), 
-        R_CB(_R_CB), p_CB(_p_CB), spline_(spline), euspline_(euspline),
-        rotationManifold_(rotationManifold) {}
+        spline_(spline), euspline_(euspline),
+        rotationManifold_(rotationManifold), poseManifold_(poseManifold) {}
 
   void setControlVertexRange(
       typename splineR_::SegmentConstIterator firstVertexIter,
@@ -407,12 +407,14 @@ public:
         clampedTime, parameters + numRotationControlPoints_, firstVertexItEu_, numTranslationControlPoints_);
     Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
       pointW(parameters[numRotationControlPoints_+numTranslationControlPoints_+1]);
-    typename splineR_::point_t q_WB = evaluatorR.evalGeneric();
+    Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>> p_CB(parameters[numRotationControlPoints_+numTranslationControlPoints_+2]);
+    Eigen::Map<const Eigen::Quaternion<TScalar>> q_CB(parameters[numRotationControlPoints_+numTranslationControlPoints_+2] + 3);
+    typename splineR_::point_t q_WB_coef = evaluatorR.evalGeneric();
     typename Euspline_::point_t p_WB = evaluatorT.eval();
-    Eigen::Matrix<TScalar, 3, 3> R_WB = hamilton::quat2r(q_WB);
-    Eigen::Matrix<TScalar, 3, 3> R_BW = R_WB.transpose();
+    Eigen::Quaternion<TScalar> q_WB(q_WB_coef);
+    Eigen::Quaternion<TScalar> q_BW(q_WB.conjugate());
     Eigen::Matrix<TScalar, 3, 1> p_BX_W = pointW - p_WB;
-    Eigen::Matrix<TScalar, 3, 1> p = R_CB * R_BW * p_BX_W + p_CB;
+    Eigen::Matrix<TScalar, 3, 1> p = q_CB * q_BW * p_BX_W + p_CB;
     Eigen::Matrix<TScalar, 3, 3> skew_p_BX_W = hamilton::skew(p_BX_W);
 
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
@@ -460,7 +462,7 @@ public:
       }
       Eigen::Matrix<TScalar,3,1> omegaB = evaluatorR.evalAngularVelocityLocal();
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacs;
-      Eigen::Matrix<TScalar, 2, 3> leftMultiplier = sqrtInfo * d_proj_d_p3d * R_CB * R_BW;
+      Eigen::Matrix<TScalar, 2, 3> leftMultiplier = sqrtInfo * d_proj_d_p3d * (q_CB * q_WB.conjugate()).toRotationMatrix();
       evaluatorR.evalJacobian(jacs);
       int k = 0;
       for (; i < firstRelevantIndexR + ISplineOrder; ++i, ++k) {
@@ -516,7 +518,7 @@ public:
       if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,1>> jTi(jacobians[i]);
           if (istimevalid_)
-            jTi = leftMultiplier * (p_BX_W.cross(R_WB * omegaB)  - vW);
+            jTi = leftMultiplier * (p_BX_W.cross(q_WB * omegaB)  - vW);
           else
             jTi.setZero();
       }
@@ -526,6 +528,18 @@ public:
       if(jacobians[i]){
           Eigen::Map<Eigen::Matrix<TScalar,2,3,Eigen::RowMajor>> jX(jacobians[i]);
           jX = leftMultiplier;
+      }
+      i++;
+
+      // p_CB, q_CB
+      if(jacobians[i]) {
+          Eigen::Map<Eigen::Matrix<TScalar,2,7,Eigen::RowMajor>> jCB(jacobians[i]);
+          jCB.template leftCols<3>() = sqrtInfo * d_proj_d_p3d;
+          jCB.template middleCols<3>(3) = sqrtInfo * d_proj_d_p3d * hamilton::skew(q_CB * q_BW * (-p_BX_W));
+          jCB.template col(6).setZero();
+          Eigen::Matrix<TScalar, 6, 7, Eigen::RowMajor> minusJac;
+          poseManifold_->MinusJacobian(parameters[i], minusJac.data());
+          jCB = jCB.template leftCols<6>() * minusJac;
       }
     }
     return true;
@@ -619,6 +633,37 @@ public:
         jpw.col(j) = temp;
         pw[j] -= eps;
       }
+
+      // p_CB, q_CB
+      TScalar *p_CB = parameters[numRotationControlPoints_ + numTranslationControlPoints_ + 2];
+      TScalar *q_CB = parameters[numRotationControlPoints_ + numTranslationControlPoints_ + 2] + 3;
+      Eigen::Map<Eigen::Matrix<TScalar, 2, 7, Eigen::RowMajor>> jCB(jacobians[numRotationControlPoints_ + numTranslationControlPoints_ + 2]);
+      for (size_t j = 0; j < 3; ++j) {
+        p_CB[j] += eps;
+        Eigen::Matrix<TScalar, 2, 1> residualplus;
+        Evaluate(parameters,residualplus.data(),nullptr);
+        Eigen::Matrix<TScalar, 2, 1> temp;
+        temp[0] = (residualplus[0] - initial_res_x) / eps;
+        temp[1] = (residualplus[1] - initial_res_y) / eps;
+        jCB.col(j) = temp;
+        p_CB[j] -= eps;
+      }
+      Eigen::Map<Eigen::Matrix<TScalar, 4, 1>> q_CB_handle(q_CB);
+      Eigen::Matrix<TScalar, 4, 1> ref_q_CB = q_CB_handle;
+      for (size_t j = 0; j < 3; ++j) {
+        Eigen::Matrix<TScalar, 3, 1> delta;
+        delta.setZero();
+        delta[j] = eps;
+        Eigen::Matrix<TScalar, 4, 1> q_CB_plus = hamilton::qplus(hamilton::axisAngle2quat(delta), ref_q_CB);
+        q_CB_handle = q_CB_plus;
+        Eigen::Matrix<TScalar, 2, 1> residualplus;
+        Evaluate(parameters,residualplus.data(),nullptr);
+        Eigen::Matrix<TScalar, 2, 1> temp;
+        temp[0] = (residualplus[0] - initial_res_x) / eps;
+        temp[1] = (residualplus[1] - initial_res_y) / eps;
+        jCB.col(j+3) = temp;
+        q_CB_handle = ref_q_CB;
+      }
     }
   }
 
@@ -644,6 +689,7 @@ private:
   const splineR_ &spline_;
   const Euspline_ &euspline_;
   ::ceres::Manifold *rotationManifold_;
+  ::ceres::Manifold *poseManifold_;
 
   mutable bool isprojectionvalid_; 
   mutable bool istimevalid_;

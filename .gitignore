@@ -20,3 +20,7 @@ build
 descriptor.csv
 
 bsplines_ceres/test/data/densify_poses/imu_poses.txt
+
+bsplines_ceres/test/data/rscam_imu_mono/
+
+bsplines_ceres/test/data/rscam_imu_stereo/

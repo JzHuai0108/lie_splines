@@ -8,6 +8,7 @@
  */
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines_ceres/ImuFactors.hpp>
+#include <bsplines_ceres/pose_manifold.h>
 #include <bsplines_ceres/ReprojectionFactors.hpp>
 #include <bsplines_ceres/RotationManifold.h>
 #include <sm/eigen/NumericalDiff.hpp>
@@ -82,6 +83,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
       jacsT(addedBlockT);
   Eigen::Matrix<double, 2, 1> jacsTi;
   Eigen::Matrix<double, 2, 3, Eigen::RowMajor> jacPointW;
+  Eigen::Matrix<double, 2, 7, Eigen::RowMajor> jacExtrinsic;
   std::vector<double *> jacPointers(totalvertices);
   for (int i = 0; i < addedBlockR; ++i) {
     jacPointers[i] = jacsR[i].data();
@@ -91,6 +93,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   }
   jacPointers[addedBlockR + addedBlockT] = jacsTi.data();
   jacPointers[addedBlockR + addedBlockT + 1] = jacPointW.data();
+  jacPointers[addedBlockR + addedBlockT + 2] = jacExtrinsic.data();
   std::vector<
       Eigen::Matrix<double, 2, 4, Eigen::RowMajor>,
       Eigen::aligned_allocator<Eigen::Matrix<double, 2, 4, Eigen::RowMajor>>>
@@ -101,6 +104,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
       jacsNumericT(addedBlockT);
   Eigen::Matrix<double ,2, 1> jacsNumericTi;
   Eigen::Matrix<double, 2, 3, Eigen::RowMajor> jacNumericPointW;
+  Eigen::Matrix<double, 2, 7, Eigen::RowMajor> jacNumericExtrinsic;
   std::vector<double *> jacPointersNumeric(totalvertices);
   for (int i = 0; i < addedBlockR; ++i) {
     jacPointersNumeric[i] = jacsNumericR[i].data();
@@ -110,6 +114,7 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
   }
   jacPointersNumeric[addedBlockR + addedBlockT] = jacsNumericTi.data();
   jacPointersNumeric[addedBlockR + addedBlockT + 1] = jacNumericPointW.data();
+  jacPointersNumeric[addedBlockR + addedBlockT + 2] = jacNumericExtrinsic.data();
   RT->Evaluate(&vec[0], residual.data(), jacPointers.data());
   RT->EvaluateNumericJacobian(&vec[0], residualNumeric.data(),
                                   jacPointersNumeric.data());
@@ -154,6 +159,14 @@ void checkReprojectionFactorJacobians(std::vector<double*> vec, ReprojectionT* R
     std::cout << "point w jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
                 << jacPointW << "\nnumeric:\n"
                 << jacNumericPointW << "\n";
+  }
+  Eigen::Matrix<double, 2, 7> jExtrinsicDiff = jacExtrinsic - jacNumericExtrinsic;
+  maxdiffval = jExtrinsicDiff.lpNorm<Eigen::Infinity>();
+  maxval = jacNumericExtrinsic.lpNorm<Eigen::Infinity>();
+  if ((maxval > 1 && maxdiffval > 5e-2 * maxval) || (maxval < 1 && maxdiffval > 5e-2)) {
+    std::cout << "extrinsic jac, meas: " << RT->measurement().transpose() << ", res: " << residual.transpose() << ".\nanalytic:\n"
+                << jacExtrinsic << "\nnumeric:\n"
+                << jacNumericExtrinsic << "\n";
   }
 }
 
@@ -352,12 +365,13 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     ceres::Problem &problem, TestSplineSO3 &splineR, TestSpline &splineT,
     double &sensorDelayBlock, Eigen::Vector3d &lmkBlock, 
     ::ceres::Manifold* rotationManifold, 
+    ::ceres::Manifold* poseManifold, 
     ::ceres::LossFunction *lossFunction,
-    Eigen::Matrix<double, 8, 1> intrinsics, int distortionModel, Eigen::Matrix<double, 3, 3> R_CB,
-    Eigen::Matrix<double, 3, 1> p_CB, spline_time_t measurementTime,
+    Eigen::Matrix<double, 8, 1> intrinsics, int distortionModel, 
+    Eigen::Matrix<double, 7, 1> &T_CB, spline_time_t measurementTime,
     const Eigen::Vector2d &mz, double sigmaz) {
-  ReprojectionT *RT(new ReprojectionT(measurementTime, mz, sigmaz, intrinsics, distortionModel, R_CB, p_CB,
-                                      splineR, splineT, rotationManifold));
+  ReprojectionT *RT(new ReprojectionT(measurementTime, mz, sigmaz, intrinsics, distortionModel,
+                                      splineR, splineT, rotationManifold, poseManifold));
   auto resb = splineR.clampTime(measurementTime - buffer);
   spline_time_t beginTimeR = resb.first;
   auto rese = splineR.clampTime(measurementTime + buffer);
@@ -406,6 +420,10 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
   vec.emplace_back(lmkBlock.data());
   RT->AddParameterBlock(3);
   totalvertices++;
+  vec.emplace_back(T_CB.data());
+  RT->AddParameterBlock(7);
+  totalvertices++;
+
   RT->SetNumResiduals(2);
   problem.AddResidualBlock(RT, lossFunction, vec);
   checkReprojectionFactorJacobians(vec, RT, totalvertices, addedBlockR, addedBlockT);
@@ -700,6 +718,28 @@ void addSensorDelayBlock(ceres::Problem &problem, double &sensorDelayBlock, bool
     problem.SetParameterBlockConstant(&sensorDelayBlock);
 }
 
+void addCameraExtrinsicParams(ceres::Problem &problem, Eigen::Matrix<double, 7, 1> &T_CB_left,
+                              Eigen::Matrix<double, 7, 1> &T_CB_right, 
+                              ::ceres::Manifold *poseManifold,
+                              bool fixed) {
+  problem.AddParameterBlock(T_CB_left.data(), 7, poseManifold);
+  problem.AddParameterBlock(T_CB_right.data(), 7, poseManifold);
+  if (fixed) {
+    problem.SetParameterBlockConstant(T_CB_left.data());
+    problem.SetParameterBlockConstant(T_CB_right.data());
+  }
+}
+
+void purturbCameraExtrinsicParams(Eigen::Matrix<double, 7, 1> &T_CB_left, Eigen::Matrix<double, 7, 1> &T_CB_right, 
+    double trans_sigma, double rot_sigma) {
+  T_CB_left.head<3>() += Eigen::Vector3d::Random() * trans_sigma;
+  Eigen::Vector3d dq = Eigen::Vector3d::Random() * rot_sigma;
+  T_CB_left.tail<4>() = (bsplines::expAndTheta(dq) * Eigen::Quaterniond(T_CB_left.tail<4>())).coeffs();
+  T_CB_right.head<3>() += Eigen::Vector3d::Random() * trans_sigma;
+  Eigen::Vector3d dq2 = Eigen::Vector3d::Random() * rot_sigma;
+  T_CB_right.tail<4>() = (bsplines::expAndTheta(dq2) * Eigen::Quaterniond(T_CB_right.tail<4>())).coeffs();
+}
+
 void addLandmarkBlocks(ceres::Problem &problem, const std::vector<std::shared_ptr<Eigen::Vector3d>> &landmarkBlocks, bool fixed) {
   for (auto lm : landmarkBlocks) {
     problem.AddParameterBlock(lm->data(), 3);
@@ -713,11 +753,10 @@ void addLandmarkBlocks(ceres::Problem &problem, const std::vector<std::shared_pt
 
 void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector<time_t> vertextimes,ceres::Problem &problem,
                             TestSplineSO3 &splineR, TestSpline &splineT, double &sensorDelayBlock, double simulatedCameraDelay,
-                            ::ceres::Manifold *rotationManifold, ::ceres::LossFunction *lossFunction, 
+                            ::ceres::Manifold *rotationManifold, ::ceres::Manifold *poseManifold, ::ceres::LossFunction *lossFunction, 
                             std::vector<std::shared_ptr<Eigen::Vector3d>>& landmarkParamBlocks,Eigen::Matrix<double, 8, 1> intrinsics_left,
-                            Eigen::Matrix<double,8,1> intrinsics_right, int distortionModel, Eigen::Matrix<double, 3, 3> R_CB_left,
-                            Eigen::Matrix<double, 3, 1> p_CB_left, Eigen::Matrix<double, 3, 3> R_CB_right,
-                            Eigen::Matrix<double, 3, 1> p_CB_right, double sigmaz) {
+                            Eigen::Matrix<double,8,1> intrinsics_right, int distortionModel, Eigen::Matrix<double, 7, 1> &T_CB_left,
+                            Eigen::Matrix<double, 7, 1> &T_CB_right, double sigmaz) {
     spline_duration_t onesec = TestSpline::TimePolicy::getOne();
     spline_time_t sensorDelayNs = simulatedCameraDelay * onesec;
 
@@ -767,15 +806,15 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
         if(vmap->validKeypoints()[i].cam_id == 0){
             std::pair<ReprojectionT *, std::vector<double *>> res =
                 addReprojectionFactor(problem, splineR, splineT, sensorDelayBlock,
-                                      *landmarkParamBlocks[k], rotationManifold, lossFunction, 
-                                      intrinsics_left, distortionModel, R_CB_left, p_CB_left, measurementTime,
+                                      *landmarkParamBlocks[k], rotationManifold, poseManifold, lossFunction, 
+                                      intrinsics_left, distortionModel, T_CB_left, measurementTime,
                                       mz, sigmaz);
             uniqueObs++;
         } else {
             std::pair<ReprojectionT *, std::vector<double *>> res =
                 addReprojectionFactor(problem, splineR, splineT, sensorDelayBlock,
-                                      *landmarkParamBlocks[k], rotationManifold, lossFunction, 
-                                      intrinsics_right, distortionModel, R_CB_right, p_CB_right, measurementTime,
+                                      *landmarkParamBlocks[k], rotationManifold, poseManifold, lossFunction, 
+                                      intrinsics_right, distortionModel, T_CB_right, measurementTime,
                                       mz, sigmaz);
             uniqueObs++;
         }
@@ -1061,10 +1100,13 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
 
     ceres::Problem problem;
     ::ceres::Manifold *rotationManifold = nullptr;
+    ::ceres::Manifold *poseManifold = nullptr;
     if (autodiff) {
       rotationManifold = new ceres::EigenQuaternionManifold();
+      poseManifold = new bsplines::PoseManifold();
     } else {
       rotationManifold = new ceres::RotationManifold();
+      poseManifold = new bsplines::PoseManifoldSimplified();
     }
     ceres::LossFunction *lossFunction(new ceres::CauchyLoss(1.0));
     double initialCameraDelay = 0.0;
@@ -1090,11 +1132,18 @@ void visualOpt(const std::string &vimapFolder,const std::string &cameraParamFile
     Eigen::Matrix<double, 3, 1> p_CB_right;
     Eigen::Matrix<double, 8, 1> intrinsics_right;
     initCameraParams(cameraParamFile, R_CB_left, p_CB_left, R_CB_right, p_CB_right, intrinsics_left, intrinsics_right);
+    Eigen::Matrix<double, 7, 1> T_CB_left;
+    T_CB_left.head<3>() = p_CB_left;
+    T_CB_left.tail<4>() = Eigen::Quaterniond(R_CB_left).coeffs();
+    Eigen::Matrix<double, 7, 1> T_CB_right;
+    T_CB_right.head<3>() = p_CB_right;
+    T_CB_right.tail<4>() = Eigen::Quaterniond(R_CB_right).coeffs();
+    addCameraExtrinsicParams(problem, T_CB_left, T_CB_right, poseManifold, true);
 
     addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedSensorDelay, 
-                          rotationManifold, lossFunction,
+                          rotationManifold, poseManifold, lossFunction,
                           landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
-                          R_CB_left,p_CB_left,R_CB_right,p_CB_right, sigmaz);
+                          T_CB_left, T_CB_right, sigmaz);
     std::cout << "Optimizing the problem..." << std::endl;
     optimize(problem);
 
@@ -1166,10 +1215,13 @@ void visualInertialOpt(
   std::cout << "spline B min valid time " << splinebabg.getMinTime() << " max " << splinebabg.getMaxTime() << std::endl;
   ceres::Problem problem;
   ::ceres::Manifold *rotationManifold = nullptr;
+  ::ceres::Manifold *poseManifold = nullptr;
   if (autodiff) {
     rotationManifold = new ceres::EigenQuaternionManifold();
+    poseManifold = new bsplines::PoseManifold();
   } else {
     rotationManifold = new ceres::RotationManifold();
+    poseManifold = new bsplines::PoseManifoldSimplified();
   }
   ceres::LossFunction *lossFunction(new ceres::CauchyLoss(1.0));
   ceres::LossFunction *huberLoss(new ceres::HuberLoss(2.0));
@@ -1188,7 +1240,7 @@ void visualInertialOpt(
   }
   addParameterBlocks(problem, splineR, so3manifold, splineT, false);
   addSensorDelayBlock(problem, sensorDelayBlock, false);
-  addLandmarkBlocks(problem, landmarkParamBlocks, false);
+  addLandmarkBlocks(problem, landmarkParamBlocks, true);
   addBiasSplineBlocks(problem, splinebabg, false);
 
   Eigen::Matrix<double, 3, 3> R_CB_left;
@@ -1201,6 +1253,19 @@ void visualInertialOpt(
   initCameraParams(cameraParamFile, R_CB_left, p_CB_left, R_CB_right, p_CB_right, intrinsics_left, intrinsics_right);
   initImuParams(imuParamFile,imuNoiseSigmas);
 
+  Eigen::Matrix<double, 7, 1> T_CB_left;
+  T_CB_left.head<3>() = p_CB_left;
+  T_CB_left.tail<4>() = Eigen::Quaterniond(R_CB_left).coeffs();
+  Eigen::Matrix<double, 7, 1> T_CB_right;
+  T_CB_right.head<3>() = p_CB_right;
+  T_CB_right.tail<4>() = Eigen::Quaterniond(R_CB_right).coeffs();
+  addCameraExtrinsicParams(problem, T_CB_left, T_CB_right, poseManifold, false);
+  Eigen::Matrix<double, 7, 1> ref_T_CB_left = T_CB_left;
+  Eigen::Matrix<double, 7, 1> ref_T_CB_right = T_CB_right;
+  purturbCameraExtrinsicParams(T_CB_left, T_CB_right, 0.1, 0.05);
+  Eigen::Matrix<double, 7, 1> init_T_CB_left = T_CB_left;
+  Eigen::Matrix<double, 7, 1> init_T_CB_right = T_CB_right;
+
   std::vector<spline_time_t> imutimes;
   for (size_t i = 0; i < vmap->imuData().size(); i++) {
     imutimes.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
@@ -1210,15 +1275,19 @@ void visualInertialOpt(
   addImuBiasFactors(problem,splinebabg,relbiasobsfreq,imuNoiseSigmas);
 
   addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
-                        rotationManifold, lossFunction,
+                        rotationManifold, poseManifold, lossFunction,
                         landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
-                        R_CB_left,p_CB_left,R_CB_right,p_CB_right, sigmaz);
+                        T_CB_left, T_CB_right, sigmaz);
   std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
   saveResults(vmap, fn_before, vertextimes,splineR,splineT);
   std::cout << "Optimizing problem..." << std::endl;
   optimize(problem);
   std::cout << "Estimated sensor delay:" << sensorDelayBlock << ", expected "
             << simulatedCameraDelay << ", initial " << initialCameraDelay << std::endl;
+  std::cout << "Estimated T_CB_left: " << T_CB_left.transpose() << ",\nexpected: " << ref_T_CB_left.transpose() 
+            << ",\n initial: " << init_T_CB_left.transpose() << std::endl;
+  std::cout << "Estimated T_CB_right: " << T_CB_right.transpose() << ",\nexpected: " << ref_T_CB_right.transpose()
+            << ",\n initial: " << init_T_CB_right.transpose() << std::endl;
   saveResults(vmap,save_name,vertextimes,splineR,splineT);
 }
 

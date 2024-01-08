@@ -22,6 +22,7 @@ cs_add_library(${PROJECT_NAME}
   src/okvis/IdProvider.cpp
   src/okvis/MarginalizationError.cpp
   src/SO3RelMotion.cpp
+  src/pose_manifold.cpp
   src/derivedLinePatterns.cpp
   src/CsvReader.cpp
   src/VimapContainer.cpp
