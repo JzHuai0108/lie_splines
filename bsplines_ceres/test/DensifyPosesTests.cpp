@@ -603,11 +603,11 @@ TEST(SplineTest, DensifyPoses) {
       splineT, min_time, max_time, times, Tdata, numOfSegments);
 
   // initialize 20hz uniform biasspline using odometry data
-  int biasfrequency = 20;
-  spline_duration_t bbuffer = 2 * onesec / biasfrequency;
+  int biasKnotFrequency = 20;
+  spline_duration_t bbuffer = 2 * onesec / biasKnotFrequency;
   spline_time_t bmin_time = times[0] - bbuffer;
   spline_time_t bmax_time = times.back() + bbuffer;
-  int numOfSegmentsbias = (bmax_time - bmin_time) * biasfrequency / onesec;
+  int numOfSegmentsbias = (bmax_time - bmin_time) * biasKnotFrequency / onesec;
   bsplines::BSplineFitter<TestSplineBias>::initUniformSplineWithInterpolation(
       splinebabg, bmin_time, bmax_time, times, babgdata, numOfSegmentsbias);
   spline_time_t minvalidtime = splineR.getMinTime();
