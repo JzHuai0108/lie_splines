@@ -322,7 +322,7 @@ class ReprojectionFactor : public ::ceres::DynamicCostFunction {
    * param blocks for the translation bspline
    * time delay
    * 3D point coordinates in the world frame
-   * 
+   * extrinsics: p_CB, q_CB
    * The extrinsic parameters are assumed fixed and known.
    */
 public:
@@ -406,15 +406,15 @@ public:
     auto result = spline_.clampTime(measurementTime_ + timeDelayNs);
     auto clampedTime = result.first;
     istimevalid_ = result.second;
-    auto evaluatorR = spline_.template getEvaluatorAt<2>(
+    auto evaluatorR = spline_.template getEvaluatorAt<1>(
         clampedTime, parameters, firstVertexItSO3_, numRotationControlPoints_);
-    auto evaluatorT = euspline_.template getEvaluatorAt<2>(
+    auto evaluatorT = euspline_.template getEvaluatorAt<1>(
         clampedTime, parameters + numRotationControlPoints_, firstVertexItEu_, numTranslationControlPoints_);
     Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>>
       pointW(parameters[numRotationControlPoints_+numTranslationControlPoints_+1]);
     Eigen::Map<const Eigen::Matrix<TScalar, 3, 1>> p_CB(parameters[numRotationControlPoints_+numTranslationControlPoints_+2]);
     Eigen::Map<const Eigen::Quaternion<TScalar>> q_CB(parameters[numRotationControlPoints_+numTranslationControlPoints_+2] + 3);
-    typename splineR_::point_t q_WB_coef = evaluatorR.evalGeneric();
+    typename splineR_::point_t q_WB_coef = evaluatorR.eval();
     typename Euspline_::point_t p_WB = evaluatorT.eval();
     Eigen::Quaternion<TScalar> q_WB(q_WB_coef);
     Eigen::Quaternion<TScalar> q_BW(q_WB.conjugate());

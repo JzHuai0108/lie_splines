@@ -12,6 +12,7 @@
 #include <bsplines_ceres/pose_manifold.h>
 #include <bsplines_ceres/ReprojectionFactors.hpp>
 #include <bsplines_ceres/RotationManifold.h>
+#include <bsplines_ceres/TimedRnPrior.h>
 #include <sm/eigen/NumericalDiff.hpp>
 #include <cmath>
 #include <unordered_map>
@@ -20,6 +21,7 @@
 #include <gtest/gtest.h>
 #include <vio/VimapContainer.h>
 #include <string>
+#include <thread>
 #include <vector>
 #include <algorithm>
 
@@ -29,11 +31,12 @@
 namespace {
 typedef bsplines::NsecTimePolicy::duration_t spline_duration_t;
 // The buffer should be larger than the expected camera delay.
-spline_duration_t buffer(0.4e9);
+spline_duration_t buffer = bsplines::NsecTimePolicy::getOne() * 0.25;
+// Note kalibr timeoffset-padding is 3e-2 s by default.
 double initialCameraDelay = 0.05;
 double simulatedCameraDelay = -0.1;
 
-double sigmaz = 1.2;
+double sigmaz = 1.0;
 double kGravityMag = 9.80665;
 constexpr int MySplineOrder = 6;
 constexpr int MyBiasSplineOrder = 4;
@@ -48,19 +51,28 @@ typedef bsplines::EuclideanBSpline<MyBiasSplineOrder, 6, bsplines::NsecTimePolic
 using ReprojectionT = bsplines::ReprojectionFactor<TestSplineSO3::SplineOrder,
                                                    TestSplineSO3::TimePolicy,
                                                    TestSplineSO3::scalar_t>;
-using AccelT =
-    bsplines::AccelFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+using AccelT = bsplines::AccelFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
-using GyroT =
-    bsplines::GyroFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+using AccelConstBiasT = bsplines::AccelConstBiasFactor<
+    TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    TestSplineSO3::scalar_t>;
+using GyroT = bsplines::GyroFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
-using ImuBiasT =
-    bsplines::ImuBiasFactor<TestSplineBias::SplineOrder, TestSplineBias::TimePolicy,
+using GyroConstBiasT = bsplines::GyroConstBiasFactor<
+    TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    TestSplineSO3::scalar_t>;
+using ImuBiasT = bsplines::ImuBiasFactor<TestSplineBias::SplineOrder, TestSplineBias::TimePolicy,
                           TestSplineBias::scalar_t>;
 
-ceres::Solver::Summary optimize(ceres::Problem &problem) {
+ceres::Solver::Summary optimize(ceres::Problem &problem, 
+    ceres::LinearSolverType solver_type,
+    ::ceres::ParameterBlockOrdering *ordering) {
   ceres::Solver::Options options;
-  options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
+  options.sparse_linear_algebra_library_type = ceres::SUITE_SPARSE;
+  options.linear_solver_type = solver_type;
+  options.linear_solver_ordering.reset(ordering);
+  unsigned int nthreads = std::thread::hardware_concurrency();
+  options.num_threads = nthreads > 1 ? nthreads - 1 : 1;
   options.max_num_iterations = 50;
 
   ceres::Solver::Summary summary;
@@ -517,6 +529,63 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
   return std::make_pair(AT, vec);
 }
 
+
+std::pair<AccelConstBiasT *, std::vector<double *>>
+addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
+                    TestSpline &splineT, Eigen::Matrix<double, 6, 1> &babg,
+                    Eigen::Matrix<double, 4, 1> imuNoiseSigmas, spline_time_t measurementTime,
+                    const Eigen::Vector3d &ma, Eigen::Vector3d &unitgravity,
+                    ::ceres::Manifold *rotmanifold,
+                    ::ceres::LossFunction *lossFunction) {
+  AccelConstBiasT *AT(new AccelConstBiasT(measurementTime, ma,imuNoiseSigmas, splineR, splineT, rotmanifold, kGravityMag));
+
+  TestSplineSO3::SegmentIterator tiR =
+      splineR.getSegmentIterator(measurementTime);
+  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
+      splineR.getFirstRelevantSegmentByLast(tiR));
+  tiR = splineR.getSegmentIterator(measurementTime);
+
+  TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(measurementTime);
+  TestSpline::SegmentIterator firstRelevantControlVertexItT(
+      splineT.getFirstRelevantSegmentByLast(tiT));
+  tiT = splineT.getSegmentIterator(measurementTime);
+
+  AT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
+                            firstRelevantControlVertexItT,tiT,
+                            splineR.getSplineOrder() + splineT.getSplineOrder() + 1);
+  std::vector<double *> vec;
+  TestSplineSO3::SegmentIterator end = tiR;
+  ++end;
+  int addedRotBlocks = 0;
+  for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
+    vec.emplace_back(it->getControlVertex().data());
+    AT->AddParameterBlock(4);
+    ++addedRotBlocks;
+  }
+  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
+               "unequal order blocks R");
+
+  TestSpline::SegmentIterator endT = tiT;
+  endT++;
+  int addedBlockT = 0;
+  for (TestSpline::SegmentIterator it = firstRelevantControlVertexItT; it != endT; ++it) {
+    vec.emplace_back(it->getControlVertex().data());
+    AT->AddParameterBlock(3);
+    addedBlockT++;
+  }
+  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineT.getSplineOrder(),
+               "unequal order blocks T");
+  vec.emplace_back(babg.data());
+  AT->AddParameterBlock(6);
+ 
+  vec.emplace_back(unitgravity.data());
+  AT->AddParameterBlock(3);
+
+  AT->SetNumResiduals(3);
+  problem.AddResidualBlock(AT, lossFunction, vec);
+  return std::make_pair(AT, vec);
+}
+
 std::pair<GyroT *, std::vector<double *>>
 addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,  TestSplineBias &splineB,
                     Eigen::Matrix<double, 4, 1> imuNoiseSigmas,
@@ -565,6 +634,42 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,  TestSplineB
   GT->SetNumResiduals(3);
   problem.AddResidualBlock(GT, lossFunction, vec);
   checkGyroFactorJacobians(vec, GT, addedRotBlocks + addedBiasBlocks, addedRotBlocks, addedBiasBlocks);
+  return std::make_pair(GT, vec);
+}
+
+std::pair<GyroConstBiasT *, std::vector<double *>>
+addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR, Eigen::Matrix<double, 6, 1> &babg,
+                    Eigen::Matrix<double, 4, 1> imuNoiseSigmas,
+                    spline_time_t measurementTime,
+                    const Eigen::Vector3d &mw, ::ceres::Manifold *rotmanifold,
+                    ::ceres::LossFunction *lossFunction) {
+  GyroConstBiasT *GT(new GyroConstBiasT(measurementTime, mw,imuNoiseSigmas, splineR, rotmanifold));
+
+  TestSplineSO3::SegmentIterator tiR =
+      splineR.getSegmentIterator(measurementTime);
+  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
+      splineR.getFirstRelevantSegmentByLast(tiR));
+  tiR = splineR.getSegmentIterator(measurementTime);
+
+  GT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
+                            splineR.getSplineOrder() + 1);
+  std::vector<double *> vec;
+  TestSplineSO3::SegmentIterator end = tiR;
+  ++end;
+  int addedRotBlocks = 0;
+  for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
+    vec.emplace_back(it->getControlVertex().data());
+    GT->AddParameterBlock(4);
+    ++addedRotBlocks;
+  }
+  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
+               "unequal order blocks R");
+
+  vec.emplace_back(babg.data());
+  GT->AddParameterBlock(6);
+
+  GT->SetNumResiduals(3);
+  problem.AddResidualBlock(GT, lossFunction, vec);
   return std::make_pair(GT, vec);
 }
 
@@ -679,9 +784,9 @@ void initUniformSpline(const std::vector<time_t> &t,
       &qlist,
   const std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
-      &rlist, int numberOfSegments, TestSplineSO3 &splineR, TestSpline &splineT) {
-  time_t min_time = t[0];
-  time_t max_time = t[t.size() - 1];
+      &rlist, spline_duration_t spline_padding, int numberOfSegments, TestSplineSO3 &splineR, TestSpline &splineT) {
+  time_t min_time = t[0] - spline_padding;
+  time_t max_time = t[t.size() - 1] + spline_padding;
   std::cout << "Initializing uniform B splines..." << std::endl;
   auto tic = std::chrono::high_resolution_clock::now();
   if (0) {
@@ -730,12 +835,12 @@ void initNonUniformSpline(const std::vector<time_t> &vertextimes,std::vector<tim
     std::cout<<"Number of nonuniform knots " << starttoendValidKnots.size() <<std::endl;
 }
 
-void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, ceres::RotationManifold *so3manifold,
+void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, ceres::Manifold *rotmanifold,
                          TestSpline &splineT, bool fixed) {
   int count = 0;
   for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
        iter++, count++) {
-    problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);
+    problem.AddParameterBlock(iter->getControlVertex().data(), 4, rotmanifold);
     if (fixed)
       problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }
@@ -747,6 +852,18 @@ void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, ceres::
   }
 }
 
+void addParameterBlockOrdering(TestSplineSO3 &splineR, TestSpline &splineT, 
+    int rotGroup, int transGroup, ::ceres::ParameterBlockOrdering *ordering) {
+  for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
+       iter++) {
+    ordering->AddElementToGroup(iter->getControlVertex().data(), rotGroup);
+  }
+  for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
+       iter++) {
+    ordering->AddElementToGroup(iter->getControlVertex().data(), transGroup);
+  }  
+}
+
 void addBiasSplineBlocks(::ceres::Problem &problem, TestSplineBias &spline, bool fixed) {
   for (auto iter = spline.getAbsoluteBegin(); iter != spline.getAbsoluteEnd(); ++iter) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 6);
@@ -755,10 +872,20 @@ void addBiasSplineBlocks(::ceres::Problem &problem, TestSplineBias &spline, bool
   }
 }
 
+void addParameterBlockOrdering(TestSplineBias &spline, int biasGroup, ::ceres::ParameterBlockOrdering *ordering) {
+  for (auto iter = spline.getAbsoluteBegin(); iter != spline.getAbsoluteEnd(); ++iter) {
+    ordering->AddElementToGroup(iter->getControlVertex().data(), biasGroup);
+  }
+}
+
 void addSensorDelayBlock(ceres::Problem &problem, double &sensorDelayBlock, bool fixed) {
   problem.AddParameterBlock(&sensorDelayBlock, 1);
   if (fixed)
     problem.SetParameterBlockConstant(&sensorDelayBlock);
+}
+
+void addParameterBlockOrdering(double &sensorDelayBlock, int delayGroup, ::ceres::ParameterBlockOrdering *ordering) {
+  ordering->AddElementToGroup(&sensorDelayBlock, delayGroup);
 }
 
 void addCameraExtrinsicParams(ceres::Problem &problem, Eigen::Matrix<double, 7, 1> &T_CB_left,
@@ -771,6 +898,17 @@ void addCameraExtrinsicParams(ceres::Problem &problem, Eigen::Matrix<double, 7, 
     problem.SetParameterBlockConstant(T_CB_left.data());
     problem.SetParameterBlockConstant(T_CB_right.data());
   }
+}
+
+void addParameterBlockOrdering(Eigen::Matrix<double, 6, 1> &babg, int groupId,
+                                ::ceres::ParameterBlockOrdering *ordering) {
+  ordering->AddElementToGroup(babg.data(), groupId);
+}
+
+void addParameterBlockOrdering(Eigen::Matrix<double, 7, 1> &T_CB_left, Eigen::Matrix<double, 7, 1> &T_CB_right, 
+    int extrinsicGroup, ::ceres::ParameterBlockOrdering *ordering) {
+  ordering->AddElementToGroup(T_CB_left.data(), extrinsicGroup);
+  ordering->AddElementToGroup(T_CB_right.data(), extrinsicGroup);
 }
 
 void purturbCameraExtrinsicParams(Eigen::Matrix<double, 7, 1> &T_CB_left, Eigen::Matrix<double, 7, 1> &T_CB_right, 
@@ -791,6 +929,13 @@ void addLandmarkBlocks(ceres::Problem &problem, const std::vector<std::shared_pt
     for (auto lm : landmarkBlocks) {
       problem.SetParameterBlockConstant(lm->data());
     }
+  }
+}
+
+void addParameterBlockOrdering(const std::vector<std::shared_ptr<Eigen::Vector3d>> &landmarkBlocks, 
+    int landmarkGroup, ::ceres::ParameterBlockOrdering *ordering) {
+  for (auto lm : landmarkBlocks) {
+    ordering->AddElementToGroup(lm->data(), landmarkGroup);
   }
 }
 
@@ -889,6 +1034,30 @@ void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
     }
 }
 
+void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
+                     const std::vector<spline_time_t> &imutimes,
+                     ceres::Problem &problem,TestSplineSO3 &splineR, TestSpline &splineT,
+                     Eigen::Matrix<double, 6, 1> &babg,
+                     Eigen::Matrix<double,4,1> imuNoiseSigmas, 
+                     Eigen::Vector3d &unitgravity,
+                     ::ceres::Manifold *rotmanifold,
+                     ::ceres::LossFunction *lossFunction){
+    time_t min_time = splineR.getMinTime();
+    time_t max_time = splineR.getMaxTime();
+
+    for (size_t i = 0; i < vmap->imuData().size(); i++) {
+      spline_time_t measurementTime = imutimes[i];
+      if (measurementTime <= min_time || measurementTime >= max_time) {
+        continue;
+      }
+      std::pair<AccelConstBiasT *, std::vector<double *>> res =
+          addAccelMeasurement(problem, splineR, splineT, babg, imuNoiseSigmas,measurementTime, 
+                              vmap->imuData()[i].a_, unitgravity,
+                              rotmanifold, lossFunction);
+    }
+}
+
+
 void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,
                     const std::vector<spline_time_t> &imutimes,
                      ceres::Problem &problem,TestSplineSO3 &splineR,TestSplineBias &splineB,
@@ -907,22 +1076,50 @@ void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,
     }
 }
 
-void addImuBiasFactors(ceres::Problem &problem,TestSplineBias &splineB, double relbiasobsfreq,
+void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,
+                    const std::vector<spline_time_t> &imutimes,
+                     ceres::Problem &problem,TestSplineSO3 &splineR,
+                     Eigen::Matrix<double, 6, 1> &babg,
+                     Eigen::Matrix<double,4,1> imuNoiseSigmas, 
+                     ::ceres::Manifold *rotmanifold,
+                     ::ceres::LossFunction *lossFunction){
+    time_t min_time = splineR.getMinTime();
+    time_t max_time = splineR.getMaxTime();
+    for (size_t i = 0; i < vmap->imuData().size(); i++) {
+      spline_time_t measurementTime = imutimes[i];
+      if (measurementTime <= min_time || measurementTime >= max_time) {
+        continue;
+      }
+      std::pair<GyroConstBiasT *, std::vector<double *>> res_gyro =
+          addGyroMeasurement(problem, splineR, babg, imuNoiseSigmas, measurementTime, vmap->imuData()[i].w_, rotmanifold, lossFunction);
+    }
+}
+
+
+void addImuBiasFactors(ceres::Problem &problem,TestSplineBias &splineB, double relativeBiasConstraintRate,
                        Eigen::Matrix<double,4,1> imuNoiseSigmas){
     time_t min_time = splineB.getMinTime();
     time_t max_time = splineB.getMaxTime();
     std::vector<time_t> biasTime;
-    time_t delta = 1e9 / relbiasobsfreq;
+    time_t delta = 1e9 / relativeBiasConstraintRate;
     time_t current = min_time + delta;
     biasTime.emplace_back(current);
     while(current + delta < max_time) {
         current += delta;
         biasTime.emplace_back(current);
     }
+    std::cout << "Number of relative bias constraints " << biasTime.size() << std::endl;
     for (size_t i = 0; i < biasTime.size(); i++) {
       std::pair<ImuBiasT *, std::vector<double *>> relbias =
           addImuBiasMeasurement(problem,splineB, imuNoiseSigmas, biasTime[i] - delta, biasTime[i]);
     }
+}
+
+void addBiasPriorFactor(ceres::Problem &problem, const Eigen::Matrix<double, 6, 1> &prior_babg, 
+                        const Eigen::Matrix<double, 6, 1> &babg_sigma,
+                        Eigen::Matrix<double, 6, 1> &babg) {
+  ceres::CostFunction *cost_function = new ceres::RnPrior(prior_babg, babg_sigma);
+  problem.AddResidualBlock(cost_function, NULL, babg.data());
 }
 
 void initCameraParams(std::string cameraParamFile,Eigen::Matrix<double, 3, 3> &R_CB_left,
@@ -1006,7 +1203,7 @@ Eigen::Vector3d initGravityInWorld(
       if (measurementTime > min_time) {
         if (measurementTime < min_time + duration) {
           const Eigen::Vector3d &am = imuData[i].a_;
-          const auto &q = ori.getEvaluatorAt<2>(measurementTime);
+          const auto &q = ori.getEvaluatorAt<0>(measurementTime);
           const auto &r = pos.getEvaluatorAt<2>(measurementTime);
           Eigen::Vector3d g = r.evalD(2) - Eigen::Quaterniond(q.eval()) * am;
           gaccum += g;
@@ -1020,7 +1217,8 @@ Eigen::Vector3d initGravityInWorld(
     return gaccum;
 }
 
-void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_name, std::vector<time_t> vertextimes, TestSplineSO3 &splineR, TestSpline &splineT){
+void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_name, std::vector<time_t> vertextimes, 
+                 TestSplineSO3 &splineR, TestSpline &splineT){
     std::ofstream outcsv1;
     outcsv1.open(save_name, std::ios::out);
     if (!outcsv1) {
@@ -1029,14 +1227,35 @@ void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_nam
     outcsv1 << std::fixed;
     const int64_t ns = 1000000000;
     for (size_t i = 0; i < vmap->vertices().size(); ++i) {
-      auto evaluatorR = splineR.template getEvaluatorAt<5>(vertextimes[i]);
-      auto evaluatorT = splineT.template getEvaluatorAt<5>(vertextimes[i]);
+      auto evaluatorR = splineR.template getEvaluatorAt<0>(vertextimes[i]);
+      auto evaluatorT = splineT.template getEvaluatorAt<0>(vertextimes[i]);
       TestSplineSO3::point_t R = evaluatorR.eval();
       TestSpline::point_t T = evaluatorT.eval();
       outcsv1 << vertextimes[i] / ns  << "." << std::setw(9) << std::setfill('0') << vertextimes[i] % ns << " ";
       outcsv1 << std::fixed << std::setprecision(8) << T[0] << " " << T[1] << " " << T[2] 
               << " " << std::setprecision(10) << R[0] << " " << R[1]
               << " " << R[2] << " " << R[3];
+      outcsv1 << std::endl;
+    }
+    outcsv1.close();
+}
+
+
+void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_name, 
+        std::vector<time_t> vertextimes, TestSplineBias &splinebabg) {
+    std::ofstream outcsv1;
+    outcsv1.open(save_name, std::ios::out);
+    if (!outcsv1) {
+      std::cout << "Failed to open: " << save_name << std::endl;
+    }
+    outcsv1 << std::fixed;
+    const int64_t ns = 1000000000;
+    for (size_t i = 0; i < vmap->vertices().size(); ++i) {
+      auto evaluator = splinebabg.template getEvaluatorAt<0>(vertextimes[i]);
+      TestSplineBias::point_t v = evaluator.eval();
+      outcsv1 << vertextimes[i] / ns  << "." << std::setw(9) << std::setfill('0') << vertextimes[i] % ns << " ";
+      outcsv1 << std::fixed << std::setprecision(8) << v[0] << " " << v[1] << " " << v[2] 
+              << " " << v[3] << " " << v[4] << " " << v[5];
       outcsv1 << std::endl;
     }
     outcsv1.close();
@@ -1082,8 +1301,8 @@ Eigen::Vector2d computeAverageOpticFlow(std::shared_ptr<vio::VimapContainer> vma
   return averageOpticFlow;
 }
 
-void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<time_t> vertextimes, std::vector<time_t>& starttoendValidKnots,
-                         int knotFrequency){
+void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<time_t> vertextimes, 
+                         std::vector<time_t>& starttoendValidKnots, int knotFrequency, spline_duration_t spline_padding) {
     std::vector<double> averageOpticFlows;
     averageOpticFlows.reserve(vertextimes.size() - 1);
     double regularcamerafreq = 20;
@@ -1103,7 +1322,7 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
     std::nth_element(sortedFlows.begin(), sortedFlows.begin() + nth, sortedFlows.end());
     double threshold = sortedFlows[nth];
     starttoendValidKnots.reserve(vertextimes.size() * 2);
-    starttoendValidKnots.push_back(vertextimes[0] - 1e9 / knotFrequency);
+    starttoendValidKnots.push_back(vertextimes[0] - spline_padding);
     for(size_t i = 0; i < vertextimes.size() - 1; ++i){
         time_t currentTime = vertextimes[i];
         starttoendValidKnots.emplace_back(currentTime);
@@ -1121,7 +1340,7 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
         }
     }
     starttoendValidKnots.emplace_back(vertextimes.back());
-    starttoendValidKnots.emplace_back(vertextimes.back() + 1e9 / knotFrequency);
+    starttoendValidKnots.emplace_back(vertextimes.back() + spline_padding);
     // check the min and max gaps
     std::vector<time_t> gaps;
     gaps.reserve(starttoendValidKnots.size());
@@ -1154,6 +1373,7 @@ class VisualOptimizer {
 
   double rotnoisesigma = 0.017;
   double transnoisesigma = 0.02;
+  spline_duration_t spline_padding = TestSplineSO3::TimePolicy::getOne() * 0.02;
   ::ceres::LossFunction *visual_loss = new ::ceres::CauchyLoss(1.0);
 
 public:
@@ -1187,11 +1407,11 @@ public:
     if (uniform) {
       int numberOfSegments = int((vertextimes.back() - vertextimes[0]) * poseKnotFrequency * 1e-9);
       std::cout<<"number of uniform segments:"<<numberOfSegments<<std::endl;
-      initUniformSpline(vertextimes, qlist, rlist, numberOfSegments, splineR, splineT);
+      initUniformSpline(vertextimes, qlist, rlist, spline_padding, numberOfSegments, splineR, splineT);
       save_name = base_name(vimapFolder) + "_uniform.txt";
     } else {
       std::vector<time_t> starttoendValidKnots;
-      adaptiveChooseKnots(vmap,vertextimes,starttoendValidKnots,poseKnotFrequency);
+      adaptiveChooseKnots(vmap,vertextimes,starttoendValidKnots,poseKnotFrequency, spline_padding);
       initNonUniformSpline(vertextimes,starttoendValidKnots,qlist,rlist,splineR,splineT);
       save_name = base_name(vimapFolder) + "_nonuniform.txt";
     }
@@ -1210,7 +1430,6 @@ public:
     double initialCameraDelay = 0.0;
     double simulatedSensorDelay = 0.0;
     double sensorDelayBlock = initialCameraDelay;
-    ceres::RotationManifold *so3manifold = new ceres::RotationManifold();
     std::vector<std::shared_ptr<Eigen::Vector3d>> landmarkParamBlocks;
     for(size_t i = 0; i < vmap->landmarks().size(); ++i){
         std::shared_ptr<Eigen::Vector3d> pointW(new Eigen::Vector3d());
@@ -1220,9 +1439,9 @@ public:
         landmarkParamBlocks.emplace_back(pointW);
     }
 
-    addParameterBlocks(problem, splineR, so3manifold, splineT, false);
-    addSensorDelayBlock(problem, sensorDelayBlock, true);
+    addParameterBlocks(problem, splineR, rotationManifold, splineT, false);
     addLandmarkBlocks(problem, landmarkParamBlocks, false);
+    addSensorDelayBlock(problem, sensorDelayBlock, true);
     Eigen::Matrix<double, 3, 3> R_CB_left;
     Eigen::Matrix<double, 3, 1> p_CB_left;
     Eigen::Matrix<double, 8, 1> intrinsics_left;
@@ -1243,13 +1462,14 @@ public:
                           landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
                           T_CB_left, T_CB_right, sigmaz);
     std::cout << "Optimizing the problem..." << std::endl;
-    optimize(problem);
+    optimize(problem, ::ceres::LinearSolverType::SPARSE_NORMAL_CHOLESKY, nullptr);
 
     saveResults(vmap,save_name,vertextimes,splineR,splineT);
   }
 };
 
 class VisualInertialOptimizer {
+protected:
   std::string vimapFolder;
   std::string cameraParamFile;
   std::string imuParamFile;
@@ -1259,13 +1479,36 @@ class VisualInertialOptimizer {
   double transnoisesigma = 0.02;
   double extrinsic_rot_sigma = 0.05;
   double extrinsic_trans_sigma = 0.1;
-  ::ceres::LossFunction *visual_loss = new ::ceres::CauchyLoss(1.0);
+  spline_duration_t spline_padding = TestSplineSO3::TimePolicy::getOne() * 0.2;
+  ::ceres::LossFunction *visual_loss = new ::ceres::CauchyLoss(1.0);  // memory managed by ceres
+  ::ceres::LinearSolverType linear_solver_type = ::ceres::LinearSolverType::SPARSE_NORMAL_CHOLESKY;
+  ::ceres::ParameterBlockOrdering *ordering = nullptr; // memory managed by ceres
+
+  double relativeBiasConstraintRate = 2;  // relative bias measurement frequency
+  // Note the Kalibr camera-IMU calibrator used pose spline knot frequency
+  // 100 and bias spline knot frequency 50.
+  int biasKnotFrequency = 10; // bias spline knot frequency
+
+  bool use_custom_ordering = false;
+  const int kSplineRGroupId = 2;
+  const int kSplineTGroupId = 3;
+  const int kBiasGroupId = 0;
+  const int kLandmarkGroupId = 1;
+  const int kCameraDelayGroupId = 4;
+  const int kCameraExtrinsicGroupId = 4;
+  const int kGravityGroupId = 4;
 
 public:
   VisualInertialOptimizer(const std::string &_vimapFolder, const std::string &_cameraParamFile, 
       const std::string &_imuParamFile, int _distortionModel) : 
       vimapFolder(_vimapFolder), cameraParamFile(_cameraParamFile),
       imuParamFile(_imuParamFile), distortionModel(_distortionModel) {
+  }
+
+  virtual ~VisualInertialOptimizer() {
+    if (ordering != nullptr) {
+      delete ordering;
+    }
   }
 
   void setPoseNoise(double rotnoise, double transnoise) {
@@ -1282,59 +1525,49 @@ public:
     visual_loss = loss;
   }
 
-  void printCameraExtrinsics(const Eigen::Matrix<double, 7, 1> &T_CB,
-                             const Eigen::Matrix<double, 7, 1> &ref_T_CB,
-                             const Eigen::Matrix<double, 7, 1> &init_T_CB) const {
-    std::cout << "Estimated: " << T_CB.transpose() << ",\nExpected: " << ref_T_CB.transpose()
-                << ",\nInitial: " << init_T_CB.transpose() << std::endl;
-    Eigen::Matrix<double, 6, 1> init_delta;
-    bsplines::PoseManifoldSimplified::ominus(init_T_CB.data(), ref_T_CB.data(), init_delta.data());
-    Eigen::Matrix<double, 6, 1> delta;
-    bsplines::PoseManifoldSimplified::ominus(T_CB.data(), ref_T_CB.data(), delta.data());
-    std::cout << "Remaining error: " << delta.transpose() << ",\nInitial error: " << init_delta.transpose() << std::endl;
+  void setSolverType(::ceres::LinearSolverType solver_type) {
+    linear_solver_type = solver_type;
   }
 
-  void run(int poseKnotFrequency, bool uniform, bool autodiff, bool gravityalongz) {
-    std::cout << "vimapFolder " << vimapFolder << "\n";
-    std::cout << "CameraParamFile" << cameraParamFile << "\n";
-    std::cout << "ImuParamFile" << imuParamFile << "\n";
-    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency " << poseKnotFrequency << "\n";
-    std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
-    srand(47);
-    std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
-    std::vector<spline_time_t> vertextimes;
-    loadData(vimapFolder, vmap, vertextimes);
-    std::vector<TestSplineSO3::point_t,
-                Eigen::aligned_allocator<TestSplineSO3::point_t>> qlist;
-    std::vector<TestSpline::point_t,
-                Eigen::aligned_allocator<TestSpline::point_t>> rlist;
-    getInitialNoisyPoses(vmap, qlist, rlist, rotnoisesigma, transnoisesigma);
-    TestSplineSO3 splineR;
-    TestSpline splineT;
-    TestSplineBias splinebabg;
-    std::string save_name;
+  void setCustomOrdering (bool custom_ordering) {
+    use_custom_ordering = custom_ordering;
+  }
+
+  void setBiasConstraintRate(double rate) {
+    relativeBiasConstraintRate = rate;
+  }
+
+  void setBiasKnotFrequency(int freq) {
+    biasKnotFrequency = freq;
+  }
+
+  void initializePoseSpline(std::shared_ptr<vio::VimapContainer> vmap,
+                            const std::vector<spline_time_t> &vertextimes,
+                            std::vector<TestSplineSO3::point_t,
+                                        Eigen::aligned_allocator<TestSplineSO3::point_t>> &qlist,
+                            std::vector<TestSpline::point_t,
+                                        Eigen::aligned_allocator<TestSpline::point_t>> &rlist,
+                            int poseKnotFrequency, bool uniform, TestSplineSO3 &splineR, TestSpline &splineT) {
     std::cout << "vertex time begin " << vertextimes[0] << " end " << vertextimes.back() << std::endl;
     if (uniform) {
       int numberOfSegments = int((vertextimes.back() - vertextimes[0]) * poseKnotFrequency * 1e-9);
-      initUniformSpline(vertextimes, qlist, rlist, numberOfSegments, splineR, splineT);
+      initUniformSpline(vertextimes, qlist, rlist, spline_padding, numberOfSegments, splineR, splineT);
       std::cout<<"number of uniform segments:"<<numberOfSegments<<std::endl;
-      save_name = base_name(vimapFolder) + "_inertial_uniform.txt";
     } else {
       std::vector<time_t> starttoendValidKnots;
-      adaptiveChooseKnots(vmap,vertextimes,starttoendValidKnots,poseKnotFrequency);
+      adaptiveChooseKnots(vmap,vertextimes,starttoendValidKnots,poseKnotFrequency, spline_padding);
       initNonUniformSpline(vertextimes,starttoendValidKnots,qlist,rlist,splineR,splineT);
       std::cout << "nonuniform spline valid knots begin " << starttoendValidKnots[0] << " end " << starttoendValidKnots.back() << std::endl;
-      save_name = base_name(vimapFolder) + "_inertial_nonuniform.txt";
     }
+    std::cout << "spline R min valid time " << splineR.getMinTime() << " max " << splineR.getMaxTime() << std::endl;
+    std::cout << "spline T min valid time " << splineT.getMinTime() << " max " << splineT.getMaxTime() << std::endl;
+  }
 
-    // initialize 10hz uniform biasspline using odometry data
-    double relbiasobsfreq = 1;  // relative bias measurement frequency
-    // Note the Kalibr camera-IMU calibrator used pose spline knot frequency
-    // 100 and bias spline knot frequency 50.
-    int biasKnotFrequency = 10; // bias spline knot frequency
-    spline_duration_t onesec = TestSpline::TimePolicy::getOne();
-    spline_time_t bmin_time = splineR.getMinTime();
-    spline_time_t bmax_time = splineR.getMaxTime();
+  void initializeBiasSpline(std::shared_ptr<vio::VimapContainer> vmap,
+                            const std::vector<spline_time_t> &vertextimes,
+                            spline_time_t bmin_time, spline_time_t bmax_time,
+                            int biasKnotFrequency, TestSplineBias &splinebabg) {
+    spline_duration_t onesec = TestSplineBias::TimePolicy::getOne();
     int numOfSegmentsbias = (bmax_time - bmin_time) * biasKnotFrequency / onesec;
     std::vector<TestSplineBias::point_t,
                 Eigen::aligned_allocator<TestSplineBias::point_t>>
@@ -1353,24 +1586,24 @@ public:
 
     bsplines::BSplineFitter<TestSplineBias>::initUniformSplineWithInterpolation(
         splinebabg, bmin_time, bmax_time, vertextimes, babgdata, numOfSegmentsbias);
-    std::cout << "spline R min valid time " << splineR.getMinTime() << " max " << splineR.getMaxTime() << std::endl;
-    std::cout << "spline T min valid time " << splineT.getMinTime() << " max " << splineT.getMaxTime() << std::endl;
     std::cout << "spline B min valid time " << splinebabg.getMinTime() << " max " << splinebabg.getMaxTime() << std::endl;
-    ceres::Problem problem;
-    ::ceres::Manifold *rotationManifold = nullptr;
-    ::ceres::Manifold *poseManifold = nullptr;
-    if (autodiff) {
-      rotationManifold = new ceres::EigenQuaternionManifold();
-      poseManifold = new bsplines::PoseManifold();
-    } else {
-      rotationManifold = new ceres::RotationManifold();
-      poseManifold = new bsplines::PoseManifoldSimplified();
-    }
+  }
 
-    double sensorDelayBlock = initialCameraDelay;
-    ceres::RotationManifold *so3manifold =
-        new ceres::RotationManifold();
-    std::vector<std::shared_ptr<Eigen::Vector3d>> landmarkParamBlocks;
+  void getMeanBias(std::shared_ptr<vio::VimapContainer> vmap, Eigen::Matrix<double, 6, 1> &babg) {
+    babg.setZero();
+    for (size_t i = 0; i < vmap->vertices().size(); ++i) {
+      babg[0] += vmap->vertices()[i].accelBias_[0];
+      babg[1] += vmap->vertices()[i].accelBias_[1];
+      babg[2] += vmap->vertices()[i].accelBias_[2];
+      babg[3] += vmap->vertices()[i].gyroBias_[0];
+      babg[4] += vmap->vertices()[i].gyroBias_[1];
+      babg[5] += vmap->vertices()[i].gyroBias_[2];
+    }
+    babg /= vmap->vertices().size();
+  }
+
+  void initializeLandmarkBlocks(std::shared_ptr<vio::VimapContainer> vmap,
+                                std::vector<std::shared_ptr<Eigen::Vector3d>> &landmarkParamBlocks) {
     for(size_t i = 0; i < vmap->landmarks().size(); ++i){
         std::shared_ptr<Eigen::Vector3d> pointW(new Eigen::Vector3d());
         (*pointW)[0] = vmap->landmarks()[i].position[0];
@@ -1378,10 +1611,79 @@ public:
         (*pointW)[2] = vmap->landmarks()[i].position[2];
         landmarkParamBlocks.emplace_back(pointW);
     }
-    addParameterBlocks(problem, splineR, so3manifold, splineT, false);
-    addSensorDelayBlock(problem, sensorDelayBlock, false);
-    addLandmarkBlocks(problem, landmarkParamBlocks, true);
+  }
+
+  void initializeManifolds(bool autodiff, ::ceres::Manifold *&rotationManifold,
+                           ::ceres::Manifold *&poseManifold) {
+    if (autodiff) {
+      rotationManifold = new ceres::EigenQuaternionManifold();
+      poseManifold = new bsplines::PoseManifold();
+    } else {
+      rotationManifold = new ceres::RotationManifold();
+      poseManifold = new bsplines::PoseManifoldSimplified();
+    }
+  }
+
+  void printCameraExtrinsics(const Eigen::Matrix<double, 7, 1> &T_CB,
+                             const Eigen::Matrix<double, 7, 1> &ref_T_CB,
+                             const Eigen::Matrix<double, 7, 1> &init_T_CB) const {
+    std::cout << "Estimated: " << T_CB.transpose() << ",\nExpected: " << ref_T_CB.transpose()
+                << ",\nInitial: " << init_T_CB.transpose() << std::endl;
+    Eigen::Matrix<double, 6, 1> init_delta;
+    bsplines::PoseManifoldSimplified::ominus(init_T_CB.data(), ref_T_CB.data(), init_delta.data());
+    Eigen::Matrix<double, 6, 1> delta;
+    bsplines::PoseManifoldSimplified::ominus(T_CB.data(), ref_T_CB.data(), delta.data());
+    std::cout << "Remaining error: " << delta.transpose() << ",\nInitial error: " << init_delta.transpose() << std::endl;
+  }
+
+  virtual void run(int poseKnotFrequency, bool uniform, bool autodiff, bool gravityalongz) {
+    std::cout << "vimapFolder " << vimapFolder << "\n";
+    std::cout << "CameraParamFile" << cameraParamFile << "\n";
+    std::cout << "ImuParamFile" << imuParamFile << "\n";
+    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency " << poseKnotFrequency << "\n";
+    std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
+    srand(47);
+    if (visual_loss == nullptr) {
+      visual_loss = new ::ceres::CauchyLoss(1.0);
+    }
+    if (ordering == nullptr)
+      ordering = new ::ceres::ParameterBlockOrdering;
+    std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
+    std::vector<spline_time_t> vertextimes;
+    loadData(vimapFolder, vmap, vertextimes);
+    std::vector<TestSplineSO3::point_t,
+                Eigen::aligned_allocator<TestSplineSO3::point_t>> qlist;
+    std::vector<TestSpline::point_t,
+                Eigen::aligned_allocator<TestSpline::point_t>> rlist;
+    getInitialNoisyPoses(vmap, qlist, rlist, rotnoisesigma, transnoisesigma);
+
+    TestSplineSO3 splineR;
+    TestSpline splineT;
+    initializePoseSpline(vmap, vertextimes, qlist, rlist, poseKnotFrequency, uniform, splineR, splineT);
+
+    TestSplineBias splinebabg;
+    spline_time_t bmin_time = splineR.getMinTime();
+    spline_time_t bmax_time = splineR.getMaxTime();
+    initializeBiasSpline(vmap, vertextimes, bmin_time, bmax_time, biasKnotFrequency, splinebabg);
+
+    ceres::Problem problem;
+    ::ceres::Manifold *rotationManifold = nullptr;
+    ::ceres::Manifold *poseManifold = nullptr;
+    initializeManifolds(autodiff, rotationManifold, poseManifold);
+
+    double sensorDelayBlock = initialCameraDelay;
+
+    std::vector<std::shared_ptr<Eigen::Vector3d>> landmarkParamBlocks;
+    initializeLandmarkBlocks(vmap, landmarkParamBlocks);
+
+    addParameterBlocks(problem, splineR, rotationManifold, splineT, false);
+    addParameterBlockOrdering(splineR, splineT, kSplineRGroupId, kSplineTGroupId, ordering);
     addBiasSplineBlocks(problem, splinebabg, false);
+    addParameterBlockOrdering(splinebabg, kBiasGroupId, ordering);
+    addLandmarkBlocks(problem, landmarkParamBlocks, true);
+    addParameterBlockOrdering(landmarkParamBlocks, kLandmarkGroupId, ordering);
+    addSensorDelayBlock(problem, sensorDelayBlock, false);
+    addParameterBlockOrdering(sensorDelayBlock, kCameraDelayGroupId, ordering);
 
     Eigen::Matrix<double, 3, 3> R_CB_left;
     Eigen::Matrix<double, 3, 1> p_CB_left;
@@ -1405,8 +1707,8 @@ public:
       unitgravity = gWFromData.normalized();
     }
     problem.AddParameterBlock(unitgravity.data(), 3, gravityManifold);
-    // unitgravity = refunitgravity;
-    // problem.SetParameterBlockConstant(unitgravity.data());
+    ordering->AddElementToGroup(unitgravity.data(), kGravityGroupId);
+
     Eigen::Vector3d init_unit_gravity = unitgravity;
 
     Eigen::Matrix<double, 7, 1> T_CB_left;
@@ -1416,28 +1718,42 @@ public:
     T_CB_right.head<3>() = p_CB_right;
     T_CB_right.tail<4>() = Eigen::Quaterniond(R_CB_right).coeffs();
     addCameraExtrinsicParams(problem, T_CB_left, T_CB_right, poseManifold, false);
+    addParameterBlockOrdering(T_CB_left, T_CB_right, kCameraExtrinsicGroupId, ordering);
     Eigen::Matrix<double, 7, 1> ref_T_CB_left = T_CB_left;
     Eigen::Matrix<double, 7, 1> ref_T_CB_right = T_CB_right;
     purturbCameraExtrinsicParams(T_CB_left, T_CB_right, extrinsic_trans_sigma, extrinsic_rot_sigma);
     Eigen::Matrix<double, 7, 1> init_T_CB_left = T_CB_left;
     Eigen::Matrix<double, 7, 1> init_T_CB_right = T_CB_right;
 
+    spline_duration_t onesec = TestSplineBias::TimePolicy::getOne();
     std::vector<spline_time_t> imutimes;
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       imutimes.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
     }
     addAccelFactors(vmap,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, unitgravity, rotationManifold, nullptr);
     addGyroFactors(vmap,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, nullptr);
-    addImuBiasFactors(problem,splinebabg,relbiasobsfreq,imuNoiseSigmas);
+    addImuBiasFactors(problem,splinebabg,relativeBiasConstraintRate,imuNoiseSigmas);
 
     addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
                           rotationManifold, poseManifold, visual_loss,
                           landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
                           T_CB_left, T_CB_right, sigmaz);
+    std::string save_name;
+    if (uniform) {
+      save_name = base_name(vimapFolder) + "_inertial_uniform.txt";
+    } else {
+      save_name = base_name(vimapFolder) + "_inertial_nonuniform.txt";
+    }
+
     std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
     saveResults(vmap, fn_before, vertextimes,splineR,splineT);
+    std::string bias_before = save_name.substr(0, save_name.size() - 4) + "_babg_bef.txt";
+    saveResults(vmap, bias_before, vertextimes,splinebabg);
     std::cout << "Optimizing problem..." << std::endl;
-    optimize(problem);
+    if (use_custom_ordering)
+      optimize(problem, linear_solver_type, ordering);
+    else
+      optimize(problem, linear_solver_type, nullptr);
     std::cout << "Estimated sensor delay:" << sensorDelayBlock << ", expected "
               << simulatedCameraDelay << ", initial " << initialCameraDelay << std::endl;
     std::cout << "Camera 0 extrinsics:\n";
@@ -1450,6 +1766,164 @@ public:
     std::cout << "Expected gravity in world " << (refunitgravity * kGravityMag).transpose() << std::endl;
     std::cout << "Refined gravity in world " << (unitgravity * kGravityMag).transpose() << std::endl;
     saveResults(vmap,save_name,vertextimes,splineR,splineT);
+    std::string bias_after = save_name.substr(0, save_name.size() - 4) + "_babg.txt";
+    saveResults(vmap, bias_after, vertextimes,splinebabg);
+    visual_loss = nullptr;
+    ordering = nullptr; // ordering is managed by problem
+  }
+};
+
+class VisualInertialOptimizerConstBias : public VisualInertialOptimizer {
+public:
+  VisualInertialOptimizerConstBias(const std::string &_vimapFolder, const std::string &_cameraParamFile, 
+      const std::string &_imuParamFile, int _distortionModel) : 
+      VisualInertialOptimizer(_vimapFolder, _cameraParamFile, _imuParamFile, _distortionModel) {
+  }
+  
+  virtual ~VisualInertialOptimizerConstBias() {
+  }
+
+  void addBiasBlock(ceres::Problem &problem, Eigen::Matrix<double, 6, 1> &babg, bool fix) {
+    problem.AddParameterBlock(babg.data(), 6);
+    if (fix) {
+      problem.SetParameterBlockConstant(babg.data());
+    }
+  }
+
+  void run(int poseKnotFrequency, bool uniform, bool autodiff, bool gravityalongz) final {
+    std::cout << "vimapFolder " << vimapFolder << "\n";
+    std::cout << "CameraParamFile" << cameraParamFile << "\n";
+    std::cout << "ImuParamFile" << imuParamFile << "\n";
+    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency " << poseKnotFrequency << "\n";
+    std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
+    srand(47);
+    if (visual_loss == nullptr) {
+      visual_loss = new ::ceres::CauchyLoss(1.0);
+    }
+    if (ordering == nullptr)
+      ordering = new ::ceres::ParameterBlockOrdering;
+    std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
+    std::vector<spline_time_t> vertextimes;
+    loadData(vimapFolder, vmap, vertextimes);
+    std::vector<TestSplineSO3::point_t,
+                Eigen::aligned_allocator<TestSplineSO3::point_t>> qlist;
+    std::vector<TestSpline::point_t,
+                Eigen::aligned_allocator<TestSpline::point_t>> rlist;
+    getInitialNoisyPoses(vmap, qlist, rlist, rotnoisesigma, transnoisesigma);
+
+    TestSplineSO3 splineR;
+    TestSpline splineT;
+    initializePoseSpline(vmap, vertextimes, qlist, rlist, poseKnotFrequency, uniform, splineR, splineT);
+
+    Eigen::Matrix<double, 6, 1> babg = Eigen::Matrix<double, 6, 1>::Zero();
+
+    ceres::Problem problem;
+    ::ceres::Manifold *rotationManifold = nullptr;
+    ::ceres::Manifold *poseManifold = nullptr;
+    initializeManifolds(autodiff, rotationManifold, poseManifold);
+
+    double sensorDelayBlock = initialCameraDelay;
+
+    std::vector<std::shared_ptr<Eigen::Vector3d>> landmarkParamBlocks;
+    initializeLandmarkBlocks(vmap, landmarkParamBlocks);
+
+    addParameterBlocks(problem, splineR, rotationManifold, splineT, false);
+    addParameterBlockOrdering(splineR, splineT, kSplineRGroupId, kSplineTGroupId, ordering);
+    addBiasBlock(problem, babg, false);
+    addParameterBlockOrdering(babg, kBiasGroupId, ordering);
+    addLandmarkBlocks(problem, landmarkParamBlocks, true);
+    addParameterBlockOrdering(landmarkParamBlocks, kLandmarkGroupId, ordering);
+    addSensorDelayBlock(problem, sensorDelayBlock, false);
+    addParameterBlockOrdering(sensorDelayBlock, kCameraDelayGroupId, ordering);
+
+    Eigen::Matrix<double, 3, 3> R_CB_left;
+    Eigen::Matrix<double, 3, 1> p_CB_left;
+    Eigen::Matrix<double, 8, 1> intrinsics_left;
+    Eigen::Matrix<double, 3, 3> R_CB_right;
+    Eigen::Matrix<double, 3, 1> p_CB_right;
+    Eigen::Matrix<double, 8, 1> intrinsics_right;
+    initCameraParams(cameraParamFile, R_CB_left, p_CB_left, R_CB_right, p_CB_right, intrinsics_left, intrinsics_right);
+
+    Eigen::Matrix<double, 4, 1> imuNoiseSigmas;
+    Eigen::Vector3d refunitgravity;
+    initImuParams(imuParamFile, imuNoiseSigmas, refunitgravity);
+    Eigen::Vector3d gWFromData = initGravityInWorld(splineR, splineT, vmap->imuData());
+    Eigen::Vector3d unitgravity;
+    ::ceres::Manifold *gravityManifold = new bsplines::UnitVec3Manifold();
+    if (gravityalongz) {
+      double gravitydeflection = 0.1;
+      unitgravity = Eigen::Vector3d(0, 0, -1) + Eigen::Vector3d::Random() * gravitydeflection;
+      unitgravity.normalize();
+    } else {
+      unitgravity = gWFromData.normalized();
+    }
+    problem.AddParameterBlock(unitgravity.data(), 3, gravityManifold);
+    ordering->AddElementToGroup(unitgravity.data(), kGravityGroupId);
+
+    Eigen::Vector3d init_unit_gravity = unitgravity;
+
+    Eigen::Matrix<double, 7, 1> T_CB_left;
+    T_CB_left.head<3>() = p_CB_left;
+    T_CB_left.tail<4>() = Eigen::Quaterniond(R_CB_left).coeffs();
+    Eigen::Matrix<double, 7, 1> T_CB_right;
+    T_CB_right.head<3>() = p_CB_right;
+    T_CB_right.tail<4>() = Eigen::Quaterniond(R_CB_right).coeffs();
+    addCameraExtrinsicParams(problem, T_CB_left, T_CB_right, poseManifold, false);
+    addParameterBlockOrdering(T_CB_left, T_CB_right, kCameraExtrinsicGroupId, ordering);
+    Eigen::Matrix<double, 7, 1> ref_T_CB_left = T_CB_left;
+    Eigen::Matrix<double, 7, 1> ref_T_CB_right = T_CB_right;
+    purturbCameraExtrinsicParams(T_CB_left, T_CB_right, extrinsic_trans_sigma, extrinsic_rot_sigma);
+    Eigen::Matrix<double, 7, 1> init_T_CB_left = T_CB_left;
+    Eigen::Matrix<double, 7, 1> init_T_CB_right = T_CB_right;
+
+    spline_duration_t onesec = TestSplineBias::TimePolicy::getOne();
+    std::vector<spline_time_t> imutimes;
+    for (size_t i = 0; i < vmap->imuData().size(); i++) {
+      imutimes.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
+    }
+    addAccelFactors(vmap,imutimes,problem,splineR,splineT,babg, imuNoiseSigmas, unitgravity, rotationManifold, nullptr);
+    addGyroFactors(vmap,imutimes,problem,splineR,babg, imuNoiseSigmas, rotationManifold, nullptr);
+    Eigen::Matrix<double, 6, 1> babg_sigmas;
+    babg_sigmas.head<3>() = Eigen::Vector3d::Constant(0.01);
+    babg_sigmas.tail<3>() = Eigen::Vector3d::Constant(0.001);
+    Eigen::Matrix<double, 6, 1> prior_babg;
+    getMeanBias(vmap, prior_babg);
+    std::cout << "Prior mean babg " << prior_babg.transpose() << std::endl;
+    addBiasPriorFactor(problem, prior_babg, babg_sigmas, babg);
+
+    addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
+                          rotationManifold, poseManifold, visual_loss,
+                          landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
+                          T_CB_left, T_CB_right, sigmaz);
+    std::string save_name;
+    if (uniform) {
+      save_name = base_name(vimapFolder) + "_inertial_uniform_cb.txt";
+    } else {
+      save_name = base_name(vimapFolder) + "_inertial_nonuniform_cb.txt";
+    }
+
+    std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
+    saveResults(vmap, fn_before, vertextimes,splineR,splineT);
+    std::cout << "Optimizing problem..." << std::endl;
+    if (use_custom_ordering)
+      optimize(problem, linear_solver_type, ordering);
+    else
+      optimize(problem, linear_solver_type, nullptr);
+    std::cout << "Estimated sensor delay:" << sensorDelayBlock << ", expected "
+              << simulatedCameraDelay << ", initial " << initialCameraDelay << std::endl;
+    std::cout << "Camera 0 extrinsics:\n";
+    printCameraExtrinsics(T_CB_left, ref_T_CB_left, init_T_CB_left);
+    if (vmap->numberCameras() > 1) {
+      std::cout << "Camera 1 extrinsics:\n";
+      printCameraExtrinsics(T_CB_right, ref_T_CB_right, init_T_CB_right);
+    }
+    std::cout << "Initial gravity in world " << (init_unit_gravity * kGravityMag).transpose() << std::endl;
+    std::cout << "Expected gravity in world " << (refunitgravity * kGravityMag).transpose() << std::endl;
+    std::cout << "Refined gravity in world " << (unitgravity * kGravityMag).transpose() << std::endl;
+    std::cout << "Estimated ba bg:" << babg.transpose() << std::endl;
+    saveResults(vmap,save_name,vertextimes,splineR,splineT);
+    visual_loss = nullptr;
+    ordering = nullptr; // ordering is managed by problem
   }
 };
 
@@ -1482,12 +1956,14 @@ TEST(StereoInertialTestSuite, EurocCalibMono) {
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_mono/imu.txt";
   int distortionModel = 1;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
+  initialCameraDelay = -0.05;
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
-  int poseKnotFrequency = 20;
+  optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
+  optimizer.setBiasKnotFrequency(50);
+  optimizer.setBiasConstraintRate(10);
+  int poseKnotFrequency = 100;
   optimizer.run(poseKnotFrequency, true, false, false);
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
   optimizer.run(poseKnotFrequency, false, false, false);
 }
 
@@ -1499,26 +1975,42 @@ TEST(StereoInertialTestSuite, EurocCalibStereo) {
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
-  int poseKnotFrequency = 20;
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
+  optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
+  optimizer.setBiasKnotFrequency(50);
+  optimizer.setBiasConstraintRate(10);
+  int poseKnotFrequency = 100;
   optimizer.run(poseKnotFrequency, true, false, false);
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
   optimizer.run(poseKnotFrequency, false, false, false);
 }
 
-TEST(StereoInertialTestSuite, KalibrStereoEquidist) {
-  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist";
-  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/cameras.txt";
-  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/imu.txt";
+TEST(StereoInertialTestSuite, KalibrStereoEquidist2) {
+  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2";
+  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/cameras.txt";
+  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/imu.txt";
   int distortionModel = 1;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
-  int poseKnotFrequency = 25;
+  optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
+  optimizer.setBiasKnotFrequency(50);
+  optimizer.setBiasConstraintRate(10);
+  int poseKnotFrequency = 100;
   optimizer.run(poseKnotFrequency, true, false, false);
-  initialCameraDelay = 0.0;
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
+  optimizer.run(poseKnotFrequency, false, false, false);
+}
+
+TEST(StereoInertialTestSuite, KalibrStereoEquidistConstBias) {
+  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2";
+  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/cameras.txt";
+  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/imu.txt";
+  int distortionModel = 1;
+  VisualInertialOptimizerConstBias optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
+  optimizer.setPoseNoise(0.0, 0.0);
+  optimizer.setExtrinsicNoise(0.03, 0.05);
+  optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
+  int poseKnotFrequency = 100;
+  initialCameraDelay = -0.05;
+  optimizer.run(poseKnotFrequency, true, false, false);
   optimizer.run(poseKnotFrequency, false, false, false);
 }
 
@@ -1527,14 +2019,15 @@ TEST(StereoInertialTestSuite, KalibrStereoRadtan) {
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_radtan/cameras.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_radtan/imu.txt";
   int distortionModel = 0;
-  int poseKnotFrequency = 25;
+  int poseKnotFrequency = 100;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
-  initialCameraDelay = -0.1;
+  initialCameraDelay = -0.05;
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
+  optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
+  optimizer.setBiasKnotFrequency(50);
+  optimizer.setBiasConstraintRate(10);
   optimizer.run(poseKnotFrequency, true, false, false);
-  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
   optimizer.run(poseKnotFrequency, false, false, false);
 }
 
@@ -1546,7 +2039,8 @@ TEST(StereoInertialTestSuite, TUMVI) {
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   initialCameraDelay = 0.1;
   optimizer.run(30, true, false, true);
-  initialCameraDelay = 0.05;
+  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
+  initialCameraDelay = 0.1;
   optimizer.run(30, false, false, true);
 }
 
@@ -1559,6 +2053,7 @@ TEST(StereoInertialTestSuite, EUROC) {
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   initialCameraDelay = 0.1;
   optimizer.run(10, true, false, true);
+  optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
   initialCameraDelay = 0.05;
   optimizer.run(10, false, false, true);
 }

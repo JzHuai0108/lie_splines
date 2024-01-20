@@ -4,8 +4,45 @@
 #include <bsplines/DiffManifoldBSpline.hpp>
 #include <bsplines/NsecTimePolicy.hpp>
 #include <ceres/dynamic_cost_function.h>
+#include <ceres/sized_cost_function.h>
 
 namespace ceres {
+template <int Dim>
+class RnPrior : public ::ceres::SizedCostFunction<Dim, Dim> {
+public:
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+
+  typedef ::ceres::SizedCostFunction<Dim, Dim> base_t;
+
+  RnPrior(const Eigen::Matrix<double, Dim, 1> &measured,
+          const Eigen::Matrix<double, Dim, 1> &sigma)
+      : measured_(measured), sigma_(sigma) {}
+
+  virtual ~RnPrior() {}
+
+  virtual bool Evaluate(double const *const *parameters, double *residuals,
+                        double **jacobians) const {
+    Eigen::Map<const Eigen::Matrix<double, Dim, 1>> p(parameters[0]);
+    Eigen::Map<Eigen::Matrix<double, Dim, 1>> res(residuals);
+    res = p - measured_;
+    for (int i = 0; i < Dim; ++i) {
+      res[i] /= sigma_[i];
+    }
+    if (jacobians) {
+      Eigen::Map<Eigen::Matrix<double, Dim, Dim, Eigen::RowMajor>> j(
+          jacobians[0]);
+      j.setIdentity();
+      for (int i = 0; i < Dim; ++i) {
+        j(i, i) /= sigma_[i];
+      }
+    }
+    return true;
+  }
+protected:
+  Eigen::Matrix<double, Dim, 1> measured_;
+  Eigen::Matrix<double, Dim, 1> sigma_;
+};
+
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>

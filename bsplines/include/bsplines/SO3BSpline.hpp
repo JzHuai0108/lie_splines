@@ -135,12 +135,12 @@ public:
               int numVertices = 0);
 
     /**
-     * \deprecated evalD for SO3BSpline is deprecated. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal instead.
+     * \deprecated evalD for SO3BSpline is deprecated. Use eval/evalGeneric, evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal instead.
      * \brief compute time derivative for \f$q(t)\f$ which is expressed by
      * cumulative B-splines.
      */
     DEPRECATED_WITH_MSG(
-      "evalD for SO3BSpline is deprecated. Use evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal "
+      "evalD for SO3BSpline is deprecated. Use eval/evalGeneric, evalAngularVelocityLocal, evalAngularAccelerationLocal, evalJerkLocal "
       "instead.")
     point_t evalD(int derivativeOrder) const;
 
