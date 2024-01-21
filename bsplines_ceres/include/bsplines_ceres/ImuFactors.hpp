@@ -43,7 +43,28 @@ public:
                 const biasspline_t &bspline, ::ceres::Manifold *rotationManifold, TScalar gravity_mag):
         measurementTime_(measurementTime),measured_a_(measured_a),
         imuNoiseSigmas_(imuNoiseSigmas), spline_(spline),euspline_(euspline),biaspline_(bspline),
-        rotationManifold_(rotationManifold), gravity_mag_(gravity_mag) {}
+        rotationManifold_(rotationManifold), gravity_mag_(gravity_mag) {
+        computeSqrtInfo();
+    }
+
+    void computeSqrtInfo() {
+        double acc_noise_density = imuNoiseSigmas_[0];
+        double imu_frequency = 200;
+        double sigma2 = acc_noise_density * acc_noise_density * imu_frequency; // discrete noise covariance.
+        Eigen::Matrix<TScalar, 3, 3> covariance;
+        covariance.setIdentity();
+        covariance(0, 0) = sigma2;
+        covariance(1, 1) = sigma2;
+        covariance(2, 2) = sigma2;
+        Eigen::Matrix<TScalar, 3, 3> information;
+        information = covariance.inverse().eval();
+        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
+        sqrtInfo_ = lltofinformation.matrixL().transpose();
+    }
+
+    Eigen::Matrix<TScalar,3,1> unwhitenError(const Eigen::Matrix<TScalar,3,1> &whitened_error) const {
+        return sqrtInfo_.inverse() * whitened_error;
+    }
 
     void setControlVertexRange(
             typename so3spline_t::SegmentConstIterator firstVertexIter,
@@ -88,20 +109,7 @@ public:
         Eigen::Matrix<TScalar,3,1> gW = gravity_mag_ * unitgW;
         Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - gW) + accbias;
         res = predicted_a - measured_a_;
-
-        double acc_noise_density = imuNoiseSigmas_[0];
-        double imu_frequency = 200;
-        double sigma2 = acc_noise_density * acc_noise_density * imu_frequency; // discrete noise covariance.
-        Eigen::Matrix<TScalar, 3, 3> covariance;
-        covariance.setIdentity();
-        covariance(0, 0) = sigma2;
-        covariance(1, 1) = sigma2;
-        covariance(2, 2) = sigma2;
-        Eigen::Matrix<TScalar, 3, 3> information;
-        information = covariance.inverse().eval();
-        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 3, 3> sqrtInfo = lltofinformation.matrixL().transpose();
-        res = sqrtInfo * res;
+        res = sqrtInfo_ * res;
 
         if(jacobians){
             // rotation
@@ -129,7 +137,7 @@ public:
                     Eigen::Map<Eigen::Matrix<TScalar,3,4,Eigen::RowMajor>> jR2(
                                 jacobians[i]);
 
-                    Eigen::Matrix<TScalar,3,3> j = sqrtInfo * da_dtheta_wb * jacs.template block<3,3>(0,3*k);
+                    Eigen::Matrix<TScalar,3,3> j = sqrtInfo_ * da_dtheta_wb * jacs.template block<3,3>(0,3*k);
 
                     Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor> minusJac;
                     rotationManifold_->MinusJacobian(parameters[i], minusJac.data());
@@ -164,7 +172,7 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,3,Eigen::RowMajor>> jT2(
                                 jacobians[i]);
-                    jT2 = sqrtInfo * R_WB.transpose() * jacsT.template block<3,3>(0,3*k);
+                    jT2 = sqrtInfo_ * R_WB.transpose() * jacsT.template block<3,3>(0,3*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, (int)(numRotationControlPoints_ + numTranslationControlPoints_),
@@ -185,7 +193,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = sqrtInfo * jacsB.template block<3,6>(0,6*k);
+                    jB = sqrtInfo_ * jacsB.template block<3,6>(0,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2 + BiasSplineOrder, "Inconsistent number of parameters!");
@@ -194,7 +202,7 @@ public:
             if (jacobians[i]) {
                 Eigen::Map<Eigen::Matrix<TScalar, 3, 3, Eigen::RowMajor>> jG(
                             jacobians[i]);
-                jG = - sqrtInfo * R_WB.transpose() * gravity_mag_; // ambient space Jacobian.
+                jG = - sqrtInfo_ * R_WB.transpose() * gravity_mag_; // ambient space Jacobian.
             }
         }
         return true;
@@ -292,6 +300,7 @@ protected:
     const biasspline_t & biaspline_;
     ::ceres::Manifold *rotationManifold_;
     TScalar gravity_mag_;
+    Eigen::Matrix<TScalar,3,3> sqrtInfo_;
 
     size_t numRotationControlPoints_;
     size_t numTranslationControlPoints_;
@@ -328,7 +337,28 @@ public:
                 ::ceres::Manifold *rotationManifold, TScalar gravity_mag):
         measurementTime_(measurementTime),measured_a_(measured_a),
         imuNoiseSigmas_(imuNoiseSigmas), spline_(spline),euspline_(euspline),
-        rotationManifold_(rotationManifold), gravity_mag_(gravity_mag) {}
+        rotationManifold_(rotationManifold), gravity_mag_(gravity_mag) {
+        computeSqrtInfo();
+    }
+
+    void computeSqrtInfo() {
+        double acc_noise_density = imuNoiseSigmas_[0];
+        double imu_frequency = 200;
+        double sigma2 = acc_noise_density * acc_noise_density * imu_frequency; // discrete noise covariance.
+        Eigen::Matrix<TScalar, 3, 3> covariance;
+        covariance.setIdentity();
+        covariance(0, 0) = sigma2;
+        covariance(1, 1) = sigma2;
+        covariance(2, 2) = sigma2;
+        Eigen::Matrix<TScalar, 3, 3> information;
+        information = covariance.inverse().eval();
+        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
+        sqrtInfo_ = lltofinformation.matrixL().transpose();
+    }
+
+    Eigen::Matrix<TScalar,3,1> unwhitenError(const Eigen::Matrix<TScalar,3,1> &whitened_error) const {
+        return sqrtInfo_.inverse() * whitened_error;
+    }
 
     void setControlVertexRange(
             typename so3spline_t::SegmentConstIterator firstVertexIter,
@@ -368,20 +398,7 @@ public:
         Eigen::Matrix<TScalar,3,1> gW = gravity_mag_ * unitgW;
         Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - gW) + accbias;
         res = predicted_a - measured_a_;
-
-        double acc_noise_density = imuNoiseSigmas_[0];
-        double imu_frequency = 200;
-        double sigma2 = acc_noise_density * acc_noise_density * imu_frequency; // discrete noise covariance.
-        Eigen::Matrix<TScalar, 3, 3> covariance;
-        covariance.setIdentity();
-        covariance(0, 0) = sigma2;
-        covariance(1, 1) = sigma2;
-        covariance(2, 2) = sigma2;
-        Eigen::Matrix<TScalar, 3, 3> information;
-        information = covariance.inverse().eval();
-        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 3, 3> sqrtInfo = lltofinformation.matrixL().transpose();
-        res = sqrtInfo * res;
+        res = sqrtInfo_ * res;
 
         if(jacobians){
             // rotation
@@ -409,7 +426,7 @@ public:
                     Eigen::Map<Eigen::Matrix<TScalar,3,4,Eigen::RowMajor>> jR2(
                                 jacobians[i]);
 
-                    Eigen::Matrix<TScalar,3,3> j = sqrtInfo * da_dtheta_wb * jacs.template block<3,3>(0,3*k);
+                    Eigen::Matrix<TScalar,3,3> j = sqrtInfo_ * da_dtheta_wb * jacs.template block<3,3>(0,3*k);
 
                     Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor> minusJac;
                     rotationManifold_->MinusJacobian(parameters[i], minusJac.data());
@@ -444,7 +461,7 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,3,3,Eigen::RowMajor>> jT2(
                                 jacobians[i]);
-                    jT2 = sqrtInfo * R_WB.transpose() * jacsT.template block<3,3>(0,3*k);
+                    jT2 = sqrtInfo_ * R_WB.transpose() * jacsT.template block<3,3>(0,3*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, (int)(numRotationControlPoints_ + numTranslationControlPoints_),
@@ -462,7 +479,7 @@ public:
             if(jacobians[i]) {
                 Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                             jacobians[i]);
-                jB.template leftCols<3>() = sqrtInfo;
+                jB.template leftCols<3>() = sqrtInfo_;
                 jB.template rightCols<3>().setZero();
             }
             ++i;
@@ -472,7 +489,7 @@ public:
             if (jacobians[i]) {
                 Eigen::Map<Eigen::Matrix<TScalar, 3, 3, Eigen::RowMajor>> jG(
                             jacobians[i]);
-                jG = - sqrtInfo * R_WB.transpose() * gravity_mag_; // ambient space Jacobian.
+                jG = - sqrtInfo_ * R_WB.transpose() * gravity_mag_; // ambient space Jacobian.
             }
         }
         return true;
@@ -486,6 +503,7 @@ protected:
     const rdspline_t & euspline_;
     ::ceres::Manifold *rotationManifold_;
     TScalar gravity_mag_;
+    Eigen::Matrix<TScalar, 3, 3> sqrtInfo_;
 
     size_t numRotationControlPoints_;
     size_t numTranslationControlPoints_;
@@ -517,7 +535,29 @@ public:
                const so3spline_t &spline,
                const biasspline_t &splineb, ::ceres::Manifold *rotationManifold):
         measurementTime_(measurementTime),measured_w_(measured_w),imuNoiseSigmas_(imuNoiseSigmas),
-        spline_(spline),biaspline_(splineb), rotationManifold_(rotationManifold) {}
+        spline_(spline),biaspline_(splineb), rotationManifold_(rotationManifold) {
+        computeSqrtInfo();
+    }
+
+    void computeSqrtInfo() {
+        double gyro_noise_density = imuNoiseSigmas_[2];
+        double imu_frequency = 200;
+        double sigma2 = gyro_noise_density * gyro_noise_density * imu_frequency;
+        Eigen::Matrix<TScalar, 3, 3> covariance;
+        covariance.setIdentity();
+        covariance(0, 0) = sigma2;
+        covariance(1, 1) = sigma2;
+        covariance(2, 2) = sigma2;
+        Eigen::Matrix<TScalar, 3, 3> information;
+        information = covariance.inverse().eval();
+        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
+        sqrtInfo_ = lltofinformation.matrixL().transpose();
+    }
+
+    Eigen::Matrix<TScalar,3,1> unwhitenError(const Eigen::Matrix<TScalar,3,1> &whitened_error) const {
+        return sqrtInfo_.inverse() * whitened_error;
+    }
+
     void setControlVertexRange(
             typename so3spline_t::SegmentConstIterator firstVertexIter,
             typename so3spline_t::SegmentConstIterator lastVertexIter,
@@ -551,20 +591,7 @@ public:
         Eigen::Matrix<TScalar,3,1> predicted_w = w_body + gyro_bias.template tail<3>();
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w_;
-
-        double gyro_noise_density = imuNoiseSigmas_[2];
-        double imu_frequency = 200;
-        double sigma2 = gyro_noise_density * gyro_noise_density * imu_frequency;
-        Eigen::Matrix<TScalar, 3, 3> covariance;
-        covariance.setIdentity();
-        covariance(0, 0) = sigma2;
-        covariance(1, 1) = sigma2;
-        covariance(2, 2) = sigma2;
-        Eigen::Matrix<TScalar, 3, 3> information;
-        information = covariance.inverse().eval();
-        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 3, 3> sqrtInfo = lltofinformation.matrixL().transpose();
-        res = sqrtInfo * res;
+        res = sqrtInfo_ * res;
         if(jacobians){
             int i = 0;
             int numControlVerticesR = numRotationControlPoints_;
@@ -588,7 +615,7 @@ public:
 
                     Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor> minusJac;
                     rotationManifold_->MinusJacobian(parameters[i], minusJac.data());
-                    jR2 = sqrtInfo * jacsOmega.template block<3,3>(0,3*k) * minusJac;
+                    jR2 = sqrtInfo_ * jacsOmega.template block<3,3>(0,3*k) * minusJac;
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder, "Last parameter should also be used when time offset is not considered!");
@@ -608,7 +635,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = sqrtInfo * jacsB.template block<3,6>(3,6*k);
+                    jB = sqrtInfo_ * jacsB.template block<3,6>(3,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder + BiasSplineOrder, "wrong i in gyrofactor ");
@@ -673,6 +700,7 @@ private:
     const so3spline_t & spline_;
     const biasspline_t & biaspline_;
     ::ceres::Manifold *rotationManifold_;
+    Eigen::Matrix<TScalar, 3, 3> sqrtInfo_;
 
     size_t numRotationControlPoints_;
     size_t numBiasControlPoints_;
@@ -699,7 +727,28 @@ public:
                         const Eigen::Matrix<TScalar,4,1>& imuNoiseSigmas,
                         const so3spline_t &spline, ::ceres::Manifold *rotationManifold):
         measurementTime_(measurementTime),measured_w_(measured_w),imuNoiseSigmas_(imuNoiseSigmas),
-        spline_(spline), rotationManifold_(rotationManifold) {}
+        spline_(spline), rotationManifold_(rotationManifold) {
+        computeSqrtInfo();
+    }
+
+    void computeSqrtInfo() {
+        double gyro_noise_density = imuNoiseSigmas_[2];
+        double imu_frequency = 200;
+        double sigma2 = gyro_noise_density * gyro_noise_density * imu_frequency;
+        Eigen::Matrix<TScalar, 3, 3> covariance;
+        covariance.setIdentity();
+        covariance(0, 0) = sigma2;
+        covariance(1, 1) = sigma2;
+        covariance(2, 2) = sigma2;
+        Eigen::Matrix<TScalar, 3, 3> information;
+        information = covariance.inverse().eval();
+        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
+        sqrtInfo_ = lltofinformation.matrixL().transpose();
+    }
+
+    Eigen::Matrix<TScalar,3,1> unwhitenError(const Eigen::Matrix<TScalar,3,1> &whitened_error) const {
+        return sqrtInfo_.inverse() * whitened_error;
+    }
 
     void setControlVertexRange(
             typename so3spline_t::SegmentConstIterator firstVertexIter,
@@ -728,20 +777,7 @@ public:
         Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template tail<3>();
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w_;
-
-        double gyro_noise_density = imuNoiseSigmas_[2];
-        double imu_frequency = 200;
-        double sigma2 = gyro_noise_density * gyro_noise_density * imu_frequency;
-        Eigen::Matrix<TScalar, 3, 3> covariance;
-        covariance.setIdentity();
-        covariance(0, 0) = sigma2;
-        covariance(1, 1) = sigma2;
-        covariance(2, 2) = sigma2;
-        Eigen::Matrix<TScalar, 3, 3> information;
-        information = covariance.inverse().eval();
-        Eigen::LLT<Eigen::Matrix<TScalar, 3, 3>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 3, 3> sqrtInfo = lltofinformation.matrixL().transpose();
-        res = sqrtInfo * res;
+        res = sqrtInfo_ * res;
         if(jacobians){
             int i = 0;
             int numControlVerticesR = numRotationControlPoints_;
@@ -765,7 +801,7 @@ public:
 
                     Eigen::Matrix<TScalar, 3, 4, Eigen::RowMajor> minusJac;
                     rotationManifold_->MinusJacobian(parameters[i], minusJac.data());
-                    jR2 = sqrtInfo * jacsOmega.template block<3,3>(0,3*k) * minusJac;
+                    jR2 = sqrtInfo_ * jacsOmega.template block<3,3>(0,3*k) * minusJac;
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder, "Last parameter should also be used when time offset is not considered!");
@@ -781,7 +817,7 @@ public:
                 Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                             jacobians[i]);
                 jB.template leftCols<3>().setZero();
-                jB.template rightCols<3>() = sqrtInfo;
+                jB.template rightCols<3>() = sqrtInfo_;
             }
             ++i;
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder + 1, "wrong i in gyrofactor ");
@@ -800,6 +836,7 @@ private:
     Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
     const so3spline_t & spline_;
     ::ceres::Manifold *rotationManifold_;
+    Eigen::Matrix<TScalar, 3, 3> sqrtInfo_;
 
     size_t numRotationControlPoints_;
     typename so3spline_t::SegmentConstIterator firstVertexItSO3_;
@@ -820,7 +857,34 @@ public:
 
     ImuBiasFactor(time_t bkm1time, time_t bktime, const Eigen::Matrix<TScalar,4,1>& imuNoiseSigmas,
                   const biasspline_t &bspline):
-        bkm1time_(bkm1time), bktime_(bktime), imuNoiseSigmas_(imuNoiseSigmas), biaspline_(bspline){}
+        bkm1time_(bkm1time), bktime_(bktime), imuNoiseSigmas_(imuNoiseSigmas), biaspline_(bspline) {
+        computeSqrtInfo();
+    }
+
+    void computeSqrtInfo() {
+        double acc_walk = imuNoiseSigmas_[1];
+        double gyro_walk = imuNoiseSigmas_[3];
+        double deltat = (bktime_ - bkm1time_) * 1e-9;
+        double acc_sigma2 = acc_walk * acc_walk * deltat;
+        double gyro_sigma2 = gyro_walk * gyro_walk * deltat;
+        Eigen::Matrix<TScalar, 6, 6> covariance;
+        covariance.setIdentity();
+        covariance(0, 0) = acc_sigma2;
+        covariance(1, 1) = acc_sigma2;
+        covariance(2, 2) = acc_sigma2;
+        covariance(3, 3) = gyro_sigma2;
+        covariance(4, 4) = gyro_sigma2;
+        covariance(5, 5) = gyro_sigma2;
+        Eigen::Matrix<TScalar, 6, 6> information;
+        information = covariance.inverse().eval();
+        Eigen::LLT<Eigen::Matrix<TScalar, 6, 6>> lltofinformation(information);
+        sqrtInfo_ = lltofinformation.matrixL().transpose();
+    }
+
+    Eigen::Matrix<TScalar,3,1> unwhitenError(const Eigen::Matrix<TScalar,3,1> &whitened_error) const {
+        return sqrtInfo_.inverse() * whitened_error;
+    }
+
     void setControlVertexRange(
             typename biasspline_t::SegmentConstIterator firstIterBkm1,
             typename biasspline_t::SegmentConstIterator lastIterBkm1,
@@ -850,25 +914,7 @@ public:
         Eigen::Matrix<TScalar,6,1> biask = evaluatorBk.eval();
         Eigen::Map<Eigen::Matrix<TScalar,6,1>> res(residuals);
         res = biask - biaskm1;
-
-        double acc_walk = imuNoiseSigmas_[1];
-        double gyro_walk = imuNoiseSigmas_[3];
-        double deltat = (bktime_ - bkm1time_) * 1e-9;
-        double acc_sigma2 = acc_walk * acc_walk * deltat;
-        double gyro_sigma2 = gyro_walk * gyro_walk * deltat;
-        Eigen::Matrix<TScalar, 6, 6> covariance;
-        covariance.setIdentity();
-        covariance(0, 0) = acc_sigma2;
-        covariance(1, 1) = acc_sigma2;
-        covariance(2, 2) = acc_sigma2;
-        covariance(3, 3) = gyro_sigma2;
-        covariance(4, 4) = gyro_sigma2;
-        covariance(5, 5) = gyro_sigma2;
-        Eigen::Matrix<TScalar, 6, 6> information;
-        information = covariance.inverse().eval();
-        Eigen::LLT<Eigen::Matrix<TScalar, 6, 6>> lltofinformation(information);
-        Eigen::Matrix<TScalar, 6, 6> sqrtInfo = lltofinformation.matrixL().transpose();
-        res = sqrtInfo * res;
+        res = sqrtInfo_ * res;
 
         if (jacobians) {
             int i = 0;
@@ -890,7 +936,7 @@ public:
                 if(jacobians[i]){
                     Eigen::Map<Eigen::Matrix<TScalar,6,6,Eigen::RowMajor>> jB2(
                                 jacobians[i]);
-                    jB2 = sqrtInfo * (-jacsB.template block<6,6>(0,6*k));
+                    jB2 = sqrtInfo_ * (-jacsB.template block<6,6>(0,6*k));
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder, "The number of parameter blocks for the first time should be the spline order!");
@@ -910,7 +956,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,6,6,Eigen::RowMajor>> jB2(
                                 jacobians[i]);
-                    jB2 += sqrtInfo * jacsBk.template block<6,6>(0,6*k);
+                    jB2 += sqrtInfo_ * jacsBk.template block<6,6>(0,6*k);
                 }
             }
         }
@@ -951,6 +997,7 @@ private:
     time_t bktime_;
     Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
     const biasspline_t & biaspline_;
+    Eigen::Matrix<TScalar, 6, 6> sqrtInfo_;
 
     typename biasspline_t::SegmentConstIterator firstIterBkm1_;
     typename biasspline_t::SegmentConstIterator lastIterBkm1_;

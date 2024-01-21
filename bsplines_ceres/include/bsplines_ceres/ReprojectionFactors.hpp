@@ -348,7 +348,25 @@ public:
       : measurementTime_(measurementTime), measured_z_(measured_z), sigmaz_(sigmaz),
         intrinsics_(intrinsics), distortionModel_(distortionModel),
         spline_(spline), euspline_(euspline),
-        rotationManifold_(rotationManifold), poseManifold_(poseManifold) {}
+        rotationManifold_(rotationManifold), poseManifold_(poseManifold) {
+    computeSqrtInfo();
+  }
+
+  void computeSqrtInfo() {
+    Eigen::Matrix<TScalar, 2, 2> covariance;
+    covariance(0, 0) = sigmaz_ * sigmaz_;
+    covariance(0, 1) = 0;
+    covariance(1, 0) = 0;
+    covariance(1, 1) = sigmaz_ * sigmaz_;
+    Eigen::Matrix<TScalar, 2, 2> information;
+    information = covariance.inverse();
+    Eigen::LLT<Eigen::Matrix<TScalar, 2, 2>> lltofinformation(information);
+    sqrtInfo_ = lltofinformation.matrixL().transpose();
+  }
+
+  Eigen::Matrix<TScalar,2,1> unwhitenError(const Eigen::Matrix<TScalar,2,1> &whitened_error) const {
+        return sqrtInfo_.inverse() * whitened_error;
+  }
 
   void setControlVertexRange(
       typename splineR_::SegmentConstIterator firstVertexIter,
@@ -439,16 +457,7 @@ public:
 
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
     res = predicted_z - measured_z_;
-    Eigen::Matrix<TScalar, 2, 2> covariance;
-    covariance(0, 0) = sigmaz_ * sigmaz_;
-    covariance(0, 1) = 0;
-    covariance(1, 0) = 0;
-    covariance(1, 1) = sigmaz_ * sigmaz_;
-    Eigen::Matrix<TScalar, 2, 2> information;
-    information = covariance.inverse().eval();
-    Eigen::LLT<Eigen::Matrix<TScalar, 2, 2>> lltofinformation(information);
-    Eigen::Matrix<TScalar, 2, 2> sqrtInfo = lltofinformation.matrixL().transpose();
-    res = sqrtInfo * res;
+    res = sqrtInfo_ * res;
     if (jacobians) {
       if (!isprojectionvalid_) {
         setJacobiansZero(jacobians);
@@ -467,7 +476,7 @@ public:
       }
       Eigen::Matrix<TScalar,3,1> omegaB = evaluatorR.evalAngularVelocityLocal();
       Eigen::Matrix<TScalar, 3, 3 * ISplineOrder> jacs;
-      Eigen::Matrix<TScalar, 2, 3> leftMultiplier = sqrtInfo * d_proj_d_p3d * (q_CB * q_WB.conjugate()).toRotationMatrix();
+      Eigen::Matrix<TScalar, 2, 3> leftMultiplier = sqrtInfo_ * d_proj_d_p3d * (q_CB * q_WB.conjugate()).toRotationMatrix();
       evaluatorR.evalJacobian(jacs);
       int k = 0;
       for (; i < firstRelevantIndexR + ISplineOrder; ++i, ++k) {
@@ -539,8 +548,8 @@ public:
       // p_CB, q_CB
       if(jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar,2,7,Eigen::RowMajor>> jCB(jacobians[i]);
-          jCB.template leftCols<3>() = sqrtInfo * d_proj_d_p3d;
-          jCB.template middleCols<3>(3) = sqrtInfo * d_proj_d_p3d * hamilton::skew(q_CB * q_BW * (-p_BX_W));
+          jCB.template leftCols<3>() = sqrtInfo_ * d_proj_d_p3d;
+          jCB.template middleCols<3>(3) = sqrtInfo_ * d_proj_d_p3d * hamilton::skew(q_CB * q_BW * (-p_BX_W));
           jCB.template col(6).setZero();
           Eigen::Matrix<TScalar, 6, 7, Eigen::RowMajor> minusJac;
           poseManifold_->MinusJacobian(parameters[i], minusJac.data());
@@ -669,6 +678,7 @@ public:
         jCB.col(j+3) = temp;
         q_CB_handle = ref_q_CB;
       }
+      jCB.col(6).setZero();
     }
   }
 
@@ -693,6 +703,7 @@ private:
   const Euspline_ &euspline_;
   ::ceres::Manifold *rotationManifold_;
   ::ceres::Manifold *poseManifold_;
+  Eigen::Matrix<TScalar, 2, 2> sqrtInfo_;
 
   mutable bool isprojectionvalid_; 
   mutable bool istimevalid_;

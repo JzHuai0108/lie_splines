@@ -552,7 +552,7 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
 
   AT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
                             firstRelevantControlVertexItT,tiT,
-                            splineR.getSplineOrder() + splineT.getSplineOrder() + 1);
+                            splineR.getSplineOrder() + splineT.getSplineOrder() + 2);
   std::vector<double *> vec;
   TestSplineSO3::SegmentIterator end = tiR;
   ++end;
@@ -789,13 +789,13 @@ void initUniformSpline(const std::vector<time_t> &t,
   time_t max_time = t[t.size() - 1] + spline_padding;
   std::cout << "Initializing uniform B splines..." << std::endl;
   auto tic = std::chrono::high_resolution_clock::now();
-  if (0) {
+  if (1) {
     bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
         splineR, min_time, max_time, t, qlist, numberOfSegments);
     bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
         splineT, min_time, max_time, t, rlist, numberOfSegments);
   } else {
-    const double lambda = 0.1;
+    const double lambda = 0.01;
     bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
         splineR, min_time, max_time, t, qlist, numberOfSegments, lambda);
     bsplines::BSplineFitter<TestSpline>::initUniformSpline(
@@ -813,17 +813,20 @@ void initNonUniformSpline(const std::vector<time_t> &vertextimes,std::vector<tim
     const std::vector<TestSpline::point_t,
               Eigen::aligned_allocator<TestSpline::point_t>>
       &rlist, TestSplineSO3 &splineR, TestSpline &splineT) {
+    for (size_t i = 1; i < starttoendValidKnots.size(); ++i) {
+      CHECK_LT(starttoendValidKnots[i - 1], starttoendValidKnots[i]);
+    }
     bsplines::DeltaFreeKnotGenerator<TestSplineSO3::TimePolicy> knotGeneratorR(MySplineOrder, starttoendValidKnots);
     bsplines::DeltaFreeKnotGenerator<TestSpline::TimePolicy> knotGeneratorT(MySplineOrder, starttoendValidKnots);
     std::cout << "Initializing nonuniform B splines..." << std::endl;
     auto tic = std::chrono::high_resolution_clock::now();
-    if (0) {
+    if (1) {
       bsplines::BSplineFitter<TestSplineSO3>::initSplineWithInterpolation(
           splineR, knotGeneratorR, vertextimes, qlist);
       bsplines::BSplineFitter<TestSpline>::initSplineWithInterpolation(
           splineT, knotGeneratorT, vertextimes, rlist);
     } else {
-      const double lambda = 0.1;
+      const double lambda = 0.01;
       bsplines::BSplineFitter<TestSplineSO3>::initSpline(
           splineR, knotGeneratorR, vertextimes, qlist, lambda);
       bsplines::BSplineFitter<TestSpline>::initSpline(
@@ -956,6 +959,8 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
     }
     int dupObs = 0;
     int uniqueObs = 0;
+    std::ofstream out0("reprojection_residuals0.txt", std::ios::out);
+    std::ofstream out1("reprojection_residuals1.txt", std::ios::out);
     for (size_t i = 0; i < vmap->validKeypoints().size(); ++i) {
       // i enumerates the frames of the left camera in the mono case, 
       // i enumerates the frames of the left and the right camera in the stereo case.
@@ -998,6 +1003,10 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
                                       intrinsics_left, distortionModel, T_CB_left, measurementTime,
                                       mz, sigmaz);
             uniqueObs++;
+            Eigen::Vector2d residual;
+            res.first->Evaluate(res.second.data(), residual.data(), NULL);
+            residual = res.first->unwhitenError(residual);
+            out0 << i << " " << j << " " << measurementTime << " " << residual.transpose() << " " << mz.transpose() << std::endl;
         } else {
             std::pair<ReprojectionT *, std::vector<double *>> res =
                 addReprojectionFactor(problem, splineR, splineT, sensorDelayBlock,
@@ -1005,9 +1014,15 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
                                       intrinsics_right, distortionModel, T_CB_right, measurementTime,
                                       mz, sigmaz);
             uniqueObs++;
+            Eigen::Vector2d residual;
+            res.first->Evaluate(res.second.data(), residual.data(), NULL);
+            residual = res.first->unwhitenError(residual);
+            out1 << i << " " << j << " " << measurementTime << " " << residual.transpose() << " " << mz.transpose() << std::endl;
         }
       }
     }
+    out0.close();
+    out1.close();
     std::cout << "Discard " << dupObs << " duplicate observations, keep "
               << uniqueObs << " unique observations." << std::endl;
 }
@@ -1022,6 +1037,7 @@ void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
     time_t min_time = std::max(splineR.getMinTime(), splineB.getMinTime());
     time_t max_time = std::min(splineR.getMaxTime(), splineB.getMaxTime());
 
+    std::ofstream out("accel_residuals.txt", std::ios::out);
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       spline_time_t measurementTime = imutimes[i];
       if (measurementTime <= min_time || measurementTime >= max_time) {
@@ -1031,7 +1047,12 @@ void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
           addAccelMeasurement(problem, splineR, splineT,splineB, imuNoiseSigmas,measurementTime, 
                               vmap->imuData()[i].a_, unitgravity,
                               rotmanifold, lossFunction);
+      Eigen::Vector3d residual;
+      res.first->Evaluate(res.second.data(), residual.data(), NULL);
+      residual = res.first->unwhitenError(residual);
+      out << measurementTime << " " << residual.transpose() << " " << vmap->imuData()[i].a_.transpose() << std::endl;
     }
+    out.close();
 }
 
 void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
@@ -1045,6 +1066,7 @@ void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
     time_t min_time = splineR.getMinTime();
     time_t max_time = splineR.getMaxTime();
 
+    std::ofstream out("accel_residuals.txt", std::ios::out);
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       spline_time_t measurementTime = imutimes[i];
       if (measurementTime <= min_time || measurementTime >= max_time) {
@@ -1054,7 +1076,12 @@ void addAccelFactors(std::shared_ptr<vio::VimapContainer> vmap,
           addAccelMeasurement(problem, splineR, splineT, babg, imuNoiseSigmas,measurementTime, 
                               vmap->imuData()[i].a_, unitgravity,
                               rotmanifold, lossFunction);
+      Eigen::Vector3d residual;
+      res.first->Evaluate(res.second.data(), residual.data(), NULL);
+      residual = res.first->unwhitenError(residual);
+      out << measurementTime << " " << residual.transpose() << " " << vmap->imuData()[i].a_.transpose() << std::endl;
     }
+    out.close();
 }
 
 
@@ -1066,14 +1093,21 @@ void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,
                      ::ceres::LossFunction *lossFunction){
     time_t min_time = std::max(splineR.getMinTime(), splineB.getMinTime());
     time_t max_time = std::min(splineR.getMaxTime(), splineB.getMaxTime());
+    std::ofstream out("gyro_residuals.txt", std::ios::out);
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       spline_time_t measurementTime = imutimes[i];
       if (measurementTime <= min_time || measurementTime >= max_time) {
         continue;
       }
       std::pair<GyroT *, std::vector<double *>> res_gyro =
-          addGyroMeasurement(problem,splineR,splineB, imuNoiseSigmas, measurementTime, vmap->imuData()[i].w_, rotmanifold, lossFunction);
+          addGyroMeasurement(problem,splineR,splineB, imuNoiseSigmas, measurementTime, 
+                             vmap->imuData()[i].w_, rotmanifold, lossFunction);
+      Eigen::Vector3d residual;
+      res_gyro.first->Evaluate(res_gyro.second.data(), residual.data(), NULL);
+      residual = res_gyro.first->unwhitenError(residual);
+      out << measurementTime << " " << residual.transpose() << " " << vmap->imuData()[i].w_.transpose() << std::endl;
     }
+    out.close();
 }
 
 void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,
@@ -1085,14 +1119,21 @@ void addGyroFactors(std::shared_ptr<vio::VimapContainer> vmap,
                      ::ceres::LossFunction *lossFunction){
     time_t min_time = splineR.getMinTime();
     time_t max_time = splineR.getMaxTime();
+    std::ofstream out("gyro_residuals.txt", std::ios::out);
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       spline_time_t measurementTime = imutimes[i];
       if (measurementTime <= min_time || measurementTime >= max_time) {
         continue;
       }
       std::pair<GyroConstBiasT *, std::vector<double *>> res_gyro =
-          addGyroMeasurement(problem, splineR, babg, imuNoiseSigmas, measurementTime, vmap->imuData()[i].w_, rotmanifold, lossFunction);
+          addGyroMeasurement(problem, splineR, babg, imuNoiseSigmas, measurementTime, 
+                             vmap->imuData()[i].w_, rotmanifold, lossFunction);
+      Eigen::Vector3d residual;
+      res_gyro.first->Evaluate(res_gyro.second.data(), residual.data(), NULL);
+      residual = res_gyro.first->unwhitenError(residual);
+      out << measurementTime << " " << residual.transpose() << " " << vmap->imuData()[i].w_.transpose() << std::endl;
     }
+    out.close();
 }
 
 
@@ -1217,21 +1258,23 @@ Eigen::Vector3d initGravityInWorld(
     return gaccum;
 }
 
-void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_name, std::vector<time_t> vertextimes, 
-                 TestSplineSO3 &splineR, TestSpline &splineT){
+void saveResults(TestSplineSO3 &splineR, TestSpline &splineT, std::string save_name){
     std::ofstream outcsv1;
     outcsv1.open(save_name, std::ios::out);
     if (!outcsv1) {
       std::cout << "Failed to open: " << save_name << std::endl;
     }
     outcsv1 << std::fixed;
-    const int64_t ns = 1000000000;
-    for (size_t i = 0; i < vmap->vertices().size(); ++i) {
-      auto evaluatorR = splineR.template getEvaluatorAt<0>(vertextimes[i]);
-      auto evaluatorT = splineT.template getEvaluatorAt<0>(vertextimes[i]);
+    int64_t ns = 1000000000;
+    int64_t dt = ns * 0.01;
+    time_t s = splineR.getMinTime();
+    time_t e = splineR.getMaxTime();
+    for (; s < e; s += dt) {
+      auto evaluatorR = splineR.template getEvaluatorAt<0>(s);
+      auto evaluatorT = splineT.template getEvaluatorAt<0>(s);
       TestSplineSO3::point_t R = evaluatorR.eval();
       TestSpline::point_t T = evaluatorT.eval();
-      outcsv1 << vertextimes[i] / ns  << "." << std::setw(9) << std::setfill('0') << vertextimes[i] % ns << " ";
+      outcsv1 << s / ns  << "." << std::setw(9) << std::setfill('0') << s % ns << " ";
       outcsv1 << std::fixed << std::setprecision(8) << T[0] << " " << T[1] << " " << T[2] 
               << " " << std::setprecision(10) << R[0] << " " << R[1]
               << " " << R[2] << " " << R[3];
@@ -1241,19 +1284,21 @@ void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_nam
 }
 
 
-void saveResults(std::shared_ptr<vio::VimapContainer> vmap, std::string save_name, 
-        std::vector<time_t> vertextimes, TestSplineBias &splinebabg) {
+void saveResults(TestSplineBias &splinebabg, std::string save_name) {
     std::ofstream outcsv1;
     outcsv1.open(save_name, std::ios::out);
     if (!outcsv1) {
       std::cout << "Failed to open: " << save_name << std::endl;
     }
     outcsv1 << std::fixed;
-    const int64_t ns = 1000000000;
-    for (size_t i = 0; i < vmap->vertices().size(); ++i) {
-      auto evaluator = splinebabg.template getEvaluatorAt<0>(vertextimes[i]);
+    int64_t ns = 1000000000;
+    int64_t dt = ns * 0.01;
+    time_t s = splinebabg.getMinTime();
+    time_t e = splinebabg.getMaxTime();
+    for (; s < e; s += dt) {
+      auto evaluator = splinebabg.template getEvaluatorAt<0>(s);
       TestSplineBias::point_t v = evaluator.eval();
-      outcsv1 << vertextimes[i] / ns  << "." << std::setw(9) << std::setfill('0') << vertextimes[i] % ns << " ";
+      outcsv1 << s / ns  << "." << std::setw(9) << std::setfill('0') << s % ns << " ";
       outcsv1 << std::fixed << std::setprecision(8) << v[0] << " " << v[1] << " " << v[2] 
               << " " << v[3] << " " << v[4] << " " << v[5];
       outcsv1 << std::endl;
@@ -1322,7 +1367,8 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
     std::nth_element(sortedFlows.begin(), sortedFlows.begin() + nth, sortedFlows.end());
     double threshold = sortedFlows[nth];
     starttoendValidKnots.reserve(vertextimes.size() * 2);
-    starttoendValidKnots.push_back(vertextimes[0] - spline_padding);
+    if (spline_padding)
+      starttoendValidKnots.push_back(vertextimes[0] - spline_padding);
     for(size_t i = 0; i < vertextimes.size() - 1; ++i){
         time_t currentTime = vertextimes[i];
         starttoendValidKnots.emplace_back(currentTime);
@@ -1340,7 +1386,8 @@ void adaptiveChooseKnots(std::shared_ptr<vio::VimapContainer> vmap, std::vector<
         }
     }
     starttoendValidKnots.emplace_back(vertextimes.back());
-    starttoendValidKnots.emplace_back(vertextimes.back() + spline_padding);
+    if (spline_padding)
+      starttoendValidKnots.emplace_back(vertextimes.back() + spline_padding);
     // check the min and max gaps
     std::vector<time_t> gaps;
     gaps.reserve(starttoendValidKnots.size());
@@ -1373,7 +1420,7 @@ class VisualOptimizer {
 
   double rotnoisesigma = 0.017;
   double transnoisesigma = 0.02;
-  spline_duration_t spline_padding = TestSplineSO3::TimePolicy::getOne() * 0.02;
+  spline_duration_t spline_padding = TestSplineSO3::TimePolicy::getOne() * 0.0;
   ::ceres::LossFunction *visual_loss = new ::ceres::CauchyLoss(1.0);
 
 public:
@@ -1463,8 +1510,7 @@ public:
                           T_CB_left, T_CB_right, sigmaz);
     std::cout << "Optimizing the problem..." << std::endl;
     optimize(problem, ::ceres::LinearSolverType::SPARSE_NORMAL_CHOLESKY, nullptr);
-
-    saveResults(vmap,save_name,vertextimes,splineR,splineT);
+    saveResults(splineR, splineT, save_name);
   }
 };
 
@@ -1475,12 +1521,15 @@ protected:
   std::string imuParamFile;
   int distortionModel;
 
+  bool fix_landmarks = true;
   double rotnoisesigma = 0.017;
   double transnoisesigma = 0.02;
   double extrinsic_rot_sigma = 0.05;
   double extrinsic_trans_sigma = 0.1;
-  spline_duration_t spline_padding = TestSplineSO3::TimePolicy::getOne() * 0.2;
+  spline_duration_t spline_padding = TestSplineSO3::TimePolicy::getOne() * 0.0;
   ::ceres::LossFunction *visual_loss = new ::ceres::CauchyLoss(1.0);  // memory managed by ceres
+  ::ceres::LossFunction *accel_loss = new ::ceres::HuberLoss(2.0);   // memory managed by ceres
+  ::ceres::LossFunction *gyro_loss = new ::ceres::HuberLoss(2.0);    // memory managed by ceres
   ::ceres::LinearSolverType linear_solver_type = ::ceres::LinearSolverType::SPARSE_NORMAL_CHOLESKY;
   ::ceres::ParameterBlockOrdering *ordering = nullptr; // memory managed by ceres
 
@@ -1539,6 +1588,10 @@ public:
 
   void setBiasKnotFrequency(int freq) {
     biasKnotFrequency = freq;
+  }
+
+  void setFixLandmarks(bool fix) {
+    fix_landmarks = fix;
   }
 
   void initializePoseSpline(std::shared_ptr<vio::VimapContainer> vmap,
@@ -1646,6 +1699,12 @@ public:
     if (visual_loss == nullptr) {
       visual_loss = new ::ceres::CauchyLoss(1.0);
     }
+    if (accel_loss == nullptr) {
+      accel_loss = new ::ceres::HuberLoss(2.0);
+    }
+    if (gyro_loss == nullptr) {
+      gyro_loss = new ::ceres::HuberLoss(2.0);
+    }
     if (ordering == nullptr)
       ordering = new ::ceres::ParameterBlockOrdering;
     std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
@@ -1680,7 +1739,7 @@ public:
     addParameterBlockOrdering(splineR, splineT, kSplineRGroupId, kSplineTGroupId, ordering);
     addBiasSplineBlocks(problem, splinebabg, false);
     addParameterBlockOrdering(splinebabg, kBiasGroupId, ordering);
-    addLandmarkBlocks(problem, landmarkParamBlocks, true);
+    addLandmarkBlocks(problem, landmarkParamBlocks, fix_landmarks);
     addParameterBlockOrdering(landmarkParamBlocks, kLandmarkGroupId, ordering);
     addSensorDelayBlock(problem, sensorDelayBlock, false);
     addParameterBlockOrdering(sensorDelayBlock, kCameraDelayGroupId, ordering);
@@ -1730,8 +1789,8 @@ public:
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       imutimes.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
     }
-    addAccelFactors(vmap,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, unitgravity, rotationManifold, nullptr);
-    addGyroFactors(vmap,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, nullptr);
+    addAccelFactors(vmap,imutimes,problem,splineR,splineT,splinebabg,imuNoiseSigmas, unitgravity, rotationManifold, accel_loss);
+    addGyroFactors(vmap,imutimes,problem,splineR,splinebabg,imuNoiseSigmas, rotationManifold, gyro_loss);
     addImuBiasFactors(problem,splinebabg,relativeBiasConstraintRate,imuNoiseSigmas);
 
     addCameraObservations(vmap,vertextimes,problem,splineR,splineT,sensorDelayBlock, simulatedCameraDelay, 
@@ -1746,9 +1805,9 @@ public:
     }
 
     std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
-    saveResults(vmap, fn_before, vertextimes,splineR,splineT);
+    saveResults(splineR, splineT, fn_before);
     std::string bias_before = save_name.substr(0, save_name.size() - 4) + "_babg_bef.txt";
-    saveResults(vmap, bias_before, vertextimes,splinebabg);
+    saveResults(splinebabg, bias_before);
     std::cout << "Optimizing problem..." << std::endl;
     if (use_custom_ordering)
       optimize(problem, linear_solver_type, ordering);
@@ -1765,10 +1824,12 @@ public:
     std::cout << "Initial gravity in world " << (init_unit_gravity * kGravityMag).transpose() << std::endl;
     std::cout << "Expected gravity in world " << (refunitgravity * kGravityMag).transpose() << std::endl;
     std::cout << "Refined gravity in world " << (unitgravity * kGravityMag).transpose() << std::endl;
-    saveResults(vmap,save_name,vertextimes,splineR,splineT);
+    saveResults(splineR, splineT, save_name);
     std::string bias_after = save_name.substr(0, save_name.size() - 4) + "_babg.txt";
-    saveResults(vmap, bias_after, vertextimes,splinebabg);
+    saveResults(splinebabg, bias_after);
     visual_loss = nullptr;
+    accel_loss = nullptr;
+    gyro_loss = nullptr;
     ordering = nullptr; // ordering is managed by problem
   }
 };
@@ -1799,6 +1860,12 @@ public:
     srand(47);
     if (visual_loss == nullptr) {
       visual_loss = new ::ceres::CauchyLoss(1.0);
+    }
+    if (accel_loss == nullptr) {
+      accel_loss = new ::ceres::HuberLoss(2.0);
+    }
+    if (gyro_loss == nullptr) {
+      gyro_loss = new ::ceres::HuberLoss(2.0);
     }
     if (ordering == nullptr)
       ordering = new ::ceres::ParameterBlockOrdering;
@@ -1831,7 +1898,7 @@ public:
     addParameterBlockOrdering(splineR, splineT, kSplineRGroupId, kSplineTGroupId, ordering);
     addBiasBlock(problem, babg, false);
     addParameterBlockOrdering(babg, kBiasGroupId, ordering);
-    addLandmarkBlocks(problem, landmarkParamBlocks, true);
+    addLandmarkBlocks(problem, landmarkParamBlocks, fix_landmarks);
     addParameterBlockOrdering(landmarkParamBlocks, kLandmarkGroupId, ordering);
     addSensorDelayBlock(problem, sensorDelayBlock, false);
     addParameterBlockOrdering(sensorDelayBlock, kCameraDelayGroupId, ordering);
@@ -1881,8 +1948,8 @@ public:
     for (size_t i = 0; i < vmap->imuData().size(); i++) {
       imutimes.push_back((int64_t)vmap->imuData()[i].sec_ * onesec + (int64_t)vmap->imuData()[i].nsec_);
     }
-    addAccelFactors(vmap,imutimes,problem,splineR,splineT,babg, imuNoiseSigmas, unitgravity, rotationManifold, nullptr);
-    addGyroFactors(vmap,imutimes,problem,splineR,babg, imuNoiseSigmas, rotationManifold, nullptr);
+    addAccelFactors(vmap,imutimes,problem,splineR,splineT,babg, imuNoiseSigmas, unitgravity, rotationManifold, accel_loss);
+    addGyroFactors(vmap,imutimes,problem,splineR,babg, imuNoiseSigmas, rotationManifold, gyro_loss);
     Eigen::Matrix<double, 6, 1> babg_sigmas;
     babg_sigmas.head<3>() = Eigen::Vector3d::Constant(0.01);
     babg_sigmas.tail<3>() = Eigen::Vector3d::Constant(0.001);
@@ -1903,7 +1970,7 @@ public:
     }
 
     std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
-    saveResults(vmap, fn_before, vertextimes,splineR,splineT);
+    saveResults(splineR, splineT, fn_before);
     std::cout << "Optimizing problem..." << std::endl;
     if (use_custom_ordering)
       optimize(problem, linear_solver_type, ordering);
@@ -1921,8 +1988,10 @@ public:
     std::cout << "Expected gravity in world " << (refunitgravity * kGravityMag).transpose() << std::endl;
     std::cout << "Refined gravity in world " << (unitgravity * kGravityMag).transpose() << std::endl;
     std::cout << "Estimated ba bg:" << babg.transpose() << std::endl;
-    saveResults(vmap,save_name,vertextimes,splineR,splineT);
+    saveResults(splineR, splineT, save_name);
     visual_loss = nullptr;
+    accel_loss = nullptr;
+    gyro_loss = nullptr;
     ordering = nullptr; // ordering is managed by problem
   }
 };
@@ -2009,7 +2078,6 @@ TEST(StereoInertialTestSuite, KalibrStereoEquidistConstBias) {
   optimizer.setExtrinsicNoise(0.03, 0.05);
   optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
   int poseKnotFrequency = 100;
-  initialCameraDelay = -0.05;
   optimizer.run(poseKnotFrequency, true, false, false);
   optimizer.run(poseKnotFrequency, false, false, false);
 }
@@ -2038,6 +2106,7 @@ TEST(StereoInertialTestSuite, TUMVI) {
   int distortionModel = 1;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   initialCameraDelay = 0.1;
+  optimizer.setFixLandmarks(false);
   optimizer.run(30, true, false, true);
   optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
   initialCameraDelay = 0.1;
@@ -2052,6 +2121,7 @@ TEST(StereoInertialTestSuite, EUROC) {
   int distortionModel = 0;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   initialCameraDelay = 0.1;
+  optimizer.setFixLandmarks(false);
   optimizer.run(10, true, false, true);
   optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
   initialCameraDelay = 0.05;
