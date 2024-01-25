@@ -40,10 +40,10 @@ public:
 
     AccelFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a,const Eigen::Matrix<TScalar,4,1>& imuNoiseSigmas,
                 const so3spline_t &spline, const rdspline_t &euspline,
-                const biasspline_t &bspline, ::ceres::Manifold *rotationManifold):
-        measurementTime_(measurementTime),measured_a(measured_a),
-        imuNoiseSigmas(imuNoiseSigmas), spline_(spline),euspline_(euspline),biaspline_(bspline),
-        rotationManifold_(rotationManifold) {}
+                const biasspline_t &bspline, ::ceres::Manifold *rotationManifold, TScalar gravity_mag):
+        measurementTime_(measurementTime),measured_a_(measured_a),
+        imuNoiseSigmas_(imuNoiseSigmas), spline_(spline),euspline_(euspline),biaspline_(bspline),
+        rotationManifold_(rotationManifold), gravity_mag_(gravity_mag) {}
 
     void setControlVertexRange(
             typename so3spline_t::SegmentConstIterator firstVertexIter,
@@ -52,13 +52,12 @@ public:
             typename rdspline_t::SegmentConstIterator lastVertexIterEu,
             typename biasspline_t::SegmentConstIterator firstVertexIterBias,
             typename biasspline_t::SegmentConstIterator lastVertexIterBias,
-        size_t id, size_t totalBlocks){
+            size_t totalBlocks) {
         firstVertexItSO3_ = firstVertexIter; firstVertexItEu_ = firstVertexIterEu;
         firstVertexItBias_ = firstVertexIterBias;
         numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
         numTranslationControlPoints_ = std::distance(firstVertexIterEu, lastVertexIterEu) + 1;
         numBiasControlPoints_ = std::distance(firstVertexIterBias,lastVertexIterBias) + 1;
-        id_ = id;
         totalParamBlocks_ = totalBlocks;
     }
 
@@ -77,6 +76,7 @@ public:
         auto evaluatorR = spline_.template getEvaluatorAt<2>(clampedTime,parameters,firstVertexItSO3_,numRotationControlPoints_);
         auto evaluatorT = euspline_.template getEvaluatorAt<3>(clampedTime,parameters+numRotationControlPoints_,firstVertexItEu_,numTranslationControlPoints_);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(clampedTime,parameters+numRotationControlPoints_+numTranslationControlPoints_,firstVertexItBias_,numBiasControlPoints_);
+        Eigen::Map<const Eigen::Matrix<TScalar,3,1>> unitgW(parameters[totalParamBlocks_-1]);
         typename biasspline_t::point_t bias = evaluatorB.eval();
         Eigen::Matrix<TScalar,3,1> accbias = bias.template head<3>();
         typename so3spline_t::point_t R = evaluatorR.eval();
@@ -85,12 +85,11 @@ public:
         Eigen::Matrix3d R_WB = q.toRotationMatrix();
 
         Eigen::Map<Eigen::Vector3d> res(residuals);
-        constexpr double G_constant = 9.80665;
-        Eigen::Matrix<TScalar,3,1> g(0,0,-G_constant);
-        Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - g) + accbias;
-        res = predicted_a - measured_a;
+        Eigen::Matrix<TScalar,3,1> gW = gravity_mag_ * unitgW;
+        Eigen::Matrix<TScalar,3,1> predicted_a = R_WB.transpose()*(a_wb - gW) + accbias;
+        res = predicted_a - measured_a_;
 
-        double acc_noise_density = imuNoiseSigmas[0];
+        double acc_noise_density = imuNoiseSigmas_[0];
         double imu_frequency = 200;
         double sigma2 = acc_noise_density * acc_noise_density * imu_frequency; // discrete noise covariance.
         Eigen::Matrix<TScalar, 3, 3> covariance;
@@ -121,7 +120,7 @@ public:
 
             Eigen::Matrix<TScalar,3,3*ISplineOrder> jacs;
             evaluatorR.evalJacobian(jacs);
-            Eigen::Matrix<TScalar,3,1> acc_tmp = a_wb - g;
+            Eigen::Matrix<TScalar,3,1> acc_tmp = a_wb - gW;
             Eigen::Matrix3d skewacc = sm::kinematics::crossMx(acc_tmp);
             Eigen::Matrix<TScalar,3,3> da_dtheta_wb = R_WB.transpose()*skewacc;
             int k = 0;
@@ -190,6 +189,13 @@ public:
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2 + BiasSplineOrder, "Inconsistent number of parameters!");
+
+            // gravity direction
+            if (jacobians[i]) {
+                Eigen::Map<Eigen::Matrix<TScalar, 3, 3, Eigen::RowMajor>> jG(
+                            jacobians[i]);
+                jG = - sqrtInfo * R_WB.transpose() * gravity_mag_; // ambient space Jacobian.
+            }
         }
         return true;
     }
@@ -236,7 +242,7 @@ public:
                 }
             }
         }
-        for (size_t i = numRotationControlPoints_ + numTranslationControlPoints_; i < totalParamBlocks_; ++i) {
+        for (size_t i = numRotationControlPoints_ + numTranslationControlPoints_; i < totalParamBlocks_ - 1; ++i) {
             if (jacobians[i]) {
                 Eigen::Map<Eigen::Matrix<TScalar, 3, 6, Eigen::RowMajor>> jB(
                             jacobians[i]);
@@ -254,21 +260,39 @@ public:
                 }
             }
         }
+        if (jacobians[totalParamBlocks_ - 1]) {
+            Eigen::Map<Eigen::Matrix<TScalar, 3, 3, Eigen::RowMajor>> jG(
+                        jacobians[totalParamBlocks_ - 1]);
+            Eigen::Matrix<TScalar, 3, 1> delta;
+            delta.setZero();
+            for (size_t j = 0; j < 3; ++j) {
+                delta[j] = 1e-5;
+                Eigen::Map<Eigen::Matrix<TScalar, 3, 1>> gblock(parameters[totalParamBlocks_ - 1]);
+                Eigen::Matrix<TScalar, 3, 1> oldg = gblock;
+                gblock += delta;
+                Evaluate(parameters, residuals1.data(), nullptr);
+                jG.col(j) = (residuals1 - residuals0) / 1e-5;
+                delta[j] = 0;
+                gblock = oldg;
+            }
+        }
     }
 
     Eigen::Matrix<TScalar, 3, 1> measurement() const {
-        return measured_a;
+        return measured_a_;
     }
 
 private:
     time_t measurementTime_;
-    Eigen::Matrix<TScalar,3,1> measured_a;
+    Eigen::Matrix<TScalar,3,1> measured_a_;
     // accel noise density, accel random walk, gyro noise density, gyro random walk in metric units.
-    Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas;
+    Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
     const so3spline_t & spline_;
     const rdspline_t & euspline_;
     const biasspline_t & biaspline_;
     ::ceres::Manifold *rotationManifold_;
+    TScalar gravity_mag_;
+
     size_t numRotationControlPoints_;
     size_t numTranslationControlPoints_;
     size_t numBiasControlPoints_;
@@ -281,7 +305,6 @@ private:
 
     typename biasspline_t::SegmentConstIterator firstVertexItBias_;
 
-    size_t id_;
     size_t totalParamBlocks_;
 };
 
@@ -302,19 +325,18 @@ public:
     GyroFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_w,const Eigen::Matrix<TScalar,4,1>& imuNoiseSigmas,
                const so3spline_t &spline,
                const biasspline_t &splineb, ::ceres::Manifold *rotationManifold):
-        measurementTime_(measurementTime),measured_w(measured_w),imuNoiseSigmas(imuNoiseSigmas), 
+        measurementTime_(measurementTime),measured_w_(measured_w),imuNoiseSigmas_(imuNoiseSigmas),
         spline_(spline),biaspline_(splineb), rotationManifold_(rotationManifold) {}
     void setControlVertexRange(
             typename so3spline_t::SegmentConstIterator firstVertexIter,
             typename so3spline_t::SegmentConstIterator lastVertexIter,
             typename biasspline_t::SegmentConstIterator firstVertexIterB,
             typename biasspline_t::SegmentConstIterator lastVertexIterB,
-        size_t id, size_t totalBlocks){
+            size_t totalBlocks) {
         firstVertexItSO3_ = firstVertexIter;
         firstVertexItBias_ = firstVertexIterB;
         numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
         numBiasControlPoints_ = std::distance(firstVertexIterB, lastVertexIterB) + 1;
-        id_ = id;
         totalParamBlocks_ = totalBlocks;
     }
 
@@ -337,9 +359,9 @@ public:
 
         Eigen::Matrix<TScalar,3,1> predicted_w = w_body + gyro_bias.template tail<3>();
         Eigen::Map<Eigen::Vector3d> res(residuals);
-        res = predicted_w - measured_w;
+        res = predicted_w - measured_w_;
 
-        double gyro_noise_density = imuNoiseSigmas[2];
+        double gyro_noise_density = imuNoiseSigmas_[2];
         double imu_frequency = 200;
         double sigma2 = gyro_noise_density * gyro_noise_density * imu_frequency;
         Eigen::Matrix<TScalar, 3, 3> covariance;
@@ -448,15 +470,15 @@ public:
     }
 
     Eigen::Matrix<TScalar, 3, 1> measurement() const {
-        return measured_w;
+        return measured_w_;
     }
 
 
 private:
     time_t measurementTime_;
-    Eigen::Matrix<TScalar,3,1> measured_w;
+    Eigen::Matrix<TScalar,3,1> measured_w_;
     // accel noise density, accel random walk, gyro noise density, gyro random walk in metric units.
-    Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas;
+    Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
     const so3spline_t & spline_;
     const biasspline_t & biaspline_;
     ::ceres::Manifold *rotationManifold_;
@@ -465,7 +487,6 @@ private:
     size_t numBiasControlPoints_;
     typename so3spline_t::SegmentConstIterator firstVertexItSO3_;
     typename biasspline_t::SegmentConstIterator firstVertexItBias_;
-    size_t id_;
     size_t totalParamBlocks_;
 };
 
@@ -483,7 +504,7 @@ public:
 
     ImuBiasFactor(time_t bkm1time, time_t bktime, const Eigen::Matrix<TScalar,4,1>& imuNoiseSigmas,
                   const biasspline_t &bspline):
-        bkm1time_(bkm1time), bktime_(bktime), imuNoiseSigmas(imuNoiseSigmas), biaspline_(bspline){}
+        bkm1time_(bkm1time), bktime_(bktime), imuNoiseSigmas_(imuNoiseSigmas), biaspline_(bspline){}
     void setControlVertexRange(
             typename biasspline_t::SegmentConstIterator firstIterBkm1,
             typename biasspline_t::SegmentConstIterator lastIterBkm1,
@@ -514,8 +535,8 @@ public:
         Eigen::Map<Eigen::Matrix<TScalar,6,1>> res(residuals);
         res = biask - biaskm1;
 
-        double acc_walk = imuNoiseSigmas[1];
-        double gyro_walk = imuNoiseSigmas[3];
+        double acc_walk = imuNoiseSigmas_[1];
+        double gyro_walk = imuNoiseSigmas_[3];
         double deltat = (bktime_ - bkm1time_) * 1e-9;
         double acc_sigma2 = acc_walk * acc_walk * deltat;
         double gyro_sigma2 = gyro_walk * gyro_walk * deltat;
@@ -612,7 +633,7 @@ public:
 private:
     time_t bkm1time_;
     time_t bktime_;
-    Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas;
+    Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
     const biasspline_t & biaspline_;
 
     typename biasspline_t::SegmentConstIterator firstIterBkm1_;

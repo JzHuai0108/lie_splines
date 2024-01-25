@@ -60,10 +60,17 @@ public:
              const std::vector<time_t> &times,
              const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points, double lambda,
              FittingBackend fittingBackend = FittingBackend::DEFAULT);
+
+  /**
+   * @brief initSplineWithInterpolation initialize a B spline by assigning control vertices the interpolated points.
+   * These control vertices will result in large velocities and accelerations in the BSpline,
+   * and may lead to non-convergence of an optimization problem on the splines.
+   */
   static void
   initSplineWithInterpolation(TSpline &spline, KnotGenerator<time_t> &knotGenerator,
              const std::vector<time_t> &times,
              const std::vector<point_t, Eigen::aligned_allocator<point_t>> &points);
+  
   /**
    * @brief initUniformSpline
    * @param spline the spline to be initialized
@@ -89,6 +96,8 @@ public:
   /**
    * @brief initUniformSplineWithInterpolation initialize a uniform B spline by
    *  assigning control vertices the interpolated points.
+   *  These control vertices will result in large velocities and accelerations in the BSpline,
+   *  and may lead to non-convergence of an optimization problem on the splines.
    * @param spline
    * @param minT min valid time of the spline
    * @param maxT max valid time of the spline

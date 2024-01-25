@@ -1,0 +1,29 @@
+  T_i_b:
+  - - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+  - - 0.0
+    - 1.0
+    - 0.0
+    - 0.0
+  - - 0.0
+    - 0.0
+    - 1.0
+    - 0.0
+  - - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+  accelerometer_noise_density: 0.002
+  accelerometer_random_walk: 0.003
+  gyroscope_noise_density: 0.00016968
+  gyroscope_random_walk: 1.9393e-05
+  model: calibrated
+  rostopic: /imu0
+  time_offset: 0.0
+  update_rate: 200.0
+  gravity_in_target: [0.0, 8.8, -4.4]
+  initial_gyro_bias: [0.0, 0.0, 0.0]
+  initial_accelerometer_bias: [0.0, 0.0, 0.0]
+

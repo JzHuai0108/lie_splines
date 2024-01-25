@@ -346,7 +346,7 @@ public:
                      ::ceres::Manifold *rotationManifold, 
                      ::ceres::Manifold *poseManifold)
       : measurementTime_(measurementTime), measured_z_(measured_z), sigmaz_(sigmaz),
-        intrinsics(intrinsics), distortionModel(distortionModel), 
+        intrinsics_(intrinsics), distortionModel_(distortionModel),
         spline_(spline), euspline_(euspline),
         rotationManifold_(rotationManifold), poseManifold_(poseManifold) {}
 
@@ -390,6 +390,11 @@ public:
       Eigen::Map<Eigen::Matrix<TScalar,2,3,Eigen::RowMajor>> jp(jacobians[i]);
       jp.setZero();
     }
+    i++;
+    if (jacobians[i]) {
+      Eigen::Map<Eigen::Matrix<TScalar,2,7,Eigen::RowMajor>> jCB(jacobians[i]);
+      jCB.setZero();
+    }
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
@@ -420,16 +425,16 @@ public:
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
     isprojectionvalid_ = false;
-    if(distortionModel == 0) {
+    if(distortionModel_ == 0) {
         using RTCamera = RadialTangentialCamera<TScalar>;
-        RTCamera rtcam(intrinsics);
+        RTCamera rtcam(intrinsics_);
         isprojectionvalid_ = rtcam.project(p, predicted_z, &d_proj_d_p3d);
-    } else if(distortionModel == 1) {
+    } else if(distortionModel_ == 1) {
         using KB4 = KannalaBrandtCamera4<TScalar>;
-        KB4 kb4(intrinsics);
+        KB4 kb4(intrinsics_);
         isprojectionvalid_ = kb4.project(p,predicted_z, &d_proj_d_p3d);
     } else {
-        std::cerr << "Unknown distortion model " << distortionModel << std::endl;
+        std::cerr << "Unknown distortion model " << distortionModel_ << std::endl;
     }
 
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
@@ -681,11 +686,9 @@ private:
   typename Euspline_::SegmentConstIterator
       firstVertexItEu_;
   // fx, fy, cx, cy, k1, k2, k3(p1), k4(p2)
-  Eigen::Matrix<TScalar, 8, 1> intrinsics;
-  int distortionModel = 0; // 0 radial-tangential; 1 kannala-brandt8
+  Eigen::Matrix<TScalar, 8, 1> intrinsics_;
+  int distortionModel_; // 0 radial-tangential; 1 kannala-brandt8
 
-  Eigen::Matrix<TScalar, 3, 3> R_CB; // rotation of body frame in camera frame
-  Eigen::Matrix<TScalar, 3, 1> p_CB; // translation of body frame in camera frame
   const splineR_ &spline_;
   const Euspline_ &euspline_;
   ::ceres::Manifold *rotationManifold_;
