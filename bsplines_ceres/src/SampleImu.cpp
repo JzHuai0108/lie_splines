@@ -6,6 +6,7 @@
  * IMU data layout: timestamp(ns) ax ay az wx wy wz
  */
 #include <bsplines/BSplineFitter.hpp>
+#include <bsplines/hamilton_quaternion.h>
 #include <bsplines_ceres/ImuFactors.hpp>
 #include <gtest/gtest.h>
 #include <sm/eigen/NumericalDiff.hpp>
@@ -88,6 +89,7 @@ int main(int argc, char **argv) {
     time_t min_time = times[0] - buffer;
     time_t max_time = times[times.size()-1] + buffer;
 
+    hamilton::ensureCloseQuaternions(Rdata);
     bsplines::BSplineFitter<TestSplineSO3>::initUniformSpline(
         splineR, min_time, max_time, times, Rdata, numberOfSegments, 0.1,bsplines::FittingBackend::DENSE);
     bsplines::BSplineFitter<TestSpline>::initUniformSpline(

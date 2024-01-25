@@ -30,7 +30,8 @@
 
 namespace {
 typedef bsplines::NsecTimePolicy::duration_t spline_duration_t;
-// The buffer should be larger than the expected camera delay.
+// The buffer should be larger than the difference between the initial camera delay and the true camera delay.
+// The larger the buffer, the more memory the Jacobians will take.
 spline_duration_t buffer = bsplines::NsecTimePolicy::getOne() * 0.25;
 // Note kalibr timeoffset-padding is 3e-2 s by default.
 double initialCameraDelay = 0.05;
@@ -38,6 +39,7 @@ double simulatedCameraDelay = -0.1;
 
 double sigmaz = 1.0;
 double kGravityMag = 9.80665;
+bool kinit_with_linear_interp = true; // linear interpolation for initialization will take less time than rigorous initialization with regularization.
 constexpr int MySplineOrder = 6;
 constexpr int MyBiasSplineOrder = 4;
 
@@ -789,7 +791,7 @@ void initUniformSpline(const std::vector<time_t> &t,
   time_t max_time = t[t.size() - 1] + spline_padding;
   std::cout << "Initializing uniform B splines..." << std::endl;
   auto tic = std::chrono::high_resolution_clock::now();
-  if (1) {
+  if (kinit_with_linear_interp) {
     bsplines::BSplineFitter<TestSplineSO3>::initUniformSplineWithInterpolation(
         splineR, min_time, max_time, t, qlist, numberOfSegments);
     bsplines::BSplineFitter<TestSpline>::initUniformSplineWithInterpolation(
@@ -820,7 +822,7 @@ void initNonUniformSpline(const std::vector<time_t> &vertextimes,std::vector<tim
     bsplines::DeltaFreeKnotGenerator<TestSpline::TimePolicy> knotGeneratorT(MySplineOrder, starttoendValidKnots);
     std::cout << "Initializing nonuniform B splines..." << std::endl;
     auto tic = std::chrono::high_resolution_clock::now();
-    if (1) {
+    if (kinit_with_linear_interp) {
       bsplines::BSplineFitter<TestSplineSO3>::initSplineWithInterpolation(
           splineR, knotGeneratorR, vertextimes, qlist);
       bsplines::BSplineFitter<TestSpline>::initSplineWithInterpolation(
@@ -1435,7 +1437,7 @@ public:
   void run(int poseKnotFrequency, bool uniform, bool autodiff) {
     std::cout << "vimapFolder: " << vimapFolder << "\ncameraParamFile: " << cameraParamFile
               << ", distortionModel " << distortionModel
-              << "\nposeKnotFrequency " << poseKnotFrequency
+              << "\nposeKnotFrequency " << poseKnotFrequency << ", pose spline order " << MySplineOrder
               << ", uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
     srand(47);
     std::shared_ptr<vio::VimapContainer> vmap(new vio::VimapContainer());
@@ -1447,6 +1449,7 @@ public:
     std::vector<TestSpline::point_t,
                 Eigen::aligned_allocator<TestSpline::point_t>> rlist;
     getInitialNoisyPoses(vmap,qlist,rlist, rotnoisesigma, transnoisesigma);
+    hamilton::ensureCloseQuaternion(qlist);
     TestSplineSO3 splineR;
     TestSpline splineT;
 
@@ -1693,7 +1696,8 @@ public:
     std::cout << "vimapFolder " << vimapFolder << "\n";
     std::cout << "CameraParamFile" << cameraParamFile << "\n";
     std::cout << "ImuParamFile" << imuParamFile << "\n";
-    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency " << poseKnotFrequency << "\n";
+    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency "
+              << poseKnotFrequency << ", pose spline order " << MySplineOrder << "\n";
     std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
     srand(47);
     if (visual_loss == nullptr) {
@@ -1715,6 +1719,7 @@ public:
     std::vector<TestSpline::point_t,
                 Eigen::aligned_allocator<TestSpline::point_t>> rlist;
     getInitialNoisyPoses(vmap, qlist, rlist, rotnoisesigma, transnoisesigma);
+    hamilton::ensureCloseQuaternion(qlist);
 
     TestSplineSO3 splineR;
     TestSpline splineT;
@@ -1855,7 +1860,8 @@ public:
     std::cout << "vimapFolder " << vimapFolder << "\n";
     std::cout << "CameraParamFile" << cameraParamFile << "\n";
     std::cout << "ImuParamFile" << imuParamFile << "\n";
-    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency " << poseKnotFrequency << "\n";
+    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency " << poseKnotFrequency;
+    std::cout << ", pose spline order " << MySplineOrder << "\n";
     std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
     srand(47);
     if (visual_loss == nullptr) {
@@ -1877,10 +1883,20 @@ public:
     std::vector<TestSpline::point_t,
                 Eigen::aligned_allocator<TestSpline::point_t>> rlist;
     getInitialNoisyPoses(vmap, qlist, rlist, rotnoisesigma, transnoisesigma);
+    hamilton::ensureCloseQuaternion(qlist);
 
     TestSplineSO3 splineR;
     TestSpline splineT;
     initializePoseSpline(vmap, vertextimes, qlist, rlist, poseKnotFrequency, uniform, splineR, splineT);
+    std::string save_name;
+    if (uniform) {
+      save_name = base_name(vimapFolder) + "_inertial_uniform_cb.txt";
+    } else {
+      save_name = base_name(vimapFolder) + "_inertial_nonuniform_cb.txt";
+    }
+    std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
+    saveResults(splineR, splineT, fn_before);
+    std::cout << "Saved initial pose spline to " << fn_before << std::endl;
 
     Eigen::Matrix<double, 6, 1> babg = Eigen::Matrix<double, 6, 1>::Zero();
 
@@ -1962,15 +1978,7 @@ public:
                           rotationManifold, poseManifold, visual_loss,
                           landmarkParamBlocks,intrinsics_left,intrinsics_right, distortionModel,
                           T_CB_left, T_CB_right, sigmaz);
-    std::string save_name;
-    if (uniform) {
-      save_name = base_name(vimapFolder) + "_inertial_uniform_cb.txt";
-    } else {
-      save_name = base_name(vimapFolder) + "_inertial_nonuniform_cb.txt";
-    }
 
-    std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
-    saveResults(splineR, splineT, fn_before);
     std::cout << "Optimizing problem..." << std::endl;
     if (use_custom_ordering)
       optimize(problem, linear_solver_type, ordering);
@@ -2025,7 +2033,6 @@ TEST(StereoInertialTestSuite, EurocCalibMono) {
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_mono/imu.txt";
   int distortionModel = 1;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
-  initialCameraDelay = -0.05;
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
   optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
@@ -2052,10 +2059,10 @@ TEST(StereoInertialTestSuite, EurocCalibStereo) {
   optimizer.run(poseKnotFrequency, false, false, false);
 }
 
-TEST(StereoInertialTestSuite, KalibrStereoEquidist2) {
-  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2";
-  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/cameras.txt";
-  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/imu.txt";
+TEST(StereoInertialTestSuite, KalibrStereoEquidist) {
+  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist";
+  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/cameras.txt";
+  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/imu.txt";
   int distortionModel = 1;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
@@ -2069,9 +2076,9 @@ TEST(StereoInertialTestSuite, KalibrStereoEquidist2) {
 }
 
 TEST(StereoInertialTestSuite, KalibrStereoEquidistConstBias) {
-  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2";
-  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/cameras.txt";
-  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist2/imu.txt";
+  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist";
+  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/cameras.txt";
+  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/imu.txt";
   int distortionModel = 1;
   VisualInertialOptimizerConstBias optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
@@ -2089,7 +2096,6 @@ TEST(StereoInertialTestSuite, KalibrStereoRadtan) {
   int distortionModel = 0;
   int poseKnotFrequency = 100;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
-  initialCameraDelay = -0.05;
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
   optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
@@ -2105,11 +2111,9 @@ TEST(StereoInertialTestSuite, TUMVI) {
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1/tum_vi_imu.txt";
   int distortionModel = 1;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
-  initialCameraDelay = 0.1;
   optimizer.setFixLandmarks(false);
   optimizer.run(30, true, false, true);
   optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
-  initialCameraDelay = 0.1;
   optimizer.run(30, false, false, true);
 }
 
@@ -2120,10 +2124,8 @@ TEST(StereoInertialTestSuite, EUROC) {
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01/euroc_imu.txt";
   int distortionModel = 0;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
-  initialCameraDelay = 0.1;
   optimizer.setFixLandmarks(false);
   optimizer.run(10, true, false, true);
   optimizer.setVisualLoss(new ::ceres::CauchyLoss(1.0));
-  initialCameraDelay = 0.05;
   optimizer.run(10, false, false, true);
 }

@@ -49,6 +49,7 @@ if(CATKIN_ENABLE_TESTING)
     test/EuclideanBSplineCeresTests.cpp
     test/SO3BSplineCeresTests.cpp
     test/ReprojectionErrorTests.cpp
+    test/QuaternionAlgebra.cpp
     test/test_main.cpp
     test/DensifyPosesTests.cpp
   )

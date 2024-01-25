@@ -193,7 +193,7 @@ void _CLASS::initSplineWithInterpolation(
   typename std::vector<time_t>::const_iterator timeIt = times.begin();
   auto secondIt = it; ++secondIt;
   const int splineOrder = spline.getSplineOrder();
-  duration_t preambleTime = (secondIt->getTime() - it->getTime()) * (splineOrder - 1);
+  duration_t preambleTime = (secondIt->getTime() - it->getTime()) * (splineOrder * 0.5);
 
   for (; it != itEnd; ++it) {
     time_t t = it->getTime() + preambleTime;

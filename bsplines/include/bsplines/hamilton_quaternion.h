@@ -2,7 +2,9 @@
 #define HAMILTON_QUATERNION_H
 
 #include <Eigen/Geometry>
+#include <Eigen/StdVector>
 #include <sm/assert_macros.hpp>
+#include <vector>
 #include <stdexcept>
 
 
@@ -556,6 +558,15 @@ Dx_exp_x(const Eigen::MatrixBase<Derived> &omega) {
   J(3, 1) = -c20 * omega[1];
   J(3, 2) = -c20 * omega[2];
   return J;
+}
+
+template <typename T>
+void ensureCloseQuaternion(std::vector<Eigen::Matrix<T, 4, 1>, Eigen::aligned_allocator<Eigen::Matrix<T, 4, 1>>> &qlist) {
+  for (size_t i = 1; i < qlist.size(); ++i) {
+    if ((qlist[i] - qlist[i-1]).squaredNorm() > (qlist[i] + qlist[i-1]).squaredNorm()) {
+      qlist[i] = -qlist[i];
+    }
+  }
 }
 
 } // namespace hamilton
