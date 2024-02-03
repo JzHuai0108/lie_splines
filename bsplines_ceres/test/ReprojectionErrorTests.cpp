@@ -1161,7 +1161,7 @@ void addImuBiasFactors(ceres::Problem &problem,TestSplineBias &splineB, double r
 void addBiasPriorFactor(ceres::Problem &problem, const Eigen::Matrix<double, 6, 1> &prior_babg, 
                         const Eigen::Matrix<double, 6, 1> &babg_sigma,
                         Eigen::Matrix<double, 6, 1> &babg) {
-  ceres::CostFunction *cost_function = new ceres::RnPrior(prior_babg, babg_sigma);
+  ::ceres::CostFunction *cost_function = new ceres::RnPrior<6>(prior_babg, babg_sigma);
   problem.AddResidualBlock(cost_function, NULL, babg.data());
 }
 

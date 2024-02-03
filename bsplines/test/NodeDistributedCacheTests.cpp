@@ -24,6 +24,10 @@ struct TestValue {
 
   TestValue(const TestValue &v) : i(v.i) {}
 
+  // to silence the warning: implicitly-declared ‘TestValue& TestValue::operator=(const TestValue&)’ is deprecated.
+  // per https://github.com/tsduck/tsduck/issues/205
+  TestValue& operator=(const TestValue& other) = default;
+
   ~TestValue() {}
 };
 
