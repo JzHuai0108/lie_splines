@@ -29,10 +29,16 @@ cs_add_library(${PROJECT_NAME}
   src/utils.cpp
 )
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../sparse_block_matrix/cmake")
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake"
+     "${CMAKE_CURRENT_SOURCE_DIR}/../sparse_block_matrix/cmake")
+
+find_package(Eigen3 REQUIRED)
+find_package(Glog REQUIRED)
 find_package(SUITESPARSE REQUIRED)
-target_link_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS})
-target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES})
+find_package(Ceres 2.0 REQUIRED)
+
+target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS} ${EIGEN3_INCLUDE_DIR} ${CERES_LIBRARY_DIRS})
+target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES} ${GLOG_LIBRARY} ${CERES_LIBRARIES})
 
 cs_add_executable(sample_imu
   src/SampleImu.cpp)
@@ -54,7 +60,7 @@ if(CATKIN_ENABLE_TESTING)
     test/DensifyPosesTests.cpp
   )
   if(TARGET ${PROJECT_NAME}_tests)
-    target_link_libraries(${PROJECT_NAME}_tests ${PROJECT_NAME} glog)
+    target_link_libraries(${PROJECT_NAME}_tests ${PROJECT_NAME} ${GLOG_LIBRARY})
   endif()
 endif()
 cs_install()

@@ -5,9 +5,3 @@
     local-name: schweizer_messer
     uri: https://github.com/JzHuai0108/schweizer_messer.git
     version: master
- - git:
-    local-name: eigen_catkin
-    uri: https://github.com/ethz-asl/eigen_catkin.git
-- git:
-    local-name: ceres_catkin
-    uri: https://bitbucket.org/JzHuai0108/ceres_catkin.git

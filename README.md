@@ -52,7 +52,21 @@ For such cases, we may use a DynamicAutoDiffCostFunction.
 ### Dependencies
 
 ```
-sudo apt-get install libgoogle-glog-dev libeigen3-dev libsuitesparse-dev
+sudo apt-get install libgoogle-glog-dev libgflags-dev libeigen3-dev libsuitesparse-dev
+```
+
+### ceres solver
+```
+cd /home/$USER/Documents/slam_src
+git clone --recursive https://github.com/ceres-solver/ceres-solver.git
+cd ceres-solver
+git checkout 2.1.0
+mkdir -p build && cd build
+cmake .. -DCMAKE_INSTALL_PREFIX=/home/$USER/Documents/slam_devel -DBUILD_SHARED_LIBS=ON \
+    -DCMAKE_BUILD_TYPE:STRING=Release -DBUILD_EXAMPLES:BOOL=OFF -DBUILD_TESTING:BOOL=OFF \
+    -DGLOG_INCLUDE_DIR_HINTS=/usr/include -DGLOG_LIBRARY_DIR_HINTS=/usr/lib
+
+make install
 ```
 
 ### Workspace - OSX / Ubuntu 18.04 / Ubuntu 20.04
@@ -75,7 +89,10 @@ wstool merge lie_splines/dependencies.rosinstall
 wstool update -j 8
 
 cd ..
-catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3
+catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3 \
+  -DCeres_DIR=/home/$USER/Documents/slam_devel/lib/cmake/Ceres \
+  -DGLOG_INCLUDE_DIR_HINTS=/usr/include -DGLOG_LIBRARY_DIR_HINTS=/usr/lib
+# The glog variables are to distinguish the system glog and those glog installed in other workspaces.
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
 catkin build --make-args tests -- bsplines bsplines_ceres # -DUSE_SANITIZER=Address # Build tests

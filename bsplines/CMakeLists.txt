@@ -24,8 +24,12 @@ cs_add_library(${PROJECT_NAME}
 )
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../sparse_block_matrix/cmake")
+
+find_package(Eigen3 REQUIRED)
 find_package(SUITESPARSE REQUIRED)
-target_link_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS})
+
+target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS}
+                        ${EIGEN3_INCLUDE_DIR})
 target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES})
 
 if(CATKIN_ENABLE_TESTING)

@@ -14,6 +14,8 @@ else()
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+find_package(Eigen3 REQUIRED)
 find_package(SUITESPARSE REQUIRED)
 
 cs_add_library(${PROJECT_NAME} 
@@ -22,7 +24,7 @@ cs_add_library(${PROJECT_NAME}
   src/marginal_covariance_cholesky.cpp
 )
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_INCLUDE_DIRS})
+target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR})
 target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES})
 
 if(CATKIN_ENABLE_TESTING)
