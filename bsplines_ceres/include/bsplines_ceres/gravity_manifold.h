@@ -9,6 +9,7 @@
 #include <random>
 
 namespace bsplines {
+namespace ceres {
 
 typedef Eigen::Quaterniond QPD;
 typedef Eigen::MatrixXd MXD;
@@ -213,7 +214,7 @@ class NormalVectorElement
   const double* data() const { return q_.coeffs().data(); }
 };
 
-class UnitVec3Manifold : public ceres::Manifold {
+class UnitVec3Manifold : public ::ceres::Manifold {
   public:
     static const int kGlobalDim = 3;
     static const int kLocalDim = 2;
@@ -320,6 +321,6 @@ class UnitVec3Manifold : public ceres::Manifold {
       return true;
     }
   };
+}  // namespace ceres
 }  // namespace bsplines
-
 #endif // FACTOR_GRAVITY_MANIFOLD_H_

@@ -37,9 +37,8 @@
  */
 
 #include <okvis/IdProvider.hpp>
-
-/// \brief okvis Main namespace of this package.
-namespace okvis {
+namespace bsplines {
+namespace ceres {
 
 /// \brief Provides IDs.
 namespace IdProvider {
@@ -56,4 +55,5 @@ uint64_t instance::currentId() {
   return _id;
 }
 }
-}
+} // namespace ceres
+} // namespace bsplines

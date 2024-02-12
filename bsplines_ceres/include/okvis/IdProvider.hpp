@@ -44,8 +44,8 @@
 #include <iostream>
 #include <atomic>
 
-/// \brief okvis Main namespace of this package.
-namespace okvis {
+namespace bsplines {
+namespace ceres {
 
 /// \brief Provides IDs.
 namespace IdProvider {
@@ -63,6 +63,7 @@ struct instance
 };
 
 } // namespace IdProvider
-} // namespace okvis
+} // namespace ceres
+} // namespace bsplines
 
 #endif /* INCLUDE_OKVIS_IDPROVIDER_HPP_ */

@@ -50,20 +50,20 @@ typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef bsplines::EuclideanBSpline<MyBiasSplineOrder, 6, bsplines::NsecTimePolicy>::TYPE
     TestSplineBias;
 
-using ReprojectionT = bsplines::ReprojectionFactor<TestSplineSO3::SplineOrder,
+using ReprojectionT = bsplines::ceres::ReprojectionFactor<TestSplineSO3::SplineOrder,
                                                    TestSplineSO3::TimePolicy,
                                                    TestSplineSO3::scalar_t>;
-using AccelT = bsplines::AccelFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+using AccelT = bsplines::ceres::AccelFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
-using AccelConstBiasT = bsplines::AccelConstBiasFactor<
+using AccelConstBiasT = bsplines::ceres::AccelConstBiasFactor<
     TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
     TestSplineSO3::scalar_t>;
-using GyroT = bsplines::GyroFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+using GyroT = bsplines::ceres::GyroFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
-using GyroConstBiasT = bsplines::GyroConstBiasFactor<
+using GyroConstBiasT = bsplines::ceres::GyroConstBiasFactor<
     TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
     TestSplineSO3::scalar_t>;
-using ImuBiasT = bsplines::ImuBiasFactor<TestSplineBias::SplineOrder, TestSplineBias::TimePolicy,
+using ImuBiasT = bsplines::ceres::ImuBiasFactor<TestSplineBias::SplineOrder, TestSplineBias::TimePolicy,
                           TestSplineBias::scalar_t>;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem, 
@@ -920,10 +920,10 @@ void purturbCameraExtrinsicParams(Eigen::Matrix<double, 7, 1> &T_CB_left, Eigen:
     double trans_sigma, double rot_sigma) {
   T_CB_left.head<3>() += Eigen::Vector3d::Random() * trans_sigma;
   Eigen::Vector3d dq = Eigen::Vector3d::Random() * rot_sigma;
-  T_CB_left.tail<4>() = (bsplines::expAndTheta(dq) * Eigen::Quaterniond(T_CB_left.tail<4>())).coeffs();
+  T_CB_left.tail<4>() = (sophus::expAndTheta(dq) * Eigen::Quaterniond(T_CB_left.tail<4>())).coeffs();
   T_CB_right.head<3>() += Eigen::Vector3d::Random() * trans_sigma;
   Eigen::Vector3d dq2 = Eigen::Vector3d::Random() * rot_sigma;
-  T_CB_right.tail<4>() = (bsplines::expAndTheta(dq2) * Eigen::Quaterniond(T_CB_right.tail<4>())).coeffs();
+  T_CB_right.tail<4>() = (sophus::expAndTheta(dq2) * Eigen::Quaterniond(T_CB_right.tail<4>())).coeffs();
 }
 
 void addLandmarkBlocks(ceres::Problem &problem, const std::vector<std::shared_ptr<Eigen::Vector3d>> &landmarkBlocks, bool fixed) {
@@ -1158,10 +1158,10 @@ void addImuBiasFactors(ceres::Problem &problem,TestSplineBias &splineB, double r
     }
 }
 
-void addBiasPriorFactor(ceres::Problem &problem, const Eigen::Matrix<double, 6, 1> &prior_babg, 
+void addBiasPriorFactor(::ceres::Problem &problem, const Eigen::Matrix<double, 6, 1> &prior_babg, 
                         const Eigen::Matrix<double, 6, 1> &babg_sigma,
                         Eigen::Matrix<double, 6, 1> &babg) {
-  ::ceres::CostFunction *cost_function = new ceres::RnPrior<6>(prior_babg, babg_sigma);
+  ::ceres::CostFunction *cost_function = new bsplines::ceres::RnPrior<6>(prior_babg, babg_sigma);
   problem.AddResidualBlock(cost_function, NULL, babg.data());
 }
 
@@ -1470,11 +1470,11 @@ public:
     ::ceres::Manifold *rotationManifold = nullptr;
     ::ceres::Manifold *poseManifold = nullptr;
     if (autodiff) {
-      rotationManifold = new ceres::EigenQuaternionManifold();
-      poseManifold = new bsplines::PoseManifold();
+      rotationManifold = new ::ceres::EigenQuaternionManifold();
+      poseManifold = new bsplines::ceres::PoseManifold();
     } else {
-      rotationManifold = new ceres::RotationManifold();
-      poseManifold = new bsplines::PoseManifoldSimplified();
+      rotationManifold = new bsplines::ceres::RotationManifold();
+      poseManifold = new bsplines::ceres::PoseManifoldSimplified();
     }
 
     double initialCameraDelay = 0.0;
@@ -1673,10 +1673,10 @@ public:
                            ::ceres::Manifold *&poseManifold) {
     if (autodiff) {
       rotationManifold = new ceres::EigenQuaternionManifold();
-      poseManifold = new bsplines::PoseManifold();
+      poseManifold = new bsplines::ceres::PoseManifold();
     } else {
-      rotationManifold = new ceres::RotationManifold();
-      poseManifold = new bsplines::PoseManifoldSimplified();
+      rotationManifold = new bsplines::ceres::RotationManifold();
+      poseManifold = new bsplines::ceres::PoseManifoldSimplified();
     }
   }
 
@@ -1686,9 +1686,9 @@ public:
     std::cout << "Estimated: " << T_CB.transpose() << ",\nExpected: " << ref_T_CB.transpose()
                 << ",\nInitial: " << init_T_CB.transpose() << std::endl;
     Eigen::Matrix<double, 6, 1> init_delta;
-    bsplines::PoseManifoldSimplified::ominus(init_T_CB.data(), ref_T_CB.data(), init_delta.data());
+    bsplines::ceres::PoseManifoldSimplified::ominus(init_T_CB.data(), ref_T_CB.data(), init_delta.data());
     Eigen::Matrix<double, 6, 1> delta;
-    bsplines::PoseManifoldSimplified::ominus(T_CB.data(), ref_T_CB.data(), delta.data());
+    bsplines::ceres::PoseManifoldSimplified::ominus(T_CB.data(), ref_T_CB.data(), delta.data());
     std::cout << "Remaining error: " << delta.transpose() << ",\nInitial error: " << init_delta.transpose() << std::endl;
   }
 
@@ -1762,7 +1762,7 @@ public:
     initImuParams(imuParamFile, imuNoiseSigmas, refunitgravity);
     Eigen::Vector3d gWFromData = initGravityInWorld(splineR, splineT, vmap->imuData());
     Eigen::Vector3d unitgravity;
-    ::ceres::Manifold *gravityManifold = new bsplines::UnitVec3Manifold();
+    ::ceres::Manifold *gravityManifold = new bsplines::ceres::UnitVec3Manifold();
     if (gravityalongz) {
       double gravitydeflection = 0.1;
       unitgravity = Eigen::Vector3d(0, 0, -1) + Eigen::Vector3d::Random() * gravitydeflection;
@@ -1932,7 +1932,7 @@ public:
     initImuParams(imuParamFile, imuNoiseSigmas, refunitgravity);
     Eigen::Vector3d gWFromData = initGravityInWorld(splineR, splineT, vmap->imuData());
     Eigen::Vector3d unitgravity;
-    ::ceres::Manifold *gravityManifold = new bsplines::UnitVec3Manifold();
+    ::ceres::Manifold *gravityManifold = new bsplines::ceres::UnitVec3Manifold();
     if (gravityalongz) {
       double gravitydeflection = 0.1;
       unitgravity = Eigen::Vector3d(0, 0, -1) + Eigen::Vector3d::Random() * gravitydeflection;

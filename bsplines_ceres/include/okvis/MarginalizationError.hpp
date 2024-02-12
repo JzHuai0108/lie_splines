@@ -57,8 +57,8 @@
 // #include <okvis/ceres/Map.hpp>
 #include <okvis/ErrorInterface.hpp>
 
-/// \brief okvis Main namespace of this package.
-namespace okvis {
+namespace bsplines {
+namespace ceres {
 
 struct ParameterBlockSpec {
   const double *blockPtr;
@@ -81,11 +81,11 @@ struct ParameterBlockSpec {
 };
 
 struct ResidualSpec {
-  std::shared_ptr<rao::ErrorInterface> error_interface;
+  std::shared_ptr<ceres::ErrorInterface> error_interface;
   std::vector<ParameterBlockSpec> param_block_specs;
   std::shared_ptr<::ceres::LossFunction> loss_function;
 
-  ResidualSpec(std::shared_ptr<rao::ErrorInterface> _error_interface,
+  ResidualSpec(std::shared_ptr<ceres::ErrorInterface> _error_interface,
                const std::vector<ParameterBlockSpec> &_param_block_specs,
                std::shared_ptr<::ceres::LossFunction> _loss_function)
       : error_interface(_error_interface),
@@ -110,7 +110,7 @@ class MarginalizationInfo {
   /// \warning Note that once added here, it will be removed from the okvis::ceres::Map and stay linerised
   ///          at exactly the point passed here.
   /// @param[in] residualBlockId Residual block id, the corresponding term of which will be added.
-  bool addResidualBlock(std::shared_ptr<rao::ErrorInterface> errorInterfacePtr, const std::vector<ParameterBlockSpec> &parameters,
+  bool addResidualBlock(std::shared_ptr<ceres::ErrorInterface> errorInterfacePtr, const std::vector<ParameterBlockSpec> &parameters,
       std::shared_ptr<::ceres::LossFunction> lossFunction);
 
   /// \brief Info: is this parameter block connected to this marginalization error?
@@ -258,7 +258,7 @@ class MarginalizationInfo {
 
 
 // not sized, in order to be flexible.
-class MarginalizationError : public ::ceres::CostFunction, public rao::ErrorInterface
+class MarginalizationError : public ::ceres::CostFunction, public ceres::ErrorInterface
 {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -272,7 +272,7 @@ class MarginalizationError : public ::ceres::CostFunction, public rao::ErrorInte
   }
 
   /// \brief Default constructor. Initialises a new okvis::ceres::Map.
-  MarginalizationError(std::shared_ptr<const okvis::MarginalizationInfo> marg_info);
+  MarginalizationError(std::shared_ptr<const ceres::MarginalizationInfo> marg_info);
 
 
   // error term and Jacobian implementation (inherited pure virtuals from ::ceres::CostFunction)
@@ -327,11 +327,11 @@ class MarginalizationError : public ::ceres::CostFunction, public rao::ErrorInte
   }
 
  protected:
-  std::shared_ptr<const okvis::MarginalizationInfo> marg_info_;
+  std::shared_ptr<const ceres::MarginalizationInfo> marg_info_;
 };
 
-}  // namespace okvis
-
+}  // namespace ceres
+}  // namespace bsplines
 #include "impl/MarginalizationError.hpp"
 
 #endif /* INCLUDE_OKVIS_CERES_MARGINALIZATIONERROR_HPP_ */

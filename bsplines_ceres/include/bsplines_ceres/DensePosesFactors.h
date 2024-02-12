@@ -20,7 +20,8 @@
 #include <Eigen/Geometry>
 #include <cstdlib>
 
-namespace bsplines{
+namespace bsplines {
+namespace ceres {
 
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
@@ -884,5 +885,6 @@ private:
     size_t totalParamBlocks_;
 };
 
+} // namespace ceres
 } // namespace bsplines
 #endif // DENSEPOSESFACTORS_H

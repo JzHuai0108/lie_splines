@@ -11,8 +11,8 @@
 #include <Eigen/Eigenvalues>
 
 // #include <okvis/assert_macros.hpp>
-
-namespace okvis {
+namespace bsplines {
+namespace ceres {
 
 /**
  * \brief Compute the square root of a matrix using the LDLt decomposition for
@@ -373,5 +373,6 @@ void MatrixPseudoInverse::blockPinverseSqrt(
   }
 }
 
-} // namespace okvis
+} // namespace ceres
+} // namespace bsplines
 #endif // INCLUDE_OKVIS_MATRIX_PSEUDO_INVERSE_HPP

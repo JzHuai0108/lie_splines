@@ -4,7 +4,7 @@
 #include <ceres/manifold.h>
 #include <Eigen/Geometry>
 
-namespace bsplines {
+namespace sophus {
 
 /// Warn: Do not use sinc or its templated version for autodiff involving quaternions
 ///  as its real part may be calculated without considering the infinisimal input.
@@ -79,11 +79,13 @@ Eigen::Matrix<Scalar, 3, 1> logAndTheta(const Eigen::Quaternion<Scalar> & other,
 
   return two_atan_nbyw_by_n * other.vec();
 }
+} // namespace sophus
 
-
+namespace bsplines {
+namespace ceres {
 // This is different from PoseManifold in liftJacobian() and
 // ComputeJacobian() in that both are set to identity here.
-class PoseManifoldSimplified : public ceres::Manifold {
+class PoseManifoldSimplified : public ::ceres::Manifold {
 public:
   static const size_t kNumParams = 6;
   static const size_t kGlobalDim = 7;
@@ -109,7 +111,7 @@ public:
     Eigen::Map<const Eigen::Matrix<Scalar, 6, 1>> delta(deltaT);
     T->first += delta.template head<3>();
     Eigen::Matrix<Scalar, 3, 1> omega = delta.template tail<3>();
-    Eigen::Quaternion<Scalar> dq = expAndTheta(omega);
+    Eigen::Quaternion<Scalar> dq = sophus::expAndTheta(omega);
     T->second = dq * T->second;
   }
 
@@ -123,7 +125,7 @@ public:
     Eigen::Map<Eigen::Matrix<Scalar, 3, 1>> rplus(x_plus_delta);
     Eigen::Map<Eigen::Quaternion<Scalar>> qplus(x_plus_delta + 3);
     rplus = r + dr;
-    qplus = expAndTheta(Eigen::Matrix<Scalar, 3, 1>(dq)) * q;
+    qplus = sophus::expAndTheta(Eigen::Matrix<Scalar, 3, 1>(dq)) * q;
   }
 
   template <typename Scalar>
@@ -135,7 +137,7 @@ public:
     const Eigen::Quaterniond q(T[6], T[3], T[4], T[5]);
     Eigen::Map<Eigen::Vector3d> delta_q(&delta[3]);
     double theta;
-    delta_q = logAndTheta(q_plus * q.inverse(), &theta);
+    delta_q = sophus::logAndTheta(q_plus * q.inverse(), &theta);
   }
 
   bool Minus(const double *x_plus_delta, const double *x,
@@ -209,7 +211,7 @@ public:
 };
 
 /// \brief Pose local parameterisation, i.e. for orientation dq(dalpha) x q_bar.
-class PoseManifold : public ceres::Manifold {
+class PoseManifold : public ::ceres::Manifold {
  public:
 
   /// \brief Trivial destructor.
@@ -303,6 +305,6 @@ class PoseManifold : public ceres::Manifold {
                              double* jacobianNumDiff);
 };
 
+} // namespace ceres
 } // namespace bsplines
-
 #endif // POSE_MANIFOLD_H_

@@ -32,29 +32,29 @@ typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSplineSO3;
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
 using PositionPriorFactor =
-    bsplines::PositionPriorFactor<TestSpline::SplineOrder,
+    bsplines::ceres::PositionPriorFactor<TestSpline::SplineOrder,
                                   TestSpline::TimePolicy, TestSpline::scalar_t>;
 using RotationPriorFactor =
-    bsplines::RotationPriorFactor<TestSplineSO3::SplineOrder,
+    bsplines::ceres::RotationPriorFactor<TestSplineSO3::SplineOrder,
                                   TestSplineSO3::TimePolicy,
                                   TestSplineSO3::scalar_t>;
 using RelativeMotionFactor =
-    bsplines::RelativeMotionFactor<TestSplineBias::SplineOrder,
+    bsplines::ceres::RelativeMotionFactor<TestSplineBias::SplineOrder,
                                    TestSplineBias::TimePolicy,
                                    TestSplineBias::scalar_t>;
 using RelativeRotationFactor =
-    bsplines::RelativeRotationFactor<TestSplineSO3::SplineOrder,
+    bsplines::ceres::RelativeRotationFactor<TestSplineSO3::SplineOrder,
                                      TestSplineSO3::TimePolicy,
                                      TestSplineSO3::scalar_t>;
 using RelativePositionFactor =
-    bsplines::RelativePositionFactor<TestSplineSO3::SplineOrder,
+    bsplines::ceres::RelativePositionFactor<TestSplineSO3::SplineOrder,
                                      TestSplineSO3::TimePolicy,
                                      TestSplineSO3::scalar_t>;
 using AccelT =
-    bsplines::AccelFactorOld<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    bsplines::ceres::AccelFactorOld<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                           TestSplineSO3::scalar_t>;
 using GyroT =
-    bsplines::GyroFactorOld<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
+    bsplines::ceres::GyroFactorOld<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
                          TestSplineSO3::scalar_t>;
 size_t rpid = 1;
 size_t rmid = 1;
@@ -615,8 +615,8 @@ TEST(SplineTest, DensifyPoses) {
   ::ceres::Problem problem;
 
   int count = 0;
-  ceres::RotationManifold *so3manifold =
-      new ceres::RotationManifold();
+  bsplines::ceres::RotationManifold *so3manifold =
+      new bsplines::ceres::RotationManifold();
   for (TestSplineSO3::SegmentIterator iter = splineR.firstRelevantSegment();
        iter != splineR.end(); iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);

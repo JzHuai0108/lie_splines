@@ -24,6 +24,7 @@
 #include <cstdlib>
 
 namespace bsplines {
+namespace ceres {
 
 // class for calculation of the kannala_brandt_camera4 distortion model
 template <typename Scalar_ = double>
@@ -709,6 +710,6 @@ private:
   mutable bool istimevalid_;
 };
 
+} // namespace ceres
 } // namespace bsplines
-
 #endif // REPROJECTIONFACTORS_HPP

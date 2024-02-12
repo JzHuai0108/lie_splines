@@ -1,5 +1,5 @@
 #include <ceres/manifold.h>
-
+namespace bsplines {
 namespace ceres {
 /**
  * The manifold used by ceres solver for SO3.
@@ -56,3 +56,4 @@ public:
   int TangentSize() const { return 3; }
 };
 }  // namespace ceres
+}  // namespace bsplines

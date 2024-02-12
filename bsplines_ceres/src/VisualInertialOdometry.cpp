@@ -9,7 +9,7 @@
 
 #include <vio/VimapContainer.h>
 
-namespace bsplines_ceres {
+namespace bsplines {
 /**
  * @brief The Visual inertial sliding window smoother class
  */
@@ -50,9 +50,9 @@ public:
         // add the prior / marginal factor
         // add the imu measurements as factors
         // add the camera observations as factors
-        ceres::Problem problem;
-        ceres::CostFunction *marg_error =
-            new okvis::MarginalizationError(marg_info_);
+        ::ceres::Problem problem;
+        ::ceres::CostFunction *marg_error =
+            new ceres::MarginalizationError(marg_info_);
 
     }
 
@@ -63,10 +63,14 @@ public:
     void marginalize() {
         // marginalize the oldest keyframe
         // if marg the oldest keyframe, only marg its observations in the spatial window
+        // There should be little change to the MarginalizationError and the MarginalizationInfo
+        // class as they are mostly parameter-agnostic.
+        // We only need to design the marginalization strategy.
         if (!marg_info_) {
-            marg_info_.reset(new okvis::MarginalizationInfo());
+            marg_info_.reset(new ceres::MarginalizationInfo());
         }
     }
+
     void trackFrame() {
         if (!initialized_)
             initializeAtStationary();
@@ -87,10 +91,10 @@ public:
 
 private:
     bool initialized_ = false;
-    std::shared_ptr<okvis::MarginalizationInfo> marg_info_;
+    std::shared_ptr<ceres::MarginalizationInfo> marg_info_;
 
 };
-}  // namespace bsplines_ceres
+}  // namespace bsplines
 
 int main(int argc, const char** argv) {
     if (argc != 3) {
@@ -106,7 +110,7 @@ int main(int argc, const char** argv) {
     std::string dataset_path = argv[1];
     std::string output_dir = argv[2];
     // load the maplab visual inertial data: feature tracks and IMU measurements
-    bsplines_ceres::VisualInertialSmoother smoother;
+    bsplines::VisualInertialSmoother smoother;
     vio::VimapContainer vimap;
     for (int i = 0; i < 100; ++i) { // for every frame, 
         // get the IMU measurements until this frame

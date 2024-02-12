@@ -1,6 +1,6 @@
 #include <bsplines_ceres/pose_manifold.h>
-
 namespace bsplines {
+namespace ceres {
 
 // Generalization of the addition operation,
 //        x_plus_delta = Plus(x, delta)
@@ -25,7 +25,7 @@ bool PoseManifold::plus(const double* x, const double* delta,
   x_plus_delta[1] = r[1];
   x_plus_delta[2] = r[2];
   Eigen::Matrix<double, 3, 1> dq = delta_.tail<3>();
-  Eigen::Quaterniond q = expAndTheta(dq) * q0;
+  Eigen::Quaterniond q = sophus::expAndTheta(dq) * q0;
   x_plus_delta[3] = q.x();
   x_plus_delta[4] = q.y();
   x_plus_delta[5] = q.z();
@@ -57,7 +57,7 @@ bool PoseManifold::minus(const double* x_plus_delta, const double* x, double* de
   double theta;
 
   // delta_q_ = 2 * (q_plus_delta_ * q_.inverse()).coeffs().template head<3>();
-  delta_q_ = logAndTheta(q_plus_delta_ * q_.inverse(), &theta);
+  delta_q_ = sophus::logAndTheta(q_plus_delta_ * q_.inverse(), &theta);
   return true;
 }
 
@@ -139,4 +139,5 @@ bool PoseManifold::VerifyJacobianNumDiff(const double* x,
     return false;
 }
 
-} // namespace rao
+} // namespace ceres
+} // namespace bsplines

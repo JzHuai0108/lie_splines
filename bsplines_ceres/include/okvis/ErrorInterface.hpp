@@ -4,7 +4,8 @@
 #include <vector>
 #include <Eigen/Core>
 
-namespace rao {
+namespace bsplines {
+namespace ceres {
 
 class ErrorInterface {
  public:
@@ -57,6 +58,6 @@ class ErrorInterface {
   virtual std::string typeInfo() const = 0;
 };
 
-}  // namespace rao
-
+}  // namespace ceres
+}  // namespace bsplines
 #endif /* INCLUDE_FACTOR_ERRORINTERFACE_HPP_ */

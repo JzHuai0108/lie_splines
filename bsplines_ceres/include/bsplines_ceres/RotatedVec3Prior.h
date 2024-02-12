@@ -4,6 +4,7 @@
 #include <bsplines/SO3BSpline.hpp>
 #include <ceres/dynamic_cost_function.h>
 
+namespace bsplines {
 namespace ceres {
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy>
@@ -123,6 +124,6 @@ private:
 };
 
 } // namespace ceres    
-
+} // namespace bsplines
 
 #endif

@@ -49,8 +49,8 @@
 
 //#define USE_NEW_LINEARIZATION_POINT
 
-/// \brief okvis Main namespace of this package.
-namespace okvis {
+namespace bsplines {
+namespace ceres {
 
 inline void conservativeResize(Eigen::MatrixXd& matrixXd, int rows, int cols) {
   Eigen::MatrixXd tmp(rows, cols);
@@ -83,7 +83,7 @@ MarginalizationInfo::MarginalizationInfo() {
 
 // Add some residuals to this marginalisation error. This means, they will get linearised.
 bool MarginalizationInfo::addResidualBlock(
-    std::shared_ptr<rao::ErrorInterface> errorInterfacePtr,
+    std::shared_ptr<ceres::ErrorInterface> errorInterfacePtr,
     const std::vector<ParameterBlockSpec> &parameters,
     std::shared_ptr<::ceres::LossFunction> lossFunction) {
   errorComputationValid_ = false;  // flag that the error computation is invalid
@@ -844,4 +844,5 @@ MarginalizationError::MarginalizationError(std::shared_ptr<const Marginalization
       "trying to opmimize, but updateErrorComputation() was not called after adding residual blocks/marginalizing";
 }
 
-}  // namespace okvis
+}  // namespace ceres
+}  // namespace bsplines

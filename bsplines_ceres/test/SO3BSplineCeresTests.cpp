@@ -17,7 +17,7 @@ typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSpline;
 
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
-using RotatedVec3PriorT = ceres::RotatedVec3Prior<TestSpline::SplineOrder, TestSpline::TimePolicy>;
+using RotatedVec3PriorT = bsplines::ceres::RotatedVec3Prior<TestSpline::SplineOrder, TestSpline::TimePolicy>;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
   ceres::Solver::Options options;
@@ -34,9 +34,9 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
 inline void SetQuaternionManifold(ceres::Problem* problem, double* qvec, bool autodiff) {
   if (autodiff) {
-    problem->SetManifold(qvec, new ceres::EigenQuaternionManifold);
+    problem->SetManifold(qvec, new ::ceres::EigenQuaternionManifold);
   } else {
-    problem->SetManifold(qvec, new ceres::RotationManifold);
+    problem->SetManifold(qvec, new bsplines::ceres::RotationManifold);
   }
 }
 

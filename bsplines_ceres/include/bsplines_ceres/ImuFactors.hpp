@@ -22,6 +22,7 @@
 #include "bsplines/SO3BSpline.hpp"
 
 namespace bsplines {
+namespace ceres {
 
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy, typename TScalar = double>
@@ -1008,6 +1009,7 @@ private:
     // total number of control points from the bias spline.
     size_t numBiasControlPoints_;
 };
+}  // namespace ceres
 }  // namespace bsplines
 
 #endif // IMUFACTORS_HPP

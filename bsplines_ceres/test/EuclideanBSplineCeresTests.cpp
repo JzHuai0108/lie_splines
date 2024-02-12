@@ -17,7 +17,7 @@ typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
 using TimedRnPriorT =
-    ceres::TimedRnPrior<TestSpline::SplineOrder, TestSpline::TimePolicy,
+    bsplines::ceres::TimedRnPrior<TestSpline::SplineOrder, TestSpline::TimePolicy,
                             TestSpline::scalar_t>;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
@@ -161,7 +161,7 @@ TEST(RelMotionTestSuite, SO3Evaluate) {
   Eigen::Quaterniond q_WA = Eigen::Quaterniond::UnitRandom();
   Eigen::Quaterniond q_WB = Eigen::Quaterniond::UnitRandom();
   Eigen::Quaterniond q_AB_meas = Eigen::Quaterniond::UnitRandom();
-  ceres::SO3RelMotion relMotion(q_AB_meas);
+  bsplines::ceres::SO3RelMotion relMotion(q_AB_meas);
 
   double const *const parameters[] = {q_WA.coeffs().data(), q_WB.coeffs().data()};
   Eigen::Matrix<double, 3, 4, Eigen::RowMajor> JA, JB;

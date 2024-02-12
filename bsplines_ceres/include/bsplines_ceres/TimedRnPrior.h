@@ -5,7 +5,7 @@
 #include <bsplines/NsecTimePolicy.hpp>
 #include <ceres/dynamic_cost_function.h>
 #include <ceres/sized_cost_function.h>
-
+namespace bsplines {
 namespace ceres {
 template <int Dim>
 class RnPrior : public ::ceres::SizedCostFunction<Dim, Dim> {
@@ -154,5 +154,5 @@ private:
                                 // parameters passed to the cost function.
 };
 } // namespace ceres
-
+} // namespace bsplines
 #endif
