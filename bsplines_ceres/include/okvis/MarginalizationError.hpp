@@ -61,22 +61,24 @@ namespace bsplines {
 namespace ceres {
 
 struct ParameterBlockSpec {
-  const double *blockPtr;
+  double *blockPtr;
   uint64_t blockId;
   std::shared_ptr<::ceres::Manifold> manifold;
   bool fixed;
   int ambientSize;
   int tangentSize;
+  bool isLandmark;
 
-  ParameterBlockSpec(const double *_blockPtr, uint64_t _blockId, 
+  ParameterBlockSpec(double *_blockPtr, uint64_t _blockId, 
                      std::shared_ptr<::ceres::Manifold> _manifold, bool _fixed,
-                     int _ambientSize, int _tangentSize)
+                     int _ambientSize, int _tangentSize, bool _isLandmark)
       : blockPtr(_blockPtr),
         blockId(_blockId),
         manifold(_manifold),
         fixed(_fixed),
         ambientSize(_ambientSize),
-        tangentSize(_tangentSize) {
+        tangentSize(_tangentSize),
+        isLandmark(_isLandmark) {
   }
 };
 
@@ -131,8 +133,9 @@ class MarginalizationInfo {
 
   /// \brief Call this in order to (re-)add this error term after whenever it had been modified.
   /// @param[in] parameterBlockIds Parameter block IDs in question.
-  void getParameterBlockIds(
-      std::vector<uint64_t>& parameterBlockIds);
+  void getParameterBlockIds(std::vector<uint64_t>& parameterBlockIds);
+
+  void getParameterBlockPtrs(std::vector<double*>& parameterBlockPtrs);
 
   void getParameterBlockSizes(std::vector<int> *parameterBlockSizes) const;
 
@@ -206,6 +209,9 @@ class MarginalizationInfo {
   struct ParameterBlockInfo
   {
     uint64_t parameterBlockId;
+    // Warning: To use the marg factor properly, this block should not change address after initialized.
+    // That is, the variables in the marg factor when used in ceres solver should not be copied or reallocated.
+    double *parameterBlockPtr;
     std::shared_ptr<::ceres::Manifold> manifold;
     size_t orderingIdx;
     size_t dimension;
@@ -215,6 +221,7 @@ class MarginalizationInfo {
     bool isLandmark;
     ParameterBlockInfo()
         : parameterBlockId(0u),
+          parameterBlockPtr(nullptr),
           orderingIdx(0),
           dimension(0),
           minimalDimension(0),
@@ -224,6 +231,7 @@ class MarginalizationInfo {
     ParameterBlockInfo(const ParameterBlockSpec &blockspec,
                        size_t orderingIdx, bool isLandmark)
         : parameterBlockId(blockspec.blockId),
+          parameterBlockPtr(blockspec.blockPtr),
           manifold(blockspec.manifold),
           orderingIdx(orderingIdx),
           dimension(blockspec.ambientSize),

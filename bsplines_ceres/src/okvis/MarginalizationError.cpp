@@ -99,7 +99,7 @@ bool MarginalizationInfo::addResidualBlock(
     if (it == parameterBlockId2parameterBlockInfoIdx_.end()) {  // not found. add it.
       // let's see, if it is actually a landmark, because then it will go into the sparse part
       // jhuai: we keep this variable to minimize code change since landmarks are not used in point-cloud-based sliding window smoother at all. 
-      bool isLandmark = false;
+      bool isLandmark = parameterBlockSpec.isLandmark;
 
       // resize equation system
       const size_t origSize = H_.cols();
@@ -417,6 +417,14 @@ void MarginalizationInfo::getParameterBlockIds(
   }
 }
 
+void MarginalizationInfo::getParameterBlockPtrs(std::vector<double *> &parameterBlockPtrs) {
+  parameterBlockPtrs.clear();
+  parameterBlockPtrs.reserve(parameterBlockInfos_.size());
+  for (size_t i = 0; i < parameterBlockInfos_.size(); ++i) {
+    parameterBlockPtrs.push_back(parameterBlockInfos_[i].parameterBlockPtr);
+  }
+}
+
 // Marginalise out a set of parameter blocks.
 bool MarginalizationInfo::marginalizeOut(
     const std::vector<uint64_t>& parameterBlockIds,
@@ -557,6 +565,7 @@ bool MarginalizationInfo::marginalizeOut(
 
 
     // invert the marginalization block
+	// Minimal dimension of the point parameter block.
     static const int sdim = 3; // HomogeneousPointParameterBlock::MinimalDimension;
     b0_.resize(b_a.rows());
     b0_ = b_a;
