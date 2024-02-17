@@ -195,11 +195,20 @@ public:
    * $[t_0, t_1), \cdots, [t_{n-1}, t_n)$ are n valid time segments.
    */
   inline DeltaFreeKnotGenerator(
-      int splineOrder, const typename std::vector<time_t> &startToEndValidKnots)
-      : _splineOrder(splineOrder) {
-    duration_t validTimeInterval =
-        startToEndValidKnots.back() - startToEndValidKnots.front();
-    _delta = validTimeInterval / (startToEndValidKnots.size() - 1u);
+      int splineOrder, const typename std::vector<time_t> &startToEndValidKnots) {
+    duration_t validTimeInterval = startToEndValidKnots.back() - startToEndValidKnots.front();
+    duration_t delta = validTimeInterval / (startToEndValidKnots.size() - 1u);
+    init(splineOrder, startToEndValidKnots, delta);
+  }
+
+  inline DeltaFreeKnotGenerator(
+      int splineOrder, const typename std::vector<time_t> &startToEndValidKnots, duration_t delta) {
+    init(splineOrder, startToEndValidKnots, delta);
+  }
+
+  inline void init(int splineOrder, const typename std::vector<time_t> &startToEndValidKnots, duration_t delta) {
+    _splineOrder = splineOrder;
+    _delta = delta;
     _lastKnot = TimePolicy_::addScaledDuration(
         startToEndValidKnots.front(), _delta,
         -(knot_arithmetics::getNumRequiredPreambleKnots(splineOrder) + 1));

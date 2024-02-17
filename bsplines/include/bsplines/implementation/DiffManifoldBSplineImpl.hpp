@@ -49,25 +49,47 @@ inline const typename _CLASS::segment_map_t &_CLASS::getSegmentMap() const {
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentConstIterator
+inline typename _CLASS::SegmentConstIterator
 _CLASS::getAbsoluteBegin() const {
   return _segments->begin();
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentIterator _CLASS::getAbsoluteBegin() {
+inline typename _CLASS::SegmentIterator _CLASS::getAbsoluteBegin() {
   return _segments->begin();
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentConstIterator
+inline typename _CLASS::SegmentConstIterator
 _CLASS::getAbsoluteEnd() const {
   return _segments->end();
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentIterator _CLASS::getAbsoluteEnd() {
+inline typename _CLASS::SegmentIterator _CLASS::getAbsoluteEnd() {
   return _segments->end();
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentConstIterator
+_CLASS::getControlVertexBegin() const {
+  return _segments->begin();
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentIterator _CLASS::getControlVertexBegin() {
+  return _segments->begin();
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentConstIterator
+_CLASS::getControlVertexEnd() const {
+  return _end;
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentIterator _CLASS::getControlVertexEnd() {
+  return _end;
 }
 
 _TEMPLATE
@@ -211,8 +233,8 @@ void _CLASS::print() {
 _TEMPLATE
 std::vector<typename _CLASS::scalar_t *> _CLASS::getControlVertexPointers() {
   std::vector<scalar_t *> vertexPointers;
-  vertexPointers.reserve(_segments->size());
-  for (SegmentMapIterator it = _segments->begin(); it != _segments->end(); ++it) {
+  vertexPointers.reserve(_segments->size() - getSplineOrder());
+  for (SegmentMapIterator it = _segments->begin(); it != _end; ++it) {
     vertexPointers.push_back(it->second.getControlVertex().data());
   }
   return vertexPointers;
@@ -423,7 +445,7 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
   internal::moveIterator(it, absBegin, -(getSplineOrder()));
   SM_ASSERT_TRUE(Exception, currentValidEnd == it,
                  "Append may only be called on a tail slice.");
-
+  int prevValidSegments = getNumValidTimeSegments();
   int j;
   for (j = 0;; j++) {
     if (numSegments >= 0) {
@@ -445,7 +467,8 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
   }
 
   if (_end != currentValidEnd) {
-    SegmentIterator formerLast = internal::getMovedIterator(_end, absBegin, -1);
+    int oldBasisMatrices = std::min(prevValidSegments, getSplineOrder() - 1);
+    SegmentIterator formerLast = internal::getMovedIterator(_end, absBegin, -oldBasisMatrices);
 
     _end = currentValidEnd;
 
@@ -456,6 +479,59 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
           formerLast);
     }
   }
+  return getMaxTime();
+}
+
+_TEMPLATE
+typename _CLASS::time_t
+_CLASS::appendSegments(const std::vector<time_t> &orderedValidKnots, const duration_t paddingDelta, const point_t *value) {
+  assertEvaluable();
+  SegmentIterator it = getAbsoluteEnd(), absBegin = getAbsoluteBegin();
+  SegmentIterator currentValidEnd = _end;
+  internal::moveIterator(it, absBegin, -(getSplineOrder()));
+  SM_ASSERT_TRUE(Exception, currentValidEnd == it,
+                 "Append may only be called on a tail slice.");
+  time_t prevMaxTime = _end.getKnot();
+  int prevValidSegments = getNumValidTimeSegments();
+  // 1. remove the last O-1 knots where O is the spline order.
+  for (int j = 1; j < getSplineOrder(); ++j) {
+    _segments->erase(std::prev(_segments->end()));
+  }
+  SM_ASSERT_TRUE(Exception, std::prev(_segments->end()) == it, "Inconsistent segments!");
+  // 2. add new knots
+  time_t lastValidKnot = prevMaxTime;
+  for (const time_t &newKnot : orderedValidKnots) {
+    if (newKnot <= prevMaxTime)
+      continue;
+    addKnot(newKnot);
+    lastValidKnot = newKnot;
+    if (value != NULL) {  // jhuai: note the first not assigned control vertex is at the _end.
+      it->setControlVertex(*value);
+    }
+    it++;
+  }
+  currentValidEnd = it;
+  // 3. add padding uniform knots
+  time_t extraKnot = lastValidKnot;
+  for (int j = 1; j < getSplineOrder(); ++j) {
+    extraKnot += paddingDelta;
+    addKnot(extraKnot);
+  }
+  // 4. update the affected basis matrices
+  int oldBasisMatrices = std::min(prevValidSegments, getSplineOrder() - 1);
+  SegmentIterator prevValidEnd = _segments->find(prevMaxTime);
+  SegmentIterator formerLast = internal::getMovedIterator(prevValidEnd, absBegin, -oldBasisMatrices);
+  _end = currentValidEnd;
+  // SegmentIterator checkEnd;
+  // internal::moveIterator(checkEnd = _segments->end(),
+  //                        SegmentIterator(_segments->begin()),
+  //                        -getSplineOrder());
+  // SM_ASSERT_TRUE(Exception, checkEnd == _end, "Inconsistent segments!");
+
+  initializeBasisMatrices(
+      internal::getMovedIterator(formerLast, absBegin,
+                                  -(getSplineOrder() - 1)),
+      formerLast);
   return getMaxTime();
 }
 

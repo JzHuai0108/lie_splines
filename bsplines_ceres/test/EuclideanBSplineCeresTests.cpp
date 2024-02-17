@@ -250,8 +250,8 @@ void testTimeOffsetCalibration(bool autodiff) {
 
   ceres::Problem problem;
 
-  for (auto iter = rbspline.getAbsoluteBegin();
-       iter != rbspline.getAbsoluteEnd(); iter++) {
+  for (auto iter = rbspline.getControlVertexBegin();
+       iter != rbspline.getControlVertexEnd(); iter++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 3);
     problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }

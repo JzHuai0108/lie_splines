@@ -194,9 +194,12 @@ public:
   inline void setControlVertex(const point_t &point) { _point = point; }
 
   inline const point_t &getControlVertex() const { return _point; }
+  inline typename Manifold::scalar_t *getControlData() { return _point.data(); }
   inline const basis_matrix_t &getBasisMatrix() const { return _basisMatrix; }
   inline time_t getKnot() const { return _t; }
   inline time_t getTime() const { return getKnot(); }
+  inline uint64_t getId() const { return _id; }
+  inline void setId(uint64_t id) { _id = id; }
 
   inline SegmentData(const TDiffManifoldBSplineConfiguration &conf,
                      const typename TDiffManifoldBSplineConfiguration::Manifold
@@ -210,6 +213,7 @@ protected:
   point_t _point;
   basis_matrix_t _basisMatrix;
   time_t _t;
+  uint64_t _id;
 };
 
 template <typename TDiffManifoldBSplineConfiguration>
@@ -389,13 +393,21 @@ public:
 
   inline const manifold_t &getManifold() const;
 
-  inline const SegmentConstIterator getAbsoluteBegin() const;
+  inline SegmentConstIterator getAbsoluteBegin() const;
 
-  inline const SegmentIterator getAbsoluteBegin();
+  inline SegmentIterator getAbsoluteBegin();
 
-  inline const SegmentConstIterator getAbsoluteEnd() const;
+  inline SegmentConstIterator getAbsoluteEnd() const;
 
-  inline const SegmentIterator getAbsoluteEnd();
+  inline SegmentIterator getAbsoluteEnd();
+
+  inline SegmentIterator getControlVertexBegin();
+
+  inline SegmentConstIterator getControlVertexBegin() const;
+
+  inline SegmentIterator getControlVertexEnd();
+
+  inline SegmentConstIterator getControlVertexEnd() const;
 
   int getNumKnotsRequired(int validSegments) const;
   int getMinimumKnotsRequired() const { return getNumKnotsRequired(1); };
@@ -513,6 +525,13 @@ public:
                                          const time_t &beyondThisTime,
                                          const duration_t knotDelta,
                                          const point_t &constant);
+  /**
+   * Append a segment at newKnot to the spline.
+   * @param the start of orderedValidKnots is supposed to be greater than the right knot of the last valid time segment.
+   * @param paddingDelta is the interval for the uniform tail
+   * @param value will be assigned to control vertices since (including) the right knot of the previous last valid segment.
+   */
+  time_t appendSegments(const std::vector<time_t> &orderedValidKnots, const duration_t paddingDelta, const point_t *value);
 
   /**
    * Appends numSegments knots to the spline, such that after that the last 2 +

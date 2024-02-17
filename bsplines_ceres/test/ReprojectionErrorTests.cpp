@@ -843,13 +843,13 @@ void initNonUniformSpline(const std::vector<time_t> &vertextimes,std::vector<tim
 void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, ceres::Manifold *rotmanifold,
                          TestSpline &splineT, bool fixed) {
   int count = 0;
-  for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
+  for (auto iter = splineR.getControlVertexBegin(); iter != splineR.getControlVertexEnd();
        iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4, rotmanifold);
     if (fixed)
       problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }
-  for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
+  for (auto iter = splineT.getControlVertexBegin(); iter != splineT.getControlVertexEnd();
        iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 3);
     if (fixed)
@@ -859,18 +859,18 @@ void addParameterBlocks(ceres::Problem &problem, TestSplineSO3 &splineR, ceres::
 
 void addParameterBlockOrdering(TestSplineSO3 &splineR, TestSpline &splineT, 
     int rotGroup, int transGroup, ::ceres::ParameterBlockOrdering *ordering) {
-  for (auto iter = splineR.getAbsoluteBegin(); iter != splineR.getAbsoluteEnd();
+  for (auto iter = splineR.getControlVertexBegin(); iter != splineR.getControlVertexEnd();
        iter++) {
     ordering->AddElementToGroup(iter->getControlVertex().data(), rotGroup);
   }
-  for (auto iter = splineT.getAbsoluteBegin(); iter != splineT.getAbsoluteEnd();
+  for (auto iter = splineT.getControlVertexBegin(); iter != splineT.getControlVertexEnd();
        iter++) {
     ordering->AddElementToGroup(iter->getControlVertex().data(), transGroup);
   }  
 }
 
 void addBiasSplineBlocks(::ceres::Problem &problem, TestSplineBias &spline, bool fixed) {
-  for (auto iter = spline.getAbsoluteBegin(); iter != spline.getAbsoluteEnd(); ++iter) {
+  for (auto iter = spline.getControlVertexBegin(); iter != spline.getControlVertexEnd(); ++iter) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 6);
     if (fixed)
       problem.SetParameterBlockConstant(iter->getControlVertex().data());
@@ -878,7 +878,7 @@ void addBiasSplineBlocks(::ceres::Problem &problem, TestSplineBias &spline, bool
 }
 
 void addParameterBlockOrdering(TestSplineBias &spline, int biasGroup, ::ceres::ParameterBlockOrdering *ordering) {
-  for (auto iter = spline.getAbsoluteBegin(); iter != spline.getAbsoluteEnd(); ++iter) {
+  for (auto iter = spline.getControlVertexBegin(); iter != spline.getControlVertexEnd(); ++iter) {
     ordering->AddElementToGroup(iter->getControlVertex().data(), biasGroup);
   }
 }

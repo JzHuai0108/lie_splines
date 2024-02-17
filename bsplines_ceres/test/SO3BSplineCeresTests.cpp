@@ -241,8 +241,8 @@ void testSO3SpatialTemporalCalibration(bool autodiff) {
 
   ceres::Problem problem;
   std::cout << "Adding param blocks" << std::endl;
-  for (auto iter = so3bspline.getAbsoluteBegin();
-       iter != so3bspline.getAbsoluteEnd(); iter++) {
+  for (auto iter = so3bspline.getControlVertexBegin();
+       iter != so3bspline.getControlVertexEnd(); iter++) {
     auto ptr = iter->getControlVertex().data();
     problem.AddParameterBlock(ptr, TestSpline::PointSize);
     SetQuaternionManifold(&problem, ptr, autodiff);
