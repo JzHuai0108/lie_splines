@@ -979,6 +979,15 @@ _CLASS::getRelevantControlVertexRange(const time_t &begin_time, const time_t &en
 }
 
 _TEMPLATE
+inline std::pair<typename _CLASS::SegmentIterator, typename _CLASS::SegmentIterator>
+_CLASS::getRelevantControlVertexRange(const time_t &time) {
+  SegmentIterator begin = getSegmentIterator(time);
+  SegmentIterator last = begin;
+  ++last;
+  return std::make_pair(getFirstRelevantSegmentByLast(begin), last);
+}
+
+_TEMPLATE
 inline std::pair<typename _CLASS::SegmentConstIterator, typename _CLASS::SegmentConstIterator>
 _CLASS::getRelevantControlVertexPointers(const time_t &begin_time,
                                          const time_t &end_time,
@@ -993,6 +1002,64 @@ _CLASS::getRelevantControlVertexPointers(const time_t &begin_time,
     vertexPointers.push_back(it->getControlVertex().data());
   }
   return std::make_pair(first, last);
+}
+
+_TEMPLATE
+inline std::pair<typename _CLASS::SegmentConstIterator, typename _CLASS::SegmentConstIterator>
+_CLASS::getRelevantControlVertexPointers(const time_t &time,
+                                         std::vector<scalar_t *> &vertexPointers) {
+  SegmentIterator begin = getSegmentIterator(time);
+  SegmentIterator last = begin;
+  ++last;
+  SegmentIterator first = getFirstRelevantSegmentByLast(begin);
+  int d = std::distance(first, last);
+  vertexPointers.reserve(vertexPointers.size() + d);
+  for (SegmentIterator it = first; it != last; it++) {
+    vertexPointers.push_back(it->getControlVertex().data());
+  }
+  return std::make_pair(first, last);
+}
+
+_TEMPLATE
+inline int _CLASS::getRelevantControlVertexPointers(
+    const std::pair<SegmentIterator, SegmentIterator> range,
+    std::vector<scalar_t *> &vertexPointers) {
+  int d = std::distance(range.first, range.second);
+  vertexPointers.reserve(vertexPointers.size() + d);
+  for (SegmentIterator it = range.first; it != range.second; it++) {
+    vertexPointers.push_back(it->getControlVertex().data());
+  }
+  return d;
+}
+
+_TEMPLATE
+inline int _CLASS::getRelevantControlVertexPointers(
+    const std::pair<SegmentIterator, SegmentIterator> range1,
+    const std::pair<SegmentIterator, SegmentIterator> range2,
+    std::vector<scalar_t *> &controlVertices) {
+  int gap = std::distance(range1.second, range2.first);
+  int secondBlockArrayStartId = -1;
+  controlVertices.reserve(controlVertices.size() +
+                          std::distance(range1.first, range1.second) +
+                          std::distance(range2.first, range2.second));
+  if (gap < 0) {  // overlap
+    secondBlockArrayStartId = std::distance(range1.first, range2.first);
+    SegmentIterator end = range2.second;
+    for (SegmentIterator it = range1.first; it != end; ++it) {
+      controlVertices.push_back(it->getControlVertex().data());
+    }
+  } else { // no overlap
+    secondBlockArrayStartId = std::distance(range1.first, range1.second);
+    SegmentIterator end = range1.second;
+    for (SegmentIterator it = range1.first; it != end; ++it) {
+      controlVertices.push_back(it->getControlVertex().data());
+    }
+    end = range2.second;
+    for (SegmentIterator it = range2.first; it != end; ++it) {
+      controlVertices.push_back(it->getControlVertex().data());
+    }
+  }
+  return secondBlockArrayStartId;
 }
 
 _TEMPLATE

@@ -43,20 +43,13 @@ void addMeasurement(ceres::Problem &problem, TestSpline &spline,
 
   auto rese = spline.clampTime(measurementTime + buffer);
   spline_time_t endTime = rese.first;
-
-  TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexIt(
-      spline.getFirstRelevantSegmentByLast(ti));
-  ti = spline.getSegmentIterator(endTime);
-  pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
-
   std::vector<double *> vec;
-  auto end = ti;
-  ++end;
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeR =
+      spline.getRelevantControlVertexPointers(beginTime, endTime, vec);
+  pp->setControlVertexRange(rangeR);
+
   int totalVertices = 0;
-  for (auto it = firstRelevantControlVertexIt; it != end;
-       ++it, ++totalVertices) {
-    vec.emplace_back(it->getControlVertex().data());
+  for (auto it = rangeR.first; it != rangeR.second; ++it, ++totalVertices) {
     pp->AddParameterBlock(3);
   }
   vec.emplace_back(&sensorDelayEst);
@@ -91,21 +84,15 @@ void addMeasurementAD(ceres::Problem &problem, TestSpline &spline,
   auto rese = spline.clampTime(measurementTime + buffer);
   spline_time_t endTime = rese.first;
 
-  TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexIt(
-      spline.getFirstRelevantSegmentByLast(ti));
-  ti = spline.getSegmentIterator(endTime);
-  pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
   ceres::DynamicAutoDiffCostFunction<TimedRnPriorT>* cost_function =
       new ceres::DynamicAutoDiffCostFunction<TimedRnPriorT>(pp);
 
   std::vector<double *> vec;
-  auto end = ti;
-  ++end;
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeT = 
+      spline.getRelevantControlVertexPointers(beginTime, endTime, vec);
+  pp->setControlVertexRange(rangeT);
   int totalVertices = 0;
-  for (auto it = firstRelevantControlVertexIt; it != end;
-       ++it, ++totalVertices) {
-    vec.emplace_back(it->getControlVertex().data());
+  for (auto it = rangeT.first; it != rangeT.second; ++it, ++totalVertices) {
     cost_function->AddParameterBlock(3);
   }
   vec.emplace_back(&sensorDelayEst);

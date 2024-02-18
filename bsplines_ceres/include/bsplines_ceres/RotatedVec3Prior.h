@@ -27,11 +27,10 @@ public:
       : measurementTime_(measurementTime), meas_(meas),
         spline_(spline) {}
 
-  void setControlVertexRange(
-      typename spline_t::SegmentConstIterator firstVertexIter,
-      typename spline_t::SegmentConstIterator lastVertexIter) {
-    firstVertexIt_ = firstVertexIter;
-    sensorParameterIndex_ = std::distance(firstVertexIter, lastVertexIter) + 1;
+  void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+        typename spline_t::SegmentConstIterator> &rangeT) {
+    firstVertexIt_ = rangeT.first;
+    sensorParameterIndex_ = std::distance(rangeT.first, rangeT.second);
   }
 
   bool Evaluate(double const *const *parameters, double *residuals,

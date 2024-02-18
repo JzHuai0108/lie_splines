@@ -67,19 +67,19 @@ public:
         return sqrtInfo_.inverse() * whitened_error;
     }
 
-    void setControlVertexRange(
-            typename so3spline_t::SegmentConstIterator firstVertexIter,
-            typename so3spline_t::SegmentConstIterator lastVertexIter,
-            typename rdspline_t::SegmentConstIterator firstVertexIterEu,
-            typename rdspline_t::SegmentConstIterator lastVertexIterEu,
-            typename biasspline_t::SegmentConstIterator firstVertexIterBias,
-            typename biasspline_t::SegmentConstIterator lastVertexIterBias,
+    void setControlVertexRange(const std::pair<typename so3spline_t::SegmentConstIterator, 
+                typename so3spline_t::SegmentConstIterator> &rangeSO3,
+            const std::pair<typename rdspline_t::SegmentConstIterator,
+                typename rdspline_t::SegmentConstIterator> &rangeT,
+            const std::pair<typename biasspline_t::SegmentConstIterator,
+                typename biasspline_t::SegmentConstIterator> &rangeB,
             size_t totalBlocks) {
-        firstVertexItSO3_ = firstVertexIter; firstVertexItEu_ = firstVertexIterEu;
-        firstVertexItBias_ = firstVertexIterBias;
-        numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
-        numTranslationControlPoints_ = std::distance(firstVertexIterEu, lastVertexIterEu) + 1;
-        numBiasControlPoints_ = std::distance(firstVertexIterBias,lastVertexIterBias) + 1;
+        firstVertexItSO3_ = rangeSO3.first; 
+        firstVertexItEu_ = rangeT.first;
+        firstVertexItBias_ = rangeB.first;
+        numRotationControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
+        numTranslationControlPoints_ = std::distance(rangeT.first, rangeT.second);
+        numBiasControlPoints_ = std::distance(rangeB.first, rangeB.second);
         totalParamBlocks_ = totalBlocks;
     }
 
@@ -361,15 +361,15 @@ public:
         return sqrtInfo_.inverse() * whitened_error;
     }
 
-    void setControlVertexRange(
-            typename so3spline_t::SegmentConstIterator firstVertexIter,
-            typename so3spline_t::SegmentConstIterator lastVertexIter,
-            typename rdspline_t::SegmentConstIterator firstVertexIterEu,
-            typename rdspline_t::SegmentConstIterator lastVertexIterEu,
+    void setControlVertexRange(const std::pair<typename so3spline_t::SegmentConstIterator,
+                typename so3spline_t::SegmentConstIterator> &rangeSO3,
+            const std::pair<typename rdspline_t::SegmentConstIterator,
+                typename rdspline_t::SegmentConstIterator> &rangeT,
             size_t totalBlocks) {
-        firstVertexItSO3_ = firstVertexIter; firstVertexItEu_ = firstVertexIterEu;
-        numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
-        numTranslationControlPoints_ = std::distance(firstVertexIterEu, lastVertexIterEu) + 1;
+        firstVertexItSO3_ = rangeSO3.first; 
+        firstVertexItEu_ = rangeT.first;
+        numRotationControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
+        numTranslationControlPoints_ = std::distance(rangeT.first, rangeT.second);
         totalParamBlocks_ = totalBlocks;
     }
 
@@ -559,16 +559,15 @@ public:
         return sqrtInfo_.inverse() * whitened_error;
     }
 
-    void setControlVertexRange(
-            typename so3spline_t::SegmentConstIterator firstVertexIter,
-            typename so3spline_t::SegmentConstIterator lastVertexIter,
-            typename biasspline_t::SegmentConstIterator firstVertexIterB,
-            typename biasspline_t::SegmentConstIterator lastVertexIterB,
-            size_t totalBlocks) {
-        firstVertexItSO3_ = firstVertexIter;
-        firstVertexItBias_ = firstVertexIterB;
-        numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
-        numBiasControlPoints_ = std::distance(firstVertexIterB, lastVertexIterB) + 1;
+    void setControlVertexRange(const std::pair<typename so3spline_t::SegmentConstIterator,
+            typename so3spline_t::SegmentConstIterator> &rangeSO3,
+        const std::pair<typename biasspline_t::SegmentConstIterator,
+            typename biasspline_t::SegmentConstIterator> &rangeB,
+        size_t totalBlocks) {
+        firstVertexItSO3_ = rangeSO3.first;
+        firstVertexItBias_ = rangeB.first;
+        numRotationControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
+        numBiasControlPoints_ = std::distance(rangeB.first, rangeB.second);
         totalParamBlocks_ = totalBlocks;
     }
 
@@ -751,12 +750,11 @@ public:
         return sqrtInfo_.inverse() * whitened_error;
     }
 
-    void setControlVertexRange(
-            typename so3spline_t::SegmentConstIterator firstVertexIter,
-            typename so3spline_t::SegmentConstIterator lastVertexIter,
-            size_t totalBlocks) {
-        firstVertexItSO3_ = firstVertexIter;
-        numRotationControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
+    void setControlVertexRange(const std::pair<typename so3spline_t::SegmentConstIterator,
+            typename so3spline_t::SegmentConstIterator> &rangeSO3,
+        size_t totalBlocks) {
+        firstVertexItSO3_ = rangeSO3.first;
+        numRotationControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
         totalParamBlocks_ = totalBlocks;
     }
 
@@ -886,18 +884,15 @@ public:
         return sqrtInfo_.inverse() * whitened_error;
     }
 
-    void setControlVertexRange(
-            typename biasspline_t::SegmentConstIterator firstIterBkm1,
-            typename biasspline_t::SegmentConstIterator lastIterBkm1,
-            typename biasspline_t::SegmentConstIterator firstIterBk,
-            typename biasspline_t::SegmentConstIterator lastIterBk,
-            size_t firstIterBkStartId) {
-        firstIterBkm1_ = firstIterBkm1;
-        lastIterBkm1_ = lastIterBkm1;
-        firstIterBk_ = firstIterBk;
-        lastIterBk_ = lastIterBk;
+    void setControlVertexRange(const std::pair<typename biasspline_t::SegmentConstIterator,
+            typename biasspline_t::SegmentConstIterator> &rangeBkm1,
+        const std::pair<typename biasspline_t::SegmentConstIterator,
+            typename biasspline_t::SegmentConstIterator> &rangeBk,
+        size_t firstIterBkStartId) {
+        firstIterBkm1_ = rangeBkm1.first;
+        firstIterBk_ = rangeBk.first;
         firstIterBkStartId_ = firstIterBkStartId;
-        numBiasControlPoints_ = firstIterBkStartId + std::distance(firstIterBk,lastIterBk) + 1;
+        numBiasControlPoints_ = firstIterBkStartId + std::distance(rangeBk.first, rangeBk.second);
     }
 
     /**
@@ -1001,9 +996,7 @@ private:
     Eigen::Matrix<TScalar, 6, 6> sqrtInfo_;
 
     typename biasspline_t::SegmentConstIterator firstIterBkm1_;
-    typename biasspline_t::SegmentConstIterator lastIterBkm1_;
     typename biasspline_t::SegmentConstIterator firstIterBk_;
-    typename biasspline_t::SegmentConstIterator lastIterBk_;
     // the index in the parameter blocks of the block corresponding to firstIterBk_.
     size_t firstIterBkStartId_;
     // total number of control points from the bias spline.

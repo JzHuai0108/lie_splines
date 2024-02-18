@@ -686,6 +686,9 @@ public:
   inline std::pair<SegmentIterator, SegmentIterator>
   getRelevantControlVertexRange(const time_t &begin_time, const time_t &end_time);
 
+  inline std::pair<SegmentIterator, SegmentIterator>
+  getRelevantControlVertexRange(const time_t &time);
+
   /**
    * @brief get the used control vertices for evaluting the spline at time interval [begin_time, end_time)
    * @param begin_time
@@ -695,6 +698,33 @@ public:
    */
   inline std::pair<SegmentConstIterator, SegmentConstIterator> getRelevantControlVertexPointers(
       const time_t &begin_time, const time_t &end_time,
+      std::vector<scalar_t *> &controlVertices);
+
+  inline std::pair<SegmentConstIterator, SegmentConstIterator> getRelevantControlVertexPointers(
+      const time_t &time, std::vector<scalar_t *> &controlVertices);
+
+  /**
+   * @brief get the control vertices in range.
+   * @param range [beg, end)
+   * @param controlVertices may be not empty. The vertex pointers will be appended.
+   * @return the number of control vertices from the first range.
+   */
+  inline int getRelevantControlVertexPointers(
+      const std::pair<SegmentIterator, SegmentIterator> range,
+      std::vector<scalar_t *> &controlVertices);
+
+  /**
+   * @brief get the control vertices in range1 and range2.
+   * range1 and range2 may overlap.
+   * @param range1 [beg1, end1)
+   * @param range2 [beg2, end2)
+   * @param controlVertices may be not empty. The vertex pointers will be appended.
+   * @return the number of nonoverlap control vertices from the first range.
+   * In other words, the index of the first control vertex from the second range. 
+   */
+  inline int getRelevantControlVertexPointers(
+      const std::pair<SegmentIterator, SegmentIterator> range1,
+      const std::pair<SegmentIterator, SegmentIterator> range2,
       std::vector<scalar_t *> &controlVertices);
 
   inline void setLocalCoefficientVector(const time_t &t,

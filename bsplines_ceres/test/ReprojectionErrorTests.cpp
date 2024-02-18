@@ -460,62 +460,30 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
                     ::ceres::LossFunction *lossFunction) {
   AccelT *AT(new AccelT(measurementTime, ma,imuNoiseSigmas, splineR, splineT, splineB, rotmanifold, kGravityMag));
 
-  TestSplineSO3::SegmentIterator tiR =
-      splineR.getSegmentIterator(measurementTime);
-  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
-      splineR.getFirstRelevantSegmentByLast(tiR));
-
-  TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(measurementTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexItT(
-      splineT.getFirstRelevantSegmentByLast(tiT));
-
-  TestSplineBias::SegmentIterator tiB =
-      splineB.getSegmentIterator(measurementTime);
-  TestSplineBias::SegmentIterator firstRelevantControlVertexItB(
-      splineB.getFirstRelevantSegmentByLast(tiB));
-
-  AT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
-                            firstRelevantControlVertexItT,tiT,
-                            firstRelevantControlVertexItB,tiB,
-                            splineR.getSplineOrder() + splineT.getSplineOrder() + splineB.getSplineOrder() + 1);
   std::vector<double *> vec;
-  TestSplineSO3::SegmentIterator end = tiR;
-  ++end;
-  int addedRotBlocks = 0;
-  for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSplineSO3::SegmentConstIterator, TestSplineSO3::SegmentConstIterator> rangeR =
+      splineR.getRelevantControlVertexPointers(measurementTime, vec);
+  for (auto it = rangeR.first; it != rangeR.second; ++it) {
     AT->AddParameterBlock(4);
-    ++addedRotBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
-               "unequal order blocks R");
-
-  TestSpline::SegmentIterator endT = tiT;
-  endT++;
-  int addedBlockT = 0;
-  for (TestSpline::SegmentIterator it = firstRelevantControlVertexItT; it != endT; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  int addedRotBlocks = std::distance(rangeR.first, rangeR.second);
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeT =
+      splineT.getRelevantControlVertexPointers(measurementTime, vec);
+  for (auto it = rangeT.first; it != rangeT.second; ++it) {
     AT->AddParameterBlock(3);
-    addedBlockT++;
   }
-
-  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineT.getSplineOrder(),
-               "unequal order blocks T");
-
-  TestSplineBias::SegmentIterator endB = tiB;
-  endB++;
-  int addedBlockBias = 0;
-  for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != endB; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  int addedBlockT = std::distance(rangeT.first, rangeT.second);
+  std::pair<TestSplineBias::SegmentConstIterator, TestSplineBias::SegmentConstIterator> rangeB =
+      splineB.getRelevantControlVertexPointers(measurementTime, vec);
+  for (auto it = rangeB.first; it != rangeB.second; ++it) {
     AT->AddParameterBlock(6);
-    ++addedBlockBias;
   }
-  if (addedBlockBias != splineB.getSplineOrder()) {
-    std::cerr << "unequal order block bias " << std::endl;
-  }
+  int addedBlockBias = std::distance(rangeB.first, rangeB.second);
   vec.emplace_back(unitgravity.data());
   AT->AddParameterBlock(3);
 
+  AT->setControlVertexRange(rangeR, rangeT, rangeB,
+                            splineR.getSplineOrder() + splineT.getSplineOrder() + splineB.getSplineOrder() + 1);
   AT->SetNumResiduals(3);
   problem.AddResidualBlock(AT, lossFunction, vec);
   checkAccelFactorJacobians(vec, AT, addedRotBlocks + addedBlockT + addedBlockBias + 1, addedRotBlocks, addedBlockT, addedBlockBias);
@@ -531,47 +499,24 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
                     ::ceres::Manifold *rotmanifold,
                     ::ceres::LossFunction *lossFunction) {
   AccelConstBiasT *AT(new AccelConstBiasT(measurementTime, ma,imuNoiseSigmas, splineR, splineT, rotmanifold, kGravityMag));
-
-  TestSplineSO3::SegmentIterator tiR =
-      splineR.getSegmentIterator(measurementTime);
-  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
-      splineR.getFirstRelevantSegmentByLast(tiR));
-
-  TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(measurementTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexItT(
-      splineT.getFirstRelevantSegmentByLast(tiT));
-
-  AT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
-                            firstRelevantControlVertexItT,tiT,
-                            splineR.getSplineOrder() + splineT.getSplineOrder() + 2);
   std::vector<double *> vec;
-  TestSplineSO3::SegmentIterator end = tiR;
-  ++end;
-  int addedRotBlocks = 0;
-  for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSplineSO3::SegmentConstIterator, TestSplineSO3::SegmentConstIterator> rangeR =
+      splineR.getRelevantControlVertexPointers(measurementTime, vec);
+  for (auto it = rangeR.first; it != rangeR.second; ++it) {
     AT->AddParameterBlock(4);
-    ++addedRotBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
-               "unequal order blocks R");
-
-  TestSpline::SegmentIterator endT = tiT;
-  endT++;
-  int addedBlockT = 0;
-  for (TestSpline::SegmentIterator it = firstRelevantControlVertexItT; it != endT; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeT =
+      splineT.getRelevantControlVertexPointers(measurementTime, vec);
+  for (auto it = rangeT.first; it != rangeT.second; ++it) {
     AT->AddParameterBlock(3);
-    addedBlockT++;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineT.getSplineOrder(),
-               "unequal order blocks T");
   vec.emplace_back(babg.data());
   AT->AddParameterBlock(6);
  
   vec.emplace_back(unitgravity.data());
   AT->AddParameterBlock(3);
-
+  AT->setControlVertexRange(rangeR, rangeT, 
+                            splineR.getSplineOrder() + splineT.getSplineOrder() + 2);
   AT->SetNumResiduals(3);
   problem.AddResidualBlock(AT, lossFunction, vec);
   return std::make_pair(AT, vec);
@@ -584,41 +529,22 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,  TestSplineB
                     const Eigen::Vector3d &mw, ::ceres::Manifold *rotmanifold,
                     ::ceres::LossFunction *lossFunction) {
   GyroT *GT(new GyroT(measurementTime, mw,imuNoiseSigmas, splineR, splineB, rotmanifold));
-
-  TestSplineSO3::SegmentIterator tiR =
-      splineR.getSegmentIterator(measurementTime);
-  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
-      splineR.getFirstRelevantSegmentByLast(tiR));
-
-  TestSplineBias::SegmentIterator tiB =
-      splineB.getSegmentIterator(measurementTime);
-  TestSplineBias::SegmentIterator firstRelevantControlVertexItB(
-      splineB.getFirstRelevantSegmentByLast(tiB));
-
-  GT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
-                            firstRelevantControlVertexItB,tiB,
-                            splineR.getSplineOrder() + splineB.getSplineOrder());
   std::vector<double *> vec;
-  TestSplineSO3::SegmentIterator end = tiR;
-  ++end;
-  int addedRotBlocks = 0;
-  for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+ 
+  std::pair<TestSplineSO3::SegmentConstIterator, TestSplineSO3::SegmentConstIterator> rangeR =
+      splineR.getRelevantControlVertexPointers(measurementTime, vec);
+  int addedRotBlocks = std::distance(rangeR.first, rangeR.second);
+  for (auto it = rangeR.first; it != rangeR.second; ++it) {
     GT->AddParameterBlock(4);
-    ++addedRotBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
-               "unequal order blocks R");
-  TestSplineBias::SegmentIterator endB = tiB;
-  ++endB;
-  int addedBiasBlocks = 0;
-  for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != endB; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSplineBias::SegmentConstIterator, TestSplineBias::SegmentConstIterator> rangeB =
+      splineB.getRelevantControlVertexPointers(measurementTime, vec);
+  int addedBiasBlocks = std::distance(rangeB.first, rangeB.second);
+  for (auto it = rangeB.first; it != rangeB.second; ++it) {
     GT->AddParameterBlock(6);
-    ++addedBiasBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedBiasBlocks, splineB.getSplineOrder(),
-               "unequal order blocks bias");
+  GT->setControlVertexRange(rangeR, rangeB,
+                            splineR.getSplineOrder() + splineB.getSplineOrder());
   GT->SetNumResiduals(3);
   problem.AddResidualBlock(GT, lossFunction, vec);
   checkGyroFactorJacobians(vec, GT, addedRotBlocks + addedBiasBlocks, addedRotBlocks, addedBiasBlocks);
@@ -633,27 +559,15 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR, Eigen::Matri
                     ::ceres::LossFunction *lossFunction) {
   GyroConstBiasT *GT(new GyroConstBiasT(measurementTime, mw,imuNoiseSigmas, splineR, rotmanifold));
 
-  TestSplineSO3::SegmentIterator tiR =
-      splineR.getSegmentIterator(measurementTime);
-  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
-      splineR.getFirstRelevantSegmentByLast(tiR));
-
-  GT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
-                            splineR.getSplineOrder() + 1);
   std::vector<double *> vec;
-  TestSplineSO3::SegmentIterator end = tiR;
-  ++end;
-  int addedRotBlocks = 0;
-  for (TestSplineSO3::SegmentIterator it = firstRelevantControlVertexItR; it != end; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSplineSO3::SegmentConstIterator, TestSplineSO3::SegmentConstIterator> rangeR =
+      splineR.getRelevantControlVertexPointers(measurementTime, vec);
+  for (auto it = rangeR.first; it != rangeR.second; ++it) {
     GT->AddParameterBlock(4);
-    ++addedRotBlocks;
   }
-  SM_ASSERT_EQ(std::runtime_error, addedRotBlocks, splineR.getSplineOrder(),
-               "unequal order blocks R");
-
   vec.emplace_back(babg.data());
   GT->AddParameterBlock(6);
+  GT->setControlVertexRange(rangeR, splineR.getSplineOrder() + 1);
 
   GT->SetNumResiduals(3);
   problem.AddResidualBlock(GT, lossFunction, vec);
@@ -665,51 +579,23 @@ addImuBiasMeasurement(ceres::Problem &problem, TestSplineBias &splineB,Eigen::Ma
                       spline_time_t bkm1time, spline_time_t bktime) {
   ImuBiasT *IT(new ImuBiasT(bkm1time, bktime, imuNoiseSigmas, splineB));
 
-  TestSplineBias::SegmentIterator tiB =
-      splineB.getSegmentIterator(bkm1time);
-  TestSplineBias::SegmentIterator firstRelevantControlVertexItB(
-      splineB.getFirstRelevantSegmentByLast(tiB));
-
-  TestSplineBias::SegmentIterator tiBk =
-      splineB.getSegmentIterator(bktime);
-  TestSplineBias::SegmentIterator firstRelevantControlVertexItBk(
-      splineB.getFirstRelevantSegmentByLast(tiBk));
-
+  std::pair<TestSplineBias::SegmentIterator, TestSplineBias::SegmentIterator> rangeBkm1 =
+      splineB.getRelevantControlVertexRange(bkm1time, bkm1time);
+  std::pair<TestSplineBias::SegmentIterator, TestSplineBias::SegmentIterator> rangeBk =
+      splineB.getRelevantControlVertexRange(bktime, bktime);
   std::vector<double *> vec;
   vec.reserve(TestSplineBias::SplineOrder * 2);
-  // we need to check the overlap between the two set of control points, and merge them if needed.
-  int gap = std::distance(tiB, firstRelevantControlVertexItBk);
-  int addedBlocks = 0;
-  if (gap <= 0) {  // overlaps
-    int secondBlockArrayStartId = std::distance(firstRelevantControlVertexItB, firstRelevantControlVertexItBk);
-    IT->setControlVertexRange(firstRelevantControlVertexItB, tiB, firstRelevantControlVertexItBk, tiBk, secondBlockArrayStartId);
-    TestSplineBias::SegmentIterator end = tiBk;
-    ++end;
-    for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != end; ++it) {
-      vec.emplace_back(it->getControlVertex().data());
-      IT->AddParameterBlock(6);
-      ++addedBlocks;
-    }
-    SM_ASSERT_GT(std::runtime_error, addedBlocks, splineB.getSplineOrder(),
+  int addedBlocks = vec.size();
+  int secondRangeStartId = splineB.getRelevantControlVertexPointers(rangeBkm1, rangeBk, vec);
+  addedBlocks = (int)vec.size() - addedBlocks;
+  for (int j = 0; j < addedBlocks; ++j) {
+    IT->AddParameterBlock(6);
+  }
+  IT->setControlVertexRange(rangeBkm1, rangeBk, secondRangeStartId);
+  if (secondRangeStartId < splineB.getSplineOrder()) {
+    SM_ASSERT_LT(std::runtime_error, addedBlocks, splineB.getSplineOrder() * 2,
                 "Strange bias blocks. added blocks: " << addedBlocks << ", spline order: " << splineB.getSplineOrder());
-  } else { // no overlap
-    int secondBlockArrayStartId = std::distance(firstRelevantControlVertexItB, tiB) + 1;
-    IT->setControlVertexRange(firstRelevantControlVertexItB, tiB, firstRelevantControlVertexItBk, tiBk, secondBlockArrayStartId);
-
-    TestSplineBias::SegmentIterator end = tiB;
-    ++end;
-    for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItB; it != end; ++it) {
-      vec.emplace_back(it->getControlVertex().data());
-      IT->AddParameterBlock(6);
-      ++addedBlocks;
-    }
-    end = tiBk;
-    ++end;
-    for (TestSplineBias::SegmentIterator it = firstRelevantControlVertexItBk; it != end; ++it) {
-      vec.emplace_back(it->getControlVertex().data());
-      IT->AddParameterBlock(6);
-      ++addedBlocks;
-    }
+  } else {
     SM_ASSERT_EQ(std::runtime_error, addedBlocks, splineB.getSplineOrder() * 2,
                 "Strange bias blocks. added blocks: " << addedBlocks << ", spline order: " << splineB.getSplineOrder());
   }

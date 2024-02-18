@@ -34,11 +34,10 @@ public:
       : measurementTime_(measurementTime), measured_pW_(measured_pW),
         spline_(spline) {}
 
-  void setControlVertexRange(
-      typename spline_t::SegmentConstIterator firstVertexIter,
-      typename spline_t::SegmentConstIterator lastVertexIter) {
-    firstVertexIt_ = firstVertexIter;
-    usedControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
+  void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator, 
+      typename spline_t::SegmentConstIterator> &rangeT) {
+    firstVertexIt_ = rangeT.first;
+    usedControlPoints_ = std::distance(rangeT.first, rangeT.second);
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
@@ -133,11 +132,10 @@ public:
       : measurementTime_(measurementTime), meas_(meas),
         spline_(spline) {}
 
-  void setControlVertexRange(
-      typename spline_t::SegmentConstIterator firstVertexIter,
-      typename spline_t::SegmentConstIterator lastVertexIter) {
-    firstVertexIt_ = firstVertexIter;
-    usedControlPoints_ = std::distance(firstVertexIter, lastVertexIter) + 1;
+  void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+      typename spline_t::SegmentConstIterator> &rangeSO3) {
+    firstVertexIt_ = rangeSO3.first;
+    usedControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
   }
 
   template <typename JScalar>

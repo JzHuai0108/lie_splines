@@ -368,9 +368,10 @@ public:
         return sqrtInfo_.inverse() * whitened_error;
   }
 
-  void setControlVertexRange(
-      const std::pair<typename splineR_::SegmentConstIterator, typename splineR_::SegmentConstIterator> &rangeSO3,
-      const std::pair<typename Euspline_::SegmentConstIterator, typename Euspline_::SegmentConstIterator> &rangeEu) {
+  void setControlVertexRange(const std::pair<typename splineR_::SegmentConstIterator, 
+        typename splineR_::SegmentConstIterator> &rangeSO3,
+    const std::pair<typename Euspline_::SegmentConstIterator, 
+        typename Euspline_::SegmentConstIterator> &rangeEu) {
     firstVertexItSO3_ = rangeSO3.first;
     firstVertexItEu_ = rangeEu.first;
     numRotationControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
@@ -764,9 +765,10 @@ public:
         return sqrtInfo_.inverse() * whitened_error;
   }
 
-  void setControlVertexRange(
-      const std::pair<typename splineR_::SegmentConstIterator, typename splineR_::SegmentConstIterator> &rangeSO3,
-      const std::pair<typename Euspline_::SegmentConstIterator, typename Euspline_::SegmentConstIterator> &rangeEu) {
+  void setControlVertexRange(const std::pair<typename splineR_::SegmentConstIterator, 
+          typename splineR_::SegmentConstIterator> &rangeSO3,
+      const std::pair<typename Euspline_::SegmentConstIterator, 
+          typename Euspline_::SegmentConstIterator> &rangeEu) {
     firstVertexItSO3_ = rangeSO3.first;
     firstVertexItEu_ = rangeEu.first;
     numRotationControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
