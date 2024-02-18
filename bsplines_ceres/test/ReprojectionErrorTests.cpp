@@ -9,7 +9,9 @@
 #include <bsplines/BSplineFitter.hpp>
 #include <bsplines_ceres/gravity_manifold.h>
 #include <bsplines_ceres/ImuFactors.hpp>
+#include <bsplines_ceres/CTMap.h>
 #include <bsplines_ceres/pose_manifold.h>
+#include <bsplines_ceres/PosePrior.h>
 #include <bsplines_ceres/ReprojectionFactors.hpp>
 #include <bsplines_ceres/RotationManifold.h>
 #include <bsplines_ceres/TimedRnPrior.h>
@@ -51,6 +53,9 @@ typedef bsplines::EuclideanBSpline<MyBiasSplineOrder, 6, bsplines::NsecTimePolic
     TestSplineBias;
 
 using ReprojectionT = bsplines::ceres::ReprojectionFactor<TestSplineSO3::SplineOrder,
+                                                   TestSplineSO3::TimePolicy,
+                                                   TestSplineSO3::scalar_t>;
+using HPReprojectionT = bsplines::ceres::HPReprojectionFactor<TestSplineSO3::SplineOrder,
                                                    TestSplineSO3::TimePolicy,
                                                    TestSplineSO3::scalar_t>;
 using AccelT = bsplines::ceres::AccelFactor<TestSplineSO3::SplineOrder, TestSplineSO3::TimePolicy,
@@ -399,48 +404,37 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     const Eigen::Vector2d &mz, double sigmaz) {
   ReprojectionT *RT(new ReprojectionT(measurementTime, mz, sigmaz, intrinsics, distortionModel,
                                       splineR, splineT, rotationManifold, poseManifold));
+
   auto resb = splineR.clampTime(measurementTime - buffer);
   spline_time_t beginTimeR = resb.first;
   auto rese = splineR.clampTime(measurementTime + buffer);
   spline_time_t endTimeR = rese.first;
-  TestSplineSO3::SegmentIterator tiR =
-      splineR.getSegmentIterator(beginTimeR);
-  TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
-      splineR.getFirstRelevantSegmentByLast(tiR));
-  tiR = splineR.getSegmentIterator(endTimeR);
 
   auto restb = splineT.clampTime(measurementTime - buffer);
   spline_time_t beginTimeT = restb.first;
   auto reste = splineT.clampTime(measurementTime + buffer);
   spline_time_t endTimeT = reste.first;
-  TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(beginTimeT);
-  TestSpline::SegmentIterator firstRelevantControlVertexItT(
-      splineT.getFirstRelevantSegmentByLast(tiT));
-  tiT = splineT.getSegmentIterator(endTimeT);
 
-  RT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
-                            firstRelevantControlVertexItT,tiT);
   std::vector<double *> vec;
-  auto end = tiR;
-  ++end;
   int addedBlockR = 0;
   int totalvertices = 0;
-  for (auto it = firstRelevantControlVertexItR; it != end; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSplineSO3::SegmentConstIterator, TestSplineSO3::SegmentConstIterator> rangeR =
+      splineR.getRelevantControlVertexPointers(beginTimeR, endTimeR, vec);
+  for (auto it = rangeR.first; it != rangeR.second; ++it) {
     RT->AddParameterBlock(4);
     ++addedBlockR;
     totalvertices++;
   }
 
-  auto endT = tiT;
-  endT++;
   int addedBlockT = 0;
-  for (auto it = firstRelevantControlVertexItT; it != endT; ++it) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeT =
+      splineT.getRelevantControlVertexPointers(beginTimeT, endTimeT, vec);
+  for (auto it = rangeT.first; it != rangeT.second; ++it) {
     RT->AddParameterBlock(3);
     addedBlockT++;
     totalvertices++;
   }
+  RT->setControlVertexRange(rangeR, rangeT);
   vec.emplace_back(&sensorDelayBlock);
   RT->AddParameterBlock(1);
   totalvertices++;
@@ -470,18 +464,15 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
       splineR.getSegmentIterator(measurementTime);
   TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
       splineR.getFirstRelevantSegmentByLast(tiR));
-  tiR = splineR.getSegmentIterator(measurementTime);
 
   TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(measurementTime);
   TestSpline::SegmentIterator firstRelevantControlVertexItT(
       splineT.getFirstRelevantSegmentByLast(tiT));
-  tiT = splineT.getSegmentIterator(measurementTime);
 
   TestSplineBias::SegmentIterator tiB =
       splineB.getSegmentIterator(measurementTime);
   TestSplineBias::SegmentIterator firstRelevantControlVertexItB(
       splineB.getFirstRelevantSegmentByLast(tiB));
-  tiB = splineB.getSegmentIterator(measurementTime);
 
   AT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
                             firstRelevantControlVertexItT,tiT,
@@ -545,12 +536,10 @@ addAccelMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,
       splineR.getSegmentIterator(measurementTime);
   TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
       splineR.getFirstRelevantSegmentByLast(tiR));
-  tiR = splineR.getSegmentIterator(measurementTime);
 
   TestSpline::SegmentIterator tiT = splineT.getSegmentIterator(measurementTime);
   TestSpline::SegmentIterator firstRelevantControlVertexItT(
       splineT.getFirstRelevantSegmentByLast(tiT));
-  tiT = splineT.getSegmentIterator(measurementTime);
 
   AT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
                             firstRelevantControlVertexItT,tiT,
@@ -600,14 +589,11 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR,  TestSplineB
       splineR.getSegmentIterator(measurementTime);
   TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
       splineR.getFirstRelevantSegmentByLast(tiR));
-  tiR = splineR.getSegmentIterator(measurementTime);
 
   TestSplineBias::SegmentIterator tiB =
       splineB.getSegmentIterator(measurementTime);
   TestSplineBias::SegmentIterator firstRelevantControlVertexItB(
       splineB.getFirstRelevantSegmentByLast(tiB));
-  tiB = splineB.getSegmentIterator(measurementTime);
-
 
   GT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
                             firstRelevantControlVertexItB,tiB,
@@ -651,7 +637,6 @@ addGyroMeasurement(ceres::Problem &problem, TestSplineSO3 &splineR, Eigen::Matri
       splineR.getSegmentIterator(measurementTime);
   TestSplineSO3::SegmentIterator firstRelevantControlVertexItR(
       splineR.getFirstRelevantSegmentByLast(tiR));
-  tiR = splineR.getSegmentIterator(measurementTime);
 
   GT->setControlVertexRange(firstRelevantControlVertexItR,tiR,
                             splineR.getSplineOrder() + 1);
@@ -684,13 +669,11 @@ addImuBiasMeasurement(ceres::Problem &problem, TestSplineBias &splineB,Eigen::Ma
       splineB.getSegmentIterator(bkm1time);
   TestSplineBias::SegmentIterator firstRelevantControlVertexItB(
       splineB.getFirstRelevantSegmentByLast(tiB));
-  tiB = splineB.getSegmentIterator(bkm1time);
 
   TestSplineBias::SegmentIterator tiBk =
       splineB.getSegmentIterator(bktime);
   TestSplineBias::SegmentIterator firstRelevantControlVertexItBk(
       splineB.getFirstRelevantSegmentByLast(tiBk));
-  tiBk = splineB.getSegmentIterator(bktime);
 
   std::vector<double *> vec;
   vec.reserve(TestSplineBias::SplineOrder * 2);
@@ -1822,9 +1805,15 @@ public:
               << simulatedCameraDelay << ", initial " << initialCameraDelay << std::endl;
     std::cout << "Camera 0 extrinsics:\n";
     printCameraExtrinsics(T_CB_left, ref_T_CB_left, init_T_CB_left);
+    Eigen::Matrix<double, 6, 1> delta;
+    bsplines::ceres::PoseManifoldSimplified::ominus(T_CB_left.data(), ref_T_CB_left.data(), delta.data());
+    EXPECT_LT(delta.norm(), 1e-3);
     if (vmap->numberCameras() > 1) {
       std::cout << "Camera 1 extrinsics:\n";
       printCameraExtrinsics(T_CB_right, ref_T_CB_right, init_T_CB_right);
+      Eigen::Matrix<double, 6, 1> delta;
+      bsplines::ceres::PoseManifoldSimplified::ominus(T_CB_right.data(), ref_T_CB_right.data(), delta.data());
+      EXPECT_LT(delta.norm(), 1e-3);
     }
     std::cout << "Initial gravity in world " << (init_unit_gravity * kGravityMag).transpose() << std::endl;
     std::cout << "Expected gravity in world " << (refunitgravity * kGravityMag).transpose() << std::endl;
@@ -1832,6 +1821,19 @@ public:
     saveResults(splineR, splineT, save_name);
     std::string bias_after = save_name.substr(0, save_name.size() - 4) + "_babg.txt";
     saveResults(splinebabg, bias_after);
+    EXPECT_LT(std::fabs(simulatedCameraDelay - sensorDelayBlock), 1e-4);
+    EXPECT_LT((unitgravity - refunitgravity).norm(), (init_unit_gravity - refunitgravity).norm() * 0.5);
+
+    int64_t ns = 1000000000;
+    int64_t dt = ns * 0.01;
+    time_t s = splinebabg.getMinTime();
+    time_t e = splinebabg.getMaxTime();
+    for (; s < e; s += dt) {
+      auto evaluator = splinebabg.template getEvaluatorAt<0>(s);
+      TestSplineBias::point_t v = evaluator.eval();
+      EXPECT_LT(v.head<3>().norm(), 1e-1);
+      EXPECT_LT(v.tail<3>().norm(), 2e-2);
+    }
     visual_loss = nullptr;
     accel_loss = nullptr;
     gyro_loss = nullptr;
@@ -1988,15 +1990,27 @@ public:
               << simulatedCameraDelay << ", initial " << initialCameraDelay << std::endl;
     std::cout << "Camera 0 extrinsics:\n";
     printCameraExtrinsics(T_CB_left, ref_T_CB_left, init_T_CB_left);
+    Eigen::Matrix<double, 6, 1> delta;
+    bsplines::ceres::PoseManifoldSimplified::ominus(T_CB_left.data(), ref_T_CB_left.data(), delta.data());
+    EXPECT_LT(delta.norm(), 1e-3);
+
     if (vmap->numberCameras() > 1) {
       std::cout << "Camera 1 extrinsics:\n";
       printCameraExtrinsics(T_CB_right, ref_T_CB_right, init_T_CB_right);
+      Eigen::Matrix<double, 6, 1> delta;
+      bsplines::ceres::PoseManifoldSimplified::ominus(T_CB_right.data(), ref_T_CB_right.data(), delta.data());
+      EXPECT_LT(delta.norm(), 1e-3);
     }
     std::cout << "Initial gravity in world " << (init_unit_gravity * kGravityMag).transpose() << std::endl;
     std::cout << "Expected gravity in world " << (refunitgravity * kGravityMag).transpose() << std::endl;
     std::cout << "Refined gravity in world " << (unitgravity * kGravityMag).transpose() << std::endl;
     std::cout << "Estimated ba bg:" << babg.transpose() << std::endl;
     saveResults(splineR, splineT, save_name);
+    EXPECT_LT(std::fabs(simulatedCameraDelay - sensorDelayBlock), 1e-4);
+    EXPECT_LT((unitgravity - refunitgravity).norm(), (init_unit_gravity - refunitgravity).norm() * 0.5);
+    EXPECT_LT(babg.head<3>().norm(), 1e-2);
+    EXPECT_LT(babg.tail<3>().norm(), 2e-3);
+
     visual_loss = nullptr;
     accel_loss = nullptr;
     gyro_loss = nullptr;

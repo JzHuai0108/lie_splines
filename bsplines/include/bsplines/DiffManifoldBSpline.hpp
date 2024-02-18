@@ -677,6 +677,26 @@ public:
   inline SegmentIterator
   getFirstRelevantSegmentByLast(const SegmentIterator &first);
 
+  /**
+   * @brief get the used control vertices for evaluting the spline at time interval [begin_time, end_time)
+   * @param begin_time
+   * @param end_time end_time can be the same as begin_time.
+   * @return the first used control vertex, and the one beyond the last used control vertex (exclusive).
+   */
+  inline std::pair<SegmentIterator, SegmentIterator>
+  getRelevantControlVertexRange(const time_t &begin_time, const time_t &end_time);
+
+  /**
+   * @brief get the used control vertices for evaluting the spline at time interval [begin_time, end_time)
+   * @param begin_time
+   * @param end_time end_time can be the same as begin_time.
+   * @param controlVertices may be not empty. The vertex pointers will be appended.
+   * @return the first used control vertex, and the one beyond the last used control vertex (exclusive).
+   */
+  inline std::pair<SegmentConstIterator, SegmentConstIterator> getRelevantControlVertexPointers(
+      const time_t &begin_time, const time_t &end_time,
+      std::vector<scalar_t *> &controlVertices);
+
   inline void setLocalCoefficientVector(const time_t &t,
                                         const Eigen::VectorXd &coefficients,
                                         int pointSize);

@@ -6,6 +6,9 @@
 
 namespace bsplines {
 namespace ceres {
+/**
+ * @brief a measurement on a rotated angular velocity, with time delay.
+ */
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy>
 class RotatedVec3Prior : public ::ceres::DynamicCostFunction {

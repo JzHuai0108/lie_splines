@@ -970,6 +970,32 @@ _CLASS::getFirstRelevantSegmentByLast(const SegmentIterator &first) {
 }
 
 _TEMPLATE
+inline std::pair<typename _CLASS::SegmentIterator, typename _CLASS::SegmentIterator>
+_CLASS::getRelevantControlVertexRange(const time_t &begin_time, const time_t &end_time) {
+  SegmentIterator begin = getSegmentIterator(begin_time);
+  SegmentIterator last = getSegmentIterator(end_time);
+  ++last;
+  return std::make_pair(getFirstRelevantSegmentByLast(begin), last);
+}
+
+_TEMPLATE
+inline std::pair<typename _CLASS::SegmentConstIterator, typename _CLASS::SegmentConstIterator>
+_CLASS::getRelevantControlVertexPointers(const time_t &begin_time,
+                                         const time_t &end_time,
+                                         std::vector<scalar_t *> &vertexPointers) {
+  SegmentIterator begin = getSegmentIterator(begin_time);
+  SegmentIterator last = getSegmentIterator(end_time);
+  ++last;
+  SegmentIterator first = getFirstRelevantSegmentByLast(begin);
+  int d = std::distance(first, last);
+  vertexPointers.reserve(vertexPointers.size() + d);
+  for (SegmentIterator it = first; it != last; it++) {
+    vertexPointers.push_back(it->getControlVertex().data());
+  }
+  return std::make_pair(first, last);
+}
+
+_TEMPLATE
 inline void _CLASS::setLocalCoefficientVector(
     const time_t &t, const Eigen::VectorXd &coefficients, int pointSize) {
   SegmentIterator it = getSegmentIterator(t);

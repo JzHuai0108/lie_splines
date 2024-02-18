@@ -7,6 +7,10 @@
 #include <ceres/sized_cost_function.h>
 namespace bsplines {
 namespace ceres {
+
+/**
+ * @brief Prior factor on Rn. 
+ */
 template <int Dim>
 class RnPrior : public ::ceres::SizedCostFunction<Dim, Dim> {
 public:
@@ -43,6 +47,9 @@ protected:
   Eigen::Matrix<double, Dim, 1> sigma_;
 };
 
+/**
+ * @brief Prior factor on Rn based on bsplines with time delay. 
+ */
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy,
           typename TScalar = double>
