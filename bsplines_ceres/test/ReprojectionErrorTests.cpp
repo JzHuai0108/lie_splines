@@ -399,7 +399,7 @@ std::pair<ReprojectionT *, std::vector<double *>> addReprojectionFactor(
     ::ceres::Manifold* rotationManifold, 
     ::ceres::Manifold* poseManifold, 
     ::ceres::LossFunction *lossFunction,
-    Eigen::Matrix<double, 8, 1> intrinsics, int distortionModel, 
+    Eigen::Matrix<double, 8, 1> intrinsics, bsplines::DistortionModel distortionModel, 
     Eigen::Matrix<double, 7, 1> &T_CB, spline_time_t measurementTime,
     const Eigen::Vector2d &mz, double sigmaz) {
   ReprojectionT *RT(new ReprojectionT(measurementTime, mz, sigmaz, intrinsics, distortionModel,
@@ -817,7 +817,8 @@ void addCameraObservations(std::shared_ptr<vio::VimapContainer> vmap,std::vector
                             TestSplineSO3 &splineR, TestSpline &splineT, double &sensorDelayBlock, double simulatedCameraDelay,
                             ::ceres::Manifold *rotationManifold, ::ceres::Manifold *poseManifold, ::ceres::LossFunction *lossFunction, 
                             std::vector<std::shared_ptr<Eigen::Vector3d>>& landmarkParamBlocks,Eigen::Matrix<double, 8, 1> intrinsics_left,
-                            Eigen::Matrix<double,8,1> intrinsics_right, int distortionModel, Eigen::Matrix<double, 7, 1> &T_CB_left,
+                            Eigen::Matrix<double,8,1> intrinsics_right, bsplines::DistortionModel distortionModel, 
+                            Eigen::Matrix<double, 7, 1> &T_CB_left,
                             Eigen::Matrix<double, 7, 1> &T_CB_right, double sigmaz) {
     spline_duration_t onesec = TestSpline::TimePolicy::getOne();
     spline_time_t sensorDelayNs = simulatedCameraDelay * onesec;
@@ -1287,7 +1288,7 @@ std::string base_name(std::string const & path)
 class VisualOptimizer {
   std::string vimapFolder;
   std::string cameraParamFile;
-  int distortionModel;
+  bsplines::DistortionModel distortionModel;
 
   double rotnoisesigma = 0.017;
   double transnoisesigma = 0.02;
@@ -1295,7 +1296,7 @@ class VisualOptimizer {
   ::ceres::LossFunction *visual_loss = new ::ceres::CauchyLoss(1.0);
 
 public:
-  VisualOptimizer(const std::string &_vimapFolder, const std::string &_cameraParamFile, int _distortionModel)
+  VisualOptimizer(const std::string &_vimapFolder, const std::string &_cameraParamFile, bsplines::DistortionModel _distortionModel)
       : vimapFolder(_vimapFolder), cameraParamFile(_cameraParamFile), distortionModel(_distortionModel) {}
 
   void setPoseNoise(double rotnoise, double transnoise) {
@@ -1305,7 +1306,7 @@ public:
 
   void run(int poseKnotFrequency, bool uniform, bool autodiff) {
     std::cout << "vimapFolder: " << vimapFolder << "\ncameraParamFile: " << cameraParamFile
-              << ", distortionModel " << distortionModel
+              << ", distortionModel " << static_cast<int>(distortionModel)
               << "\nposeKnotFrequency " << poseKnotFrequency << ", pose spline order " << MySplineOrder
               << ", uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
     srand(47);
@@ -1391,7 +1392,7 @@ protected:
   std::string vimapFolder;
   std::string cameraParamFile;
   std::string imuParamFile;
-  int distortionModel;
+  bsplines::DistortionModel distortionModel;
 
   bool fix_landmarks = true;
   double rotnoisesigma = 0.017;
@@ -1421,7 +1422,7 @@ protected:
 
 public:
   VisualInertialOptimizer(const std::string &_vimapFolder, const std::string &_cameraParamFile, 
-      const std::string &_imuParamFile, int _distortionModel) : 
+      const std::string &_imuParamFile, bsplines::DistortionModel _distortionModel) : 
       vimapFolder(_vimapFolder), cameraParamFile(_cameraParamFile),
       imuParamFile(_imuParamFile), distortionModel(_distortionModel) {
   }
@@ -1565,7 +1566,7 @@ public:
     std::cout << "vimapFolder " << vimapFolder << "\n";
     std::cout << "CameraParamFile" << cameraParamFile << "\n";
     std::cout << "ImuParamFile" << imuParamFile << "\n";
-    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency "
+    std::cout << "distortion model " << static_cast<int>(distortionModel) << ", poseKnotFrequency "
               << poseKnotFrequency << ", pose spline order " << MySplineOrder << "\n";
     std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
     srand(47);
@@ -1730,7 +1731,7 @@ public:
 class VisualInertialOptimizerConstBias : public VisualInertialOptimizer {
 public:
   VisualInertialOptimizerConstBias(const std::string &_vimapFolder, const std::string &_cameraParamFile, 
-      const std::string &_imuParamFile, int _distortionModel) : 
+      const std::string &_imuParamFile, bsplines::DistortionModel _distortionModel) : 
       VisualInertialOptimizer(_vimapFolder, _cameraParamFile, _imuParamFile, _distortionModel) {
   }
   
@@ -1748,7 +1749,7 @@ public:
     std::cout << "vimapFolder " << vimapFolder << "\n";
     std::cout << "CameraParamFile" << cameraParamFile << "\n";
     std::cout << "ImuParamFile" << imuParamFile << "\n";
-    std::cout << "distortion model " << distortionModel << ", poseKnotFrequency " << poseKnotFrequency;
+    std::cout << "distortion model " << static_cast<int>(distortionModel) << ", poseKnotFrequency " << poseKnotFrequency;
     std::cout << ", pose spline order " << MySplineOrder << "\n";
     std::cout << "Uniform bsplines? " << uniform << ", autodiff mode? " << autodiff << std::endl;
     srand(47);
@@ -1911,7 +1912,7 @@ TEST(ReprojectionErrorTestSuite, TUMVI) {
   // indicated by the stereo inertial test suite.
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1/tum_vi.txt";
-  int distortionModel = 1;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::KannalaBrandt;
   VisualOptimizer optimizer(vimapFolder, cameraParamFile, distortionModel);
   optimizer.run(20, true, false);
   optimizer.run(20, false, false);
@@ -1921,7 +1922,7 @@ TEST(ReprojectionErrorTestSuite, EUROC) {
   // we comment out the euroc mh01 test because the tracks.csv (160MB) is too big to be pushed to github.
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01/euroc.txt";
-  int distortionModel = 0;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::RadialTangential;
   VisualOptimizer optimizer(vimapFolder, cameraParamFile, distortionModel);
   optimizer.run(10, true, false);
   optimizer.run(10, false, false);
@@ -1931,7 +1932,7 @@ TEST(StereoInertialTestSuite, EurocCalibMono) {
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_mono";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_mono/cameras.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_mono/imu.txt";
-  int distortionModel = 1;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::KannalaBrandt;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
@@ -1947,7 +1948,7 @@ TEST(StereoInertialTestSuite, EurocCalibStereo) {
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_stereo";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_stereo/cameras.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/euroc_calib_stereo/imu.txt";
-  int distortionModel = 1;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::KannalaBrandt;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
@@ -1963,7 +1964,7 @@ TEST(StereoInertialTestSuite, KalibrStereoEquidist) {
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/cameras.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/imu.txt";
-  int distortionModel = 1;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::KannalaBrandt;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
@@ -1979,7 +1980,7 @@ TEST(StereoInertialTestSuite, KalibrStereoEquidistConstBias) {
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/cameras.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_equidist/imu.txt";
-  int distortionModel = 1;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::KannalaBrandt;
   VisualInertialOptimizerConstBias optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
   optimizer.setExtrinsicNoise(0.03, 0.05);
@@ -1993,7 +1994,7 @@ TEST(StereoInertialTestSuite, KalibrStereoRadtan) {
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_radtan";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_radtan/cameras.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_radtan/imu.txt";
-  int distortionModel = 0;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::RadialTangential;
   int poseKnotFrequency = 100;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setPoseNoise(0.0, 0.0);
@@ -2009,7 +2010,7 @@ TEST(StereoInertialTestSuite, TUMVI) {
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1/tum_vi.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_tumviroom1/tum_vi_imu.txt";
-  int distortionModel = 1;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::KannalaBrandt;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setFixLandmarks(false);
   optimizer.run(30, true, false, true);
@@ -2022,7 +2023,7 @@ TEST(StereoInertialTestSuite, EUROC) {
   std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01";
   std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01/euroc.txt";
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/maplab_eurocmh01/euroc_imu.txt";
-  int distortionModel = 0;
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::RadialTangential;
   VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
   optimizer.setFixLandmarks(false);
   optimizer.run(10, true, false, true);

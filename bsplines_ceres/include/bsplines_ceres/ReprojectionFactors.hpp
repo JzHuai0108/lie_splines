@@ -24,6 +24,7 @@
 #include <cstdlib>
 
 namespace bsplines {
+enum class DistortionModel { KannalaBrandt = 0, RadialTangential = 1 };
 namespace ceres {
 
 // class for calculation of the kannala_brandt_camera4 distortion model
@@ -340,7 +341,7 @@ public:
   ReprojectionFactor(time_t measurementTime,
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
                      const TScalar sigmaz,
-                     Eigen::Matrix<TScalar, 8, 1> &intrinsics, int distortionModel,
+                     Eigen::Matrix<TScalar, 8, 1> &intrinsics, DistortionModel distortionModel,
                      const splineR_ &spline,
                      const Euspline_ &euspline,
                      ::ceres::Manifold *rotationManifold, 
@@ -442,16 +443,20 @@ public:
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
     isprojectionvalid_ = false;
-    if(distortionModel_ == 0) {
+    switch (distortionModel_) {
+      case DistortionModel::RadialTangential: {
         using RTCamera = RadialTangentialCamera<TScalar>;
         RTCamera rtcam(intrinsics_);
         isprojectionvalid_ = rtcam.project(p, predicted_z, &d_proj_d_p3d);
-    } else if(distortionModel_ == 1) {
+      } break;
+      case DistortionModel::KannalaBrandt: {
         using KB4 = KannalaBrandtCamera4<TScalar>;
         KB4 kb4(intrinsics_);
         isprojectionvalid_ = kb4.project(p,predicted_z, &d_proj_d_p3d);
-    } else {
-        std::cerr << "Unknown distortion model " << distortionModel_ << std::endl;
+      } break;
+      default:
+        std::cerr << "Unknown distortion model " << static_cast<int>(distortionModel_) << std::endl;
+        break;
     }
 
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
@@ -696,7 +701,7 @@ private:
       firstVertexItEu_;
   // fx, fy, cx, cy, k1, k2, k3(p1), k4(p2)
   Eigen::Matrix<TScalar, 8, 1> intrinsics_;
-  int distortionModel_; // 0 radial-tangential; 1 kannala-brandt8
+  DistortionModel distortionModel_; // 0 radial-tangential; 1 kannala-brandt8
 
   const splineR_ &spline_;
   const Euspline_ &euspline_;
@@ -734,7 +739,7 @@ public:
   HPReprojectionFactor(time_t measurementTime,
                      const Eigen::Matrix<TScalar, 2, 1> &measured_z,
                      const TScalar sigmaz,
-                     Eigen::Matrix<TScalar, 8, 1> &intrinsics, int distortionModel,
+                     Eigen::Matrix<TScalar, 8, 1> &intrinsics, DistortionModel distortionModel,
                      const splineR_ &spline,
                      const Euspline_ &euspline,
                      ::ceres::Manifold *rotationManifold, 
@@ -845,16 +850,20 @@ public:
     Eigen::Matrix<TScalar, 2, 1> predicted_z;
     Eigen::Matrix<TScalar, 2, 3> d_proj_d_p3d;
     isprojectionvalid_ = false;
-    if(distortionModel_ == 0) {
+    switch (distortionModel_) {
+      case DistortionModel::RadialTangential: {
         using RTCamera = RadialTangentialCamera<TScalar>;
         RTCamera rtcam(intrinsics_);
         isprojectionvalid_ = rtcam.project(p, predicted_z, &d_proj_d_p3d);
-    } else if(distortionModel_ == 1) {
+      } break;
+      case DistortionModel::KannalaBrandt: {
         using KB4 = KannalaBrandtCamera4<TScalar>;
         KB4 kb4(intrinsics_);
         isprojectionvalid_ = kb4.project(p,predicted_z, &d_proj_d_p3d);
-    } else {
-        std::cerr << "Unknown distortion model " << distortionModel_ << std::endl;
+      } break;
+      default:
+        std::cerr << "Unknown distortion model " << static_cast<int>(distortionModel_) << std::endl;
+        break;
     }
 
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
@@ -995,16 +1004,20 @@ public:
     Eigen::Matrix<JScalar, 2, 1> predicted_z;
     Eigen::Matrix<JScalar, 2, 3> d_proj_d_p3d;
     isprojectionvalid_ = false;
-    if(distortionModel_ == 0) {
+    switch (distortionModel_) {
+      case DistortionModel::RadialTangential: {
         using RTCamera = RadialTangentialCamera<JScalar>;
         RTCamera rtcam(intrinsics_.template cast<JScalar>());
         isprojectionvalid_ = rtcam.project(p, predicted_z, &d_proj_d_p3d);
-    } else if(distortionModel_ == 1) {
+      } break;
+      case DistortionModel::KannalaBrandt: {
         using KB4 = KannalaBrandtCamera4<JScalar>;
         KB4 kb4(intrinsics_.template cast<JScalar>());
         isprojectionvalid_ = kb4.project(p,predicted_z, &d_proj_d_p3d);
-    } else {
-        std::cerr << "Unknown distortion model " << distortionModel_ << std::endl;
+      } break;
+      default:
+        std::cerr << "Unknown distortion model " << static_cast<int>(distortionModel_) << std::endl;
+        break;
     }
 
     Eigen::Map<Eigen::Matrix<JScalar, 2, 1>> res(residuals);
@@ -1026,7 +1039,7 @@ private:
   typename Euspline_::SegmentConstIterator firstVertexItEu_;
   // fx, fy, cx, cy, k1, k2, k3(p1), k4(p2)
   Eigen::Matrix<TScalar, 8, 1> intrinsics_;
-  int distortionModel_; // 0 radial-tangential; 1 kannala-brandt8
+  DistortionModel distortionModel_; // 0 radial-tangential; 1 kannala-brandt8
 
   const splineR_ &spline_;
   const Euspline_ &euspline_;

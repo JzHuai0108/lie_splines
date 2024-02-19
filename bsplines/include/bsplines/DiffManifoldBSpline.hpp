@@ -526,7 +526,7 @@ public:
                                          const duration_t knotDelta,
                                          const point_t &constant);
   /**
-   * Append a segment at newKnot to the spline.
+   * @brief Append a segment at ordered valid knots to the spline. Works for both nonuniform and uniform splines.
    * @param the start of orderedValidKnots is supposed to be greater than the right knot of the last valid time segment.
    * @param paddingDelta is the interval for the uniform tail
    * @param value will be assigned to control vertices since (including) the right knot of the previous last valid segment.
@@ -556,7 +556,8 @@ public:
                                  const time_t beyondThisTime = time_t());
 
   /**
-   * Appends numSegments knots to the spline, according to given KnotGenerator.
+   * @deprecated This function does not work with nonuniform knots. Use @appendSegments with ordered knots instead.
+   * @brief Appends numSegments knots to the spline, according to given KnotGenerator.
    *
    * This is only allowed on slices up to the splines end. Then it extends the
    * slice as well.
