@@ -20,7 +20,7 @@ struct ParameterBlockMetadata {
   double *data;
   bool managed; // is the data managed by this struct?
   uint64_t id;
-  int size;
+  int size;  // global size of the parameter block.
 
   ParameterBlockMetadata(double *_data, bool _managed, uint64_t _id, int _size)
                          : data(_data), managed(_managed),
@@ -71,6 +71,14 @@ public:
     const std::vector<double *>& parameter_blocks) {
     return problem_->AddResidualBlock(cost_function.get(), loss_function,
                                       parameter_blocks);
+  }
+
+  ::ceres::ResidualBlockId addResidualBlock(
+    std::shared_ptr<::ceres::CostFunction> cost_function,
+    ::ceres::LossFunction* loss_function,
+    double *parameter_block) {
+    return problem_->AddResidualBlock(cost_function.get(), loss_function,
+                                      parameter_block);
   }
 
   // for common parameter blocks, involves copying the data.

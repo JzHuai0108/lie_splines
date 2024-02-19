@@ -308,8 +308,8 @@ public:
 private:
   time_t measurementTimeCur_;
   time_t measurementTimeNext_;
-  Eigen::Matrix<TScalar, 6, 1> measured_bias_;
-  const SplineBias &splineb_;
+  Eigen::Matrix<TScalar, 6, 1> measured_bias_; // bg ba
+  const SplineBias &splineb_; // bg ba
   typename SplineBias::SegmentConstIterator
       firstVertexItCur_;
   typename SplineBias::SegmentConstIterator
@@ -669,7 +669,7 @@ public:
         auto evaluatorT = euspline_.template getEvaluatorAt<2>(measurementTime_,parameters+ISplineOrder,firstVertexItEu_,ISplineOrder);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(measurementTime_,parameters+2*ISplineOrder,firstVertexItBias_,ISplineOrder);
         typename biaspline::point_t bias = evaluatorB.eval();
-        Eigen::Matrix<TScalar,3,1> accbias = bias.template head<3>();
+        Eigen::Matrix<TScalar,3,1> accbias = bias.template tail<3>();
         typename spline_t::point_t R = evaluatorR.eval();
         typename Euspline_t::point_t a_wb = evaluatorT.evalD(2);
 
@@ -760,7 +760,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = jacsB.template block<3,6>(0,6*k);
+                    jB = jacsB.template block<3,6>(3,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 3, "Inconsistent number of parameters!");
@@ -773,7 +773,7 @@ private:
     Eigen::Matrix<TScalar,3,1> measured_a;
     const spline_t & spline_;
     const Euspline_t & euspline_;
-    const biaspline & biaspline_;
+    const biaspline & biaspline_; // bg ba
 
     typename spline_t::SegmentConstIterator firstVertexItSO3_;
     size_t numRotationControlPoints_;
@@ -827,7 +827,7 @@ public:
         typename biaspline::point_t bias = evaluatorB.eval();
         Eigen::Matrix<TScalar,3,1> w_body = evaluatorR.evalAngularVelocityLocal();
 
-        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template tail<3>();
+        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template head<3>();
 //        std::cout<<"predicted_w:"<<predicted_w.transpose() << " measured_w:"<<measured_w.transpose() <<std::endl;
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w;
@@ -872,7 +872,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = jacsB.template block<3,6>(3,6*k);
+                    jB = jacsB.template block<3,6>(0,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2, "wrong i in gyrofactor ");
@@ -884,7 +884,7 @@ private:
     time_t measurementTime_;
     Eigen::Matrix<TScalar,3,1> measured_w;
     const spline_t & spline_;
-    const biaspline & biaspline_;
+    const biaspline & biaspline_; // bg ba
 
     size_t numRotationControlPoints_;
     typename spline_t::SegmentConstIterator firstVertexItSO3_;

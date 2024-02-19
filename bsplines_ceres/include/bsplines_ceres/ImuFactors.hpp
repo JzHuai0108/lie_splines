@@ -39,6 +39,12 @@ public:
 
     virtual ~AccelFactor() {}
 
+    /**
+     * @brief AccelFactor
+     * @param measurementTime
+     * @param measured_a
+     * @param imuNoiseSigmas accel noise density, accel random walk, gyro noise density, gyro random walk in metric units.
+     */
     AccelFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a,const Eigen::Matrix<TScalar,4,1>& imuNoiseSigmas,
                 const so3spline_t &spline, const rdspline_t &euspline,
                 const biasspline_t &bspline, ::ceres::Manifold *rotationManifold, TScalar gravity_mag):
@@ -100,7 +106,7 @@ public:
         auto evaluatorB = biaspline_.template getEvaluatorAt<0>(clampedTime,parameters+numRotationControlPoints_+numTranslationControlPoints_,firstVertexItBias_,numBiasControlPoints_);
         Eigen::Map<const Eigen::Matrix<TScalar,3,1>> unitgW(parameters[totalParamBlocks_-1]);
         typename biasspline_t::point_t bias = evaluatorB.eval();
-        Eigen::Matrix<TScalar,3,1> accbias = bias.template head<3>();
+        Eigen::Matrix<TScalar,3,1> accbias = bias.template tail<3>();
         typename so3spline_t::point_t R = evaluatorR.eval();
         typename rdspline_t::point_t a_wb = evaluatorT.evalD(2);
         Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
@@ -194,7 +200,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = sqrtInfo_ * jacsB.template block<3,6>(0,6*k);
+                    jB = sqrtInfo_ * jacsB.template block<3,6>(3,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2 + BiasSplineOrder, "Inconsistent number of parameters!");
@@ -251,6 +257,7 @@ public:
                 }
             }
         }
+        // bias
         for (size_t i = numRotationControlPoints_ + numTranslationControlPoints_; i < totalParamBlocks_ - 1; ++i) {
             if (jacobians[i]) {
                 Eigen::Map<Eigen::Matrix<TScalar, 3, 6, Eigen::RowMajor>> jB(
@@ -269,6 +276,7 @@ public:
                 }
             }
         }
+        // gravity
         if (jacobians[totalParamBlocks_ - 1]) {
             Eigen::Map<Eigen::Matrix<TScalar, 3, 3, Eigen::RowMajor>> jG(
                         jacobians[totalParamBlocks_ - 1]);
@@ -298,7 +306,7 @@ protected:
     Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
     const so3spline_t & spline_;
     const rdspline_t & euspline_;
-    const biasspline_t & biaspline_;
+    const biasspline_t & biaspline_;  // bg ba
     ::ceres::Manifold *rotationManifold_;
     TScalar gravity_mag_;
     Eigen::Matrix<TScalar,3,3> sqrtInfo_;
@@ -389,7 +397,7 @@ public:
         auto evaluatorT = euspline_.template getEvaluatorAt<2>(clampedTime,parameters+numRotationControlPoints_,firstVertexItEu_,numTranslationControlPoints_);
         Eigen::Map<const Eigen::Matrix<TScalar, 6, 1>> bias(parameters[totalParamBlocks_-2]);
         Eigen::Map<const Eigen::Matrix<TScalar,3,1>> unitgW(parameters[totalParamBlocks_-1]);
-        Eigen::Matrix<TScalar,3,1> accbias = bias.template head<3>();
+        Eigen::Matrix<TScalar,3,1> accbias = bias.template tail<3>();
         typename so3spline_t::point_t R = evaluatorR.eval();
         typename rdspline_t::point_t a_wb = evaluatorT.evalD(2);
         Eigen::Map<Eigen::Quaternion<TScalar>> q(R.data());
@@ -480,8 +488,8 @@ public:
             if(jacobians[i]) {
                 Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                             jacobians[i]);
-                jB.template leftCols<3>() = sqrtInfo_;
-                jB.template rightCols<3>().setZero();
+                jB.template rightCols<3>() = sqrtInfo_;
+                jB.template leftCols<3>().setZero();
             }
             ++i;
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2 + 1, "Inconsistent number of parameters!");
@@ -585,10 +593,10 @@ public:
         // bool isvalidTime = result.second;
         auto evaluatorR = spline_.template getEvaluatorAt<1>(clampedTime,parameters,firstVertexItSO3_,numRotationControlPoints_);
         auto evaluatorB = biaspline_.template getEvaluatorAt<0>(clampedTime,parameters+numRotationControlPoints_,firstVertexItBias_,numBiasControlPoints_);
-        typename biasspline_t::point_t gyro_bias = evaluatorB.eval();
+        typename biasspline_t::point_t bias = evaluatorB.eval();
         Eigen::Matrix<TScalar,3,1> w_body = evaluatorR.evalAngularVelocityLocal();
 
-        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + gyro_bias.template tail<3>();
+        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template head<3>();
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w_;
         res = sqrtInfo_ * res;
@@ -635,7 +643,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = sqrtInfo_ * jacsB.template block<3,6>(3,6*k);
+                    jB = sqrtInfo_ * jacsB.template block<3,6>(0,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder + BiasSplineOrder, "wrong i in gyrofactor ");
@@ -698,7 +706,7 @@ private:
     // accel noise density, accel random walk, gyro noise density, gyro random walk in metric units.
     Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
     const so3spline_t & spline_;
-    const biasspline_t & biaspline_;
+    const biasspline_t & biaspline_; // bg ba
     ::ceres::Manifold *rotationManifold_;
     Eigen::Matrix<TScalar, 3, 3> sqrtInfo_;
 
@@ -773,7 +781,7 @@ public:
         auto evaluatorR = spline_.template getEvaluatorAt<1>(clampedTime,parameters,firstVertexItSO3_,numRotationControlPoints_);
         Eigen::Map<const Eigen::Matrix<TScalar, 6, 1>> bias(parameters[totalParamBlocks_-1]);
         Eigen::Matrix<TScalar,3,1> w_body = evaluatorR.evalAngularVelocityLocal();
-        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template tail<3>();
+        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template head<3>();
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w_;
         res = sqrtInfo_ * res;
@@ -815,8 +823,8 @@ public:
             if(jacobians[i]) {
                 Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                             jacobians[i]);
-                jB.template leftCols<3>().setZero();
-                jB.template rightCols<3>() = sqrtInfo_;
+                jB.template rightCols<3>().setZero();
+                jB.template leftCols<3>() = sqrtInfo_;
             }
             ++i;
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder + 1, "wrong i in gyrofactor ");
@@ -868,12 +876,12 @@ public:
         double gyro_sigma2 = gyro_walk * gyro_walk * deltat;
         Eigen::Matrix<TScalar, 6, 6> covariance;
         covariance.setIdentity();
-        covariance(0, 0) = acc_sigma2;
-        covariance(1, 1) = acc_sigma2;
-        covariance(2, 2) = acc_sigma2;
-        covariance(3, 3) = gyro_sigma2;
-        covariance(4, 4) = gyro_sigma2;
-        covariance(5, 5) = gyro_sigma2;
+        covariance(0, 0) = gyro_sigma2;
+        covariance(1, 1) = gyro_sigma2;
+        covariance(2, 2) = gyro_sigma2;
+        covariance(3, 3) = acc_sigma2;
+        covariance(4, 4) = acc_sigma2;
+        covariance(5, 5) = acc_sigma2;
         Eigen::Matrix<TScalar, 6, 6> information;
         information = covariance.inverse().eval();
         Eigen::LLT<Eigen::Matrix<TScalar, 6, 6>> lltofinformation(information);
@@ -992,7 +1000,7 @@ private:
     time_t bkm1time_;
     time_t bktime_;
     Eigen::Matrix<TScalar, 4, 1> imuNoiseSigmas_;
-    const biasspline_t & biaspline_;
+    const biasspline_t & biaspline_; // bg ba
     Eigen::Matrix<TScalar, 6, 6> sqrtInfo_;
 
     typename biasspline_t::SegmentConstIterator firstIterBkm1_;

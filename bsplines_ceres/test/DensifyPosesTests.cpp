@@ -121,11 +121,11 @@ addRotationPriorFactor(ceres::Problem &problem, TestSplineSO3 &splineR,
 
 std::pair<RelativeMotionFactor *, std::vector<double *>>
 addRelativeMotionFactor(ceres::Problem &problem, TestSplineBias &splineb,
-                        Eigen::Matrix<double, 6, 1> &measured_babg,
+                        Eigen::Matrix<double, 6, 1> &measured_bgba,
                         spline_time_t measurementTimeCur,
                         spline_time_t measurementTimeNext) {
   RelativeMotionFactor *RMF(new RelativeMotionFactor(
-      measurementTimeCur, measurementTimeNext, measured_babg, splineb));
+      measurementTimeCur, measurementTimeNext, measured_bgba, splineb));
 
   std::vector<double *> vec;
   std::pair<TestSplineBias::SegmentIterator, TestSplineBias::SegmentIterator> rangeBCur =
@@ -319,7 +319,7 @@ TEST(SplineTest, DensifyPoses) {
       kBiasSplineOrder, 6, bsplines::NsecTimePolicy>::TYPE TestSplineBias;
   TestSpline splineT;
   TestSplineSO3 splineR;
-  TestSplineBias splinebabg;
+  TestSplineBias splinebgba;
 
   std::vector<spline_time_t> times;
   std::vector<spline_time_t> keytimes;
@@ -332,7 +332,7 @@ TEST(SplineTest, DensifyPoses) {
       Tdata;
   std::vector<TestSplineBias::point_t,
               Eigen::aligned_allocator<TestSplineBias::point_t>>
-      babgdata;
+      bgbadata;
   std::vector<TestSplineSO3::point_t,
               Eigen::aligned_allocator<TestSplineSO3::point_t>>
       keyRdata;
@@ -373,15 +373,15 @@ TEST(SplineTest, DensifyPoses) {
 
     ss >> tempT[0] >> tempT[1] >> tempT[2] >> tempR[0] >> tempR[1] >>
         tempR[2] >> tempR[3];
-    ss >> tempVel[0] >> tempVel[1] >> tempVel[2] >> tempbias[3] >>
-        tempbias[4] >> tempbias[5] >> tempbias[0] >> tempbias[1] >> tempbias[2];
+    ss >> tempVel[0] >> tempVel[1] >> tempVel[2] >> tempbias[0] >>
+        tempbias[1] >> tempbias[2] >> tempbias[3] >> tempbias[4] >> tempbias[5];
 
     spline_time_t t =
         (spline_time_t)ptime.first * onesec + (spline_time_t)ptime.second;
     times.emplace_back(t);
     Rdata.emplace_back(tempR.normalized());
     Tdata.emplace_back(tempT);
-    babgdata.emplace_back(tempbias);
+    bgbadata.emplace_back(tempbias);
   }
   infile.close();
   std::ifstream inkey(key_pose_path);
@@ -449,7 +449,7 @@ TEST(SplineTest, DensifyPoses) {
   spline_time_t bmax_time = times.back() + bbuffer;
   int numOfSegmentsbias = (bmax_time - bmin_time) * biasKnotFrequency / onesec;
   bsplines::BSplineFitter<TestSplineBias>::initUniformSplineWithInterpolation(
-      splinebabg, bmin_time, bmax_time, times, babgdata, numOfSegmentsbias);
+      splinebgba, bmin_time, bmax_time, times, bgbadata, numOfSegmentsbias);
   spline_time_t minvalidtime = splineR.getMinTime();
   spline_time_t maxvalidtimeexclusive = splineR.getMaxTime();
   ::ceres::Problem problem;
@@ -471,11 +471,11 @@ TEST(SplineTest, DensifyPoses) {
   SM_ASSERT_EQ(std::runtime_error, count, splineT.getNumControlVertices(),
        "Only need to add T spline control vertices to the problem, right?");
   count = 0;
-  for (TestSplineBias::SegmentIterator iter = splinebabg.firstRelevantSegment();
-       iter != splinebabg.end(); iter++, count++) {
+  for (TestSplineBias::SegmentIterator iter = splinebgba.firstRelevantSegment();
+       iter != splinebgba.end(); iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 6);
   }
-  SM_ASSERT_EQ(std::runtime_error, count, splinebabg.getNumControlVertices(),
+  SM_ASSERT_EQ(std::runtime_error, count, splinebgba.getNumControlVertices(),
       "Only need to add bias spline control vertices to the problem, right?");
 
   for (size_t i = 0; i < keytimes.size(); i++) {
@@ -519,10 +519,10 @@ TEST(SplineTest, DensifyPoses) {
     spline_time_t measurementTimeCur = times[i];
     spline_time_t measurementTimeNext = times[i + delta];
 
-    Eigen::Matrix<double, 6, 1> measured_babg;
-    measured_babg.setZero();
+    Eigen::Matrix<double, 6, 1> measured_bgba;
+    measured_bgba.setZero();
     std::pair<RelativeMotionFactor *, std::vector<double *>> res =
-        addRelativeMotionFactor(problem, splinebabg, measured_babg,
+        addRelativeMotionFactor(problem, splinebgba, measured_bgba,
                                 measurementTimeCur, measurementTimeNext);
   }
 
@@ -535,7 +535,7 @@ TEST(SplineTest, DensifyPoses) {
       continue;
     }
     std::pair<AccelT *, std::vector<double *>> res = addAccelMeasurement(
-        problem, splineR, splineT, splinebabg, measurementTime, acc_data[i]);
+        problem, splineR, splineT, splinebgba, measurementTime, acc_data[i]);
   }
 
   std::cout << "add gyro factors with skip " << skip << std::endl;
@@ -547,7 +547,7 @@ TEST(SplineTest, DensifyPoses) {
     }
 
     std::pair<GyroT *, std::vector<double *>> res_gyro = addGyroMeasurement(
-        problem, splineR, splinebabg, measurementTime, gyro_data[i]);
+        problem, splineR, splinebgba, measurementTime, gyro_data[i]);
   }
   std::cout << "Start optimization..." << std::endl;
   optimize(problem);
