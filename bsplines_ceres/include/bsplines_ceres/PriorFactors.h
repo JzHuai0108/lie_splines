@@ -1,5 +1,5 @@
-#ifndef BSPLINES_CERES_POSE_PRIOR_H_
-#define BSPLINES_CERES_POSE_PRIOR_H_
+#ifndef BSPLINES_CERES_PRIOR_FACTORS_H_
+#define BSPLINES_CERES_PRIOR_FACTORS_H_
 
 #include <ceres/dynamic_cost_function.h>
 

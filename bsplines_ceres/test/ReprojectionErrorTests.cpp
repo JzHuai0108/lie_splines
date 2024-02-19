@@ -11,7 +11,7 @@
 #include <bsplines_ceres/ImuFactors.hpp>
 #include <bsplines_ceres/CTMap.h>
 #include <bsplines_ceres/pose_manifold.h>
-#include <bsplines_ceres/PosePrior.h>
+#include <bsplines_ceres/PriorFactors.h>
 #include <bsplines_ceres/ReprojectionFactors.hpp>
 #include <bsplines_ceres/RotationManifold.h>
 #include <bsplines_ceres/TimedRnPrior.h>

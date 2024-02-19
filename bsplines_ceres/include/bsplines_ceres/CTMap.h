@@ -10,6 +10,10 @@
 #include <bsplines/NsecTimePolicy.hpp>
 #include <bsplines/SO3BSpline.hpp>
 
+#include <bsplines_ceres/ReprojectionFactors.hpp>
+#include <bsplines_ceres/ImuFactors.hpp>
+#include <bsplines_ceres/PriorFactors.h>
+
 namespace bsplines {
 namespace ceres {
 struct ParameterBlockMetadata {
@@ -33,8 +37,19 @@ public:
   static constexpr int MySplineOrder = 5;
   typedef bsplines::EuclideanBSpline<MySplineOrder, 3, bsplines::NsecTimePolicy>::TYPE R3Spline;
   typedef bsplines::SO3BSpline<MySplineOrder, bsplines::NsecTimePolicy>::TYPE SO3Spline;
-  typedef bsplines::NsecTimePolicy::time_t spline_time_t;
-  typedef bsplines::NsecTimePolicy::duration_t spline_duration_t;
+  typedef bsplines::NsecTimePolicy::time_t time_t;
+  typedef bsplines::NsecTimePolicy::duration_t duration_t;
+
+  using ReprojectionT = ReprojectionFactor<
+      MySplineOrder, bsplines::NsecTimePolicy, R3Spline::scalar_t>;
+  using HPReprojectionT = HPReprojectionFactor<
+      MySplineOrder, bsplines::NsecTimePolicy, R3Spline::scalar_t>;
+  using AccelConstBiasT = AccelConstBiasFactor<
+      MySplineOrder, bsplines::NsecTimePolicy, R3Spline::scalar_t>;
+  using GyroConstBiasT = GyroConstBiasFactor<
+      MySplineOrder, bsplines::NsecTimePolicy, R3Spline::scalar_t>;
+  using R3PriorT = RnSplinePrior<MySplineOrder, 3, bsplines::NsecTimePolicy, R3Spline::scalar_t>;
+  using SO3PriorT = SO3SplinePrior<MySplineOrder, bsplines::NsecTimePolicy>;
 
   CTMap(::ceres::EvaluationCallback* evaluation_callback = nullptr) {
     problemOptions.evaluation_callback = evaluation_callback;
