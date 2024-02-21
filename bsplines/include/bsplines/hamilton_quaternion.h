@@ -569,6 +569,13 @@ void ensureCloseQuaternion(std::vector<Eigen::Matrix<T, 4, 1>, Eigen::aligned_al
   }
 }
 
+template <typename T>
+void ensureCloseQuaternion(const Eigen::Matrix<T, 4, 1> &q1, Eigen::Matrix<T, 4, 1> &q2) {
+  if ((q1 - q2).squaredNorm() > (q1 + q2).squaredNorm()) {
+    q2 = -q2;
+  }
+}
+
 } // namespace hamilton
 
 #endif // HAMILTON_QUATERNION_H

@@ -455,6 +455,78 @@ TEST(DiffManifoldBSplineTestSuite, addingNonuniformSegments) {
   }
 }
 
+TEST(DiffManifoldBSplineTestSuite, popSegments) {
+  double minTime = 0, maxTime = 1, delta = maxTime - minTime;
+  std::vector<double> validKnots{0, 1, 1.5, 2.0, 3.0, 3.5, 5.0, 5.5, 7.0};
+  std::vector<double> controlVals{-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+  TestSpline rnuspline2;
+  std::vector<double> subValidKnots(validKnots.begin(), validKnots.end());
+  DeltaFreeKnotGenerator<DefaultTimePolicy> knotGenerator2(splineOrder, subValidKnots, delta);
+  rnuspline2.initConstantSpline(knotGenerator2, ones * -1);
+  std::vector<TestSpline::point_t> vertices;
+  vertices.reserve(rnuspline2.getNumControlVertices());
+  for (int j = 0; j < rnuspline2.getNumControlVertices(); j++) {
+    vertices.push_back(controlVals[j] * ones);
+  }
+  setControlVerticesFromContainer(rnuspline2, vertices);
+
+  double validStart = validKnots[0];
+  // i is the number of knots that have been removed from rnuspline2.
+  for (int i = 2; i < (int)validKnots.size(); ) {
+    validStart = validKnots[i];
+    rnuspline2.popSegments(validStart);
+
+    if (i + 1 == (int)validKnots.size()) {
+      EXPECT_EQ(rnuspline2.isInitialized(), false);
+      break;
+    }
+
+    std::vector<double> startToEndKnots;
+    int numValidSegments = validKnots.size() - i - 1;
+    int requiredKnots = knot_arithmetics::getNumKnotsRequired(numValidSegments, splineOrder);
+    startToEndKnots.reserve(requiredKnots);
+    int numPreambleKnots = knot_arithmetics::getNumRequiredPreambleKnots(splineOrder);
+    if (i >= numPreambleKnots) {
+       startToEndKnots.insert(startToEndKnots.end(), validKnots.begin() + i - numPreambleKnots, validKnots.end());
+    } else {
+      double startKnot = validKnots[0] - delta * (numPreambleKnots - i);
+      for (int j = 0; j < numPreambleKnots - i; ++j) {
+        startToEndKnots.push_back(startKnot + delta * j);
+      }
+      startToEndKnots.insert(startToEndKnots.end(), validKnots.begin(), validKnots.end());
+    }
+    for (size_t j = 1; j < splineOrder; ++j) {
+      startToEndKnots.push_back(validKnots.back() + delta * j);
+    }
+    EXPECT_EQ((int)startToEndKnots.size(), requiredKnots);
+    DeltaFreeKnotGenerator<DefaultTimePolicy> knotGenerator;
+    knotGenerator.initWithAllKnots(splineOrder, startToEndKnots);
+    TestSpline rnuspline;
+    rnuspline.initConstantSpline(knotGenerator, ones * -1);
+    std::vector<TestSpline::point_t> vertices;
+    vertices.reserve(rnuspline.getNumControlVertices());
+    for (int j = 0; j < rnuspline.getNumControlVertices(); j++) {
+      vertices.push_back(controlVals[j + i] * ones);
+    }
+    setControlVerticesFromContainer(rnuspline, vertices);
+//    std::cout << "nonuniform spline 1" << std::endl;
+//    rnuspline.print();
+//    std::cout << "nonuniform spline 2" << std::endl;
+//    rnuspline2.print();
+
+    for (unsigned int i = 0; i <= numberOfTimeSteps; i++) {
+      double t = rnuspline.getMinTime() + (rnuspline.getMaxTime() - rnuspline.getMinTime()) * ((double)i / numberOfTimeSteps);
+      TestSpline::point_t rval = rnuspline.getEvaluatorAt<0>(t).eval();
+      TestSpline::point_t rvalToCompare =
+          rnuspline2.getEvaluatorAt<0>(t).eval();
+      sm::eigen::assertNear(rval, rvalToCompare, 1E-9, SM_SOURCE_FILE_POS, "");
+    }
+    int segmentsToPop = i > 4 ? 1 : 2;
+    i += segmentsToPop;
+  }
+}
+
 TEST(DiffManifoldBSplineTestSuite, testGetBi) {
   const int numTimeSteps = 100;
 

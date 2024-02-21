@@ -400,11 +400,16 @@ public:
   inline SegmentConstIterator getAbsoluteEnd() const;
 
   inline SegmentIterator getAbsoluteEnd();
-
+  /**
+   * @brief get the first knot / control vertex contributing to the first valid time segment.
+   */
   inline SegmentIterator getControlVertexBegin();
 
   inline SegmentConstIterator getControlVertexBegin() const;
 
+  /**
+   * @brief get the knot / control vertex beyond the last one contributing to the last valid time segment.
+   */
   inline SegmentIterator getControlVertexEnd();
 
   inline SegmentConstIterator getControlVertexEnd() const;
@@ -572,6 +577,15 @@ public:
    */
   time_t appendSegments(KnotGenerator<time_t> &knotGenerator,
                         int numSegments = 1, const point_t *value = nullptr);
+
+  /**
+   * @brief remove spline segments from the front until time
+   * @param validStart the valid start time in the new spline after the popping.
+   * control points that do not contribute to [stamp, _end.getKnot()) will be removed.
+   * If stamp >= _end.getKnot(), the spline will be set to the CONSTRUCTING state.
+   * @return the number of removed segments.
+   */
+  int popSegments(const time_t validStart);
 
   /**
    * Get the number of valid time segments in the slice. Valid is a time
@@ -1088,7 +1102,9 @@ protected:
       _segments; //! Time segments, i.e., an ordered sequence of knots with
                  //! attributes like basis matrices.
   SegmentIterator _begin; //! The left knot of the first valid time segment
-  SegmentIterator _end;   //! The right knot of the last valid time segment
+  //! The right knot of the last valid time segment.
+  //! Its control point does not contribute to the spline in the valid time interval.
+  SegmentIterator _end;
   SegmentIterator _firstRelevantSegment; //! The first time segment
 
   inline const spline_t &getDerived() const {

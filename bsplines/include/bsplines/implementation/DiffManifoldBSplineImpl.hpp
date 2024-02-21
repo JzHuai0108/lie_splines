@@ -439,7 +439,9 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
   assertEvaluable();
   SM_ASSERT_TRUE(Exception, knotGenerator.supportsAppending(),
                  "The knot generator needs to support appending!");
-
+  // jhuai: The following uses the important property of the STL map container that
+  // the existing pointers are not invalidated with insertion or erasing except erasing the pointed element.
+  // see https://stackoverflow.com/questions/4343220/does-insertion-to-stl-map-invalidate-other-existing-iterator
   SegmentIterator it = getAbsoluteEnd(), absBegin = getAbsoluteBegin();
   SegmentIterator currentValidEnd = _end;
   internal::moveIterator(it, absBegin, -(getSplineOrder()));
@@ -552,6 +554,29 @@ _CLASS::appendSegmentsUniformly(unsigned int numSegments, const point_t *value,
       computeDuration(beforeAbsEndKnot, atEndKnot), true);
   knotGenerator.jumpOverNextKnots(2);
   return getDerived().appendSegments(knotGenerator, numSegments, value);
+}
+
+_TEMPLATE
+int _CLASS::popSegments(const time_t validStart) {
+  if (validStart >= getMaxTime()) {
+    std::cout << "Destructing the B spline with max valid time " << getMaxTime()
+              << ", required min valid time " << validStart << std::endl;
+    int validSegments = getNumValidTimeSegments();
+    _segments->clear();
+    _state = internal::state::CONSTRUCTING;
+    return validSegments;
+  }
+  if (validStart < getMinTime())
+    return 0;
+  SegmentConstIterator ti = getSegmentIterator(validStart);
+  SegmentConstIterator firstRelevantControlVertexIt(getFirstRelevantSegmentByLast(ti));
+  int removed = 0;
+  while (_segments->begin() != firstRelevantControlVertexIt) {
+    _segments->erase(_segments->begin());
+    ++removed;
+  }
+  initIterators();
+  return removed;
 }
 
 _TEMPLATE

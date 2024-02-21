@@ -175,6 +175,9 @@ class DeltaFreeKnotGenerator
 public:
   typedef typename TimePolicy_::time_t time_t;
   typedef typename TimePolicy_::duration_t duration_t;
+
+  inline DeltaFreeKnotGenerator() {}
+
   inline DeltaFreeKnotGenerator(int splineOrder, time_t start,
                                 time_t beyondThisTime, duration_t delta,
                                 bool splineIsAlreadyInitialized = false)
@@ -227,10 +230,28 @@ public:
   }
 
   /**
+   * @brief init
+   * @param splineOrder
+   * @param startToEndKnots all knots including padding knots
+   */
+  inline void initWithAllKnots(int splineOrder, const typename std::vector<time_t> &startToEndKnots) {
+    _splineOrder = splineOrder;
+    time_t start = startToEndKnots.at(knot_arithmetics::getNumRequiredPreambleKnots(splineOrder));
+    time_t beyondThisTime = *(startToEndKnots.end() - splineOrder);
+    int numValidSegments = knot_arithmetics::getNumValidTimeSegments(startToEndKnots.size(), splineOrder);
+    _delta = (beyondThisTime - start) / numValidSegments;
+    _lastKnot = TimePolicy_::addScaledDuration(startToEndKnots.front(), _delta, -1);
+    _predefinedKnots.insert(_predefinedKnots.end(),
+                            startToEndKnots.begin(),
+                            startToEndKnots.end());
+    _beyondThisTime = _predefinedKnots.back();
+  }
+
+  /**
    * @brief DeltaFreeKnotGenerator
    * @param splineOrder
-   * @param start
-   * @param beyondThisTime
+   * @param start the start of the valid time segments
+   * @param beyondThisTime the end of the valid time segments.
    * @param numValidSegments
    * @param knotstddev: disturb internal knots of valid time segments with a Gaussian noise of std dev.
    */
