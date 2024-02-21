@@ -10,7 +10,7 @@
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
 
-// #include <okvis/assert_macros.hpp>
+// #include <bsplines_okvis/assert_macros.hpp>
 namespace bsplines {
 namespace ceres {
 

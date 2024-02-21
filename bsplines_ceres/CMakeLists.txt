@@ -19,14 +19,13 @@ else()
 endif()
 
 cs_add_library(${PROJECT_NAME}
-  src/okvis/IdProvider.cpp
   src/okvis/MarginalizationError.cpp
-  src/SO3RelMotion.cpp
   src/pose_manifold.cpp
-  src/derivedLinePatterns.cpp
-  src/CsvReader.cpp
-  src/VimapContainer.cpp
-  src/utils.cpp
+  src/SO3RelMotion.cpp
+  src/vio/derivedLinePatterns.cpp
+  src/vio/CsvReader.cpp
+  src/vio/VimapContainer.cpp
+  src/vio/utils.cpp
 )
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake"
@@ -43,10 +42,6 @@ target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES} ${GLOG_LIBRARY} $
 cs_add_executable(sample_imu
   src/SampleImu.cpp)
 target_link_libraries(sample_imu ${PROJECT_NAME})
-
-cs_add_executable(visual_inertial_odometry
-  src/VisualInertialOdometry.cpp)
-target_link_libraries(visual_inertial_odometry ${PROJECT_NAME})
 
 include(./cmake/sanitizers.cmake)
 

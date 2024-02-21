@@ -2,8 +2,8 @@
 #define DERIVED_LINE_PATTERNS_H
 
 
-#include "vio/CsvReader.h"
-#include "vio/utils.h"
+#include "bsplines_vio/CsvReader.h"
+#include "bsplines_vio/utils.h"
 
 #include <iomanip>
 #include <vector>

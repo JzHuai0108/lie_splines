@@ -44,18 +44,18 @@
 #include <map>
 #include <memory>
 #include <Eigen/Core>
-//#include <okvis/Transformation.hpp>
-// #include <okvis/Measurements.hpp>
-// #include <okvis/Variables.hpp>
+//#include <bsplines_okvis/Transformation.hpp>
+// #include <bsplines_okvis/Measurements.hpp>
+// #include <bsplines_okvis/Variables.hpp>
 #include <ceres/cost_function.h>
 #include <ceres/loss_function.h>
 
 #include <ceres/manifold.h>
-// #include <okvis/assert_macros.hpp>
+// #include <bsplines_okvis/assert_macros.hpp>
 #include <glog/logging.h>
 
-// #include <okvis/ceres/Map.hpp>
-#include <okvis/ErrorInterface.hpp>
+// #include <bsplines_okvis/ceres/Map.hpp>
+#include <bsplines_okvis/ErrorInterface.hpp>
 
 namespace bsplines {
 namespace ceres {

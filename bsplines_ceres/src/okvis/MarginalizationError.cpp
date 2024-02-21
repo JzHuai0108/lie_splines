@@ -38,12 +38,12 @@
 
 #include <functional>
 
-#include <okvis/MarginalizationError.hpp>
-// #include <okvis/ceres/LocalParamizationAdditionalInterfaces.hpp>
-#include <okvis/MatrixPseudoInverse.hpp>
-// #include <okvis/assert_macros.hpp>
+#include <bsplines_okvis/MarginalizationError.hpp>
+// #include <bsplines_okvis/ceres/LocalParamizationAdditionalInterfaces.hpp>
+#include <bsplines_okvis/MatrixPseudoInverse.hpp>
+// #include <bsplines_okvis/assert_macros.hpp>
 
-// #include <okvis/ceres/HomogeneousPointParameterBlock.hpp>
+// #include <bsplines_okvis/ceres/HomogeneousPointParameterBlock.hpp>
 // #include <swift_vio/ceres/InverseDepthPointBlock.hpp>
 #include <ceres/loss_function.h>
 

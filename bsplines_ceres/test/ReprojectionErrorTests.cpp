@@ -21,7 +21,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <gtest/gtest.h>
-#include <vio/VimapContainer.h>
+#include <bsplines_vio/VimapContainer.h>
 #include <string>
 #include <thread>
 #include <vector>

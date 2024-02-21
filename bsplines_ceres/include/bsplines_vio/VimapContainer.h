@@ -3,7 +3,7 @@
 
 #include <Eigen/Core>
 #include <Eigen/StdVector>
-#include "vio/derivedLinePatterns.h"
+#include "bsplines_vio/derivedLinePatterns.h"
 
 namespace vio {
 struct CornersInImage {
