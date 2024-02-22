@@ -19,6 +19,7 @@ else()
 endif()
 
 cs_add_library(${PROJECT_NAME}
+  src/okvis/Map.cpp
   src/okvis/MarginalizationError.cpp
   src/pose_manifold.cpp
   src/SO3RelMotion.cpp

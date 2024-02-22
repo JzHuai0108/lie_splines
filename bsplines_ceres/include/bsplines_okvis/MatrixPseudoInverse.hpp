@@ -4,8 +4,8 @@
  * @author  Jianzhu Huai
  */
 
-#ifndef OKVIS_MATRIX_PSEUDO_INVERSE_HPP
-#define OKVIS_MATRIX_PSEUDO_INVERSE_HPP
+#ifndef BSPLINES_CERES_MATRIX_PSEUDO_INVERSE_HPP
+#define BSPLINES_CERES_MATRIX_PSEUDO_INVERSE_HPP
 
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
@@ -375,4 +375,4 @@ void MatrixPseudoInverse::blockPinverseSqrt(
 
 } // namespace ceres
 } // namespace bsplines
-#endif // INCLUDE_OKVIS_MATRIX_PSEUDO_INVERSE_HPP
+#endif // INCLUDE_BSPLINES_CERES_MATRIX_PSEUDO_INVERSE_HPP

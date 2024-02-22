@@ -36,8 +36,8 @@
  * @author Stefan Leutenegger
  */
 
-#ifndef INCLUDE_OKVIS_CERES_MARGINALIZATIONERROR_HPP_
-#define INCLUDE_OKVIS_CERES_MARGINALIZATIONERROR_HPP_
+#ifndef INCLUDE_BSPLINES_CERES_MARGINALIZATIONERROR_HPP_
+#define INCLUDE_BSPLINES_CERES_MARGINALIZATIONERROR_HPP_
 
 #include <vector>
 #include <deque>
@@ -54,23 +54,20 @@
 // #include <bsplines_okvis/assert_macros.hpp>
 #include <glog/logging.h>
 
-// #include <bsplines_okvis/ceres/Map.hpp>
-#include <bsplines_okvis/ErrorInterface.hpp>
-
 namespace bsplines {
 namespace ceres {
 
-struct ParameterBlockSpec {
+struct ParameterBlockMeta {
   double *blockPtr;
   uint64_t blockId;
-  std::shared_ptr<::ceres::Manifold> manifold;
+  const ::ceres::Manifold *manifold;
   bool fixed;
   int ambientSize;
   int tangentSize;
   bool isLandmark;
 
-  ParameterBlockSpec(double *_blockPtr, uint64_t _blockId, 
-                     std::shared_ptr<::ceres::Manifold> _manifold, bool _fixed,
+  ParameterBlockMeta(double *_blockPtr, uint64_t _blockId, 
+                     const ::ceres::Manifold *_manifold, bool _fixed,
                      int _ambientSize, int _tangentSize, bool _isLandmark)
       : blockPtr(_blockPtr),
         blockId(_blockId),
@@ -82,19 +79,19 @@ struct ParameterBlockSpec {
   }
 };
 
-struct ResidualSpec {
-  std::shared_ptr<ceres::ErrorInterface> error_interface;
-  std::vector<ParameterBlockSpec> param_block_specs;
-  std::shared_ptr<::ceres::LossFunction> loss_function;
+// struct ResidualSpec {
+//   std::shared_ptr<::ceres::CostFunction> error_interface;
+//   std::vector<ParameterBlockMeta> param_block_specs;
+//   std::shared_ptr<::ceres::LossFunction> loss_function;
 
-  ResidualSpec(std::shared_ptr<ceres::ErrorInterface> _error_interface,
-               const std::vector<ParameterBlockSpec> &_param_block_specs,
-               std::shared_ptr<::ceres::LossFunction> _loss_function)
-      : error_interface(_error_interface),
-        param_block_specs(_param_block_specs),
-        loss_function(_loss_function) {
-  }
-};
+//   ResidualSpec(std::shared_ptr<::ceres::CostFunction> _error_interface,
+//                const std::vector<ParameterBlockMeta> &_param_block_specs,
+//                std::shared_ptr<::ceres::LossFunction> _loss_function)
+//       : error_interface(_error_interface),
+//         param_block_specs(_param_block_specs),
+//         loss_function(_loss_function) {
+//   }
+// };
 
 class MarginalizationInfo {
  public:
@@ -112,8 +109,8 @@ class MarginalizationInfo {
   /// \warning Note that once added here, it will be removed from the okvis::ceres::Map and stay linerised
   ///          at exactly the point passed here.
   /// @param[in] residualBlockId Residual block id, the corresponding term of which will be added.
-  bool addResidualBlock(std::shared_ptr<ceres::ErrorInterface> errorInterfacePtr, const std::vector<ParameterBlockSpec> &parameters,
-      std::shared_ptr<::ceres::LossFunction> lossFunction);
+  bool addResidualBlock(std::shared_ptr<::ceres::CostFunction> errorInterfacePtr, const std::vector<ParameterBlockMeta> &parameters,
+      ::ceres::LossFunction *lossFunction);
 
   /// \brief Info: is this parameter block connected to this marginalization error?
   /// @param[in] parameterBlockId Parameter block id of interest.
@@ -212,7 +209,7 @@ class MarginalizationInfo {
     // Warning: To use the marg factor properly, this block should not change address after initialized.
     // That is, the variables in the marg factor when used in ceres solver should not be copied or reallocated.
     double *parameterBlockPtr;
-    std::shared_ptr<::ceres::Manifold> manifold;
+    const ::ceres::Manifold *manifold;
     size_t orderingIdx;
     size_t dimension;
     size_t minimalDimension;
@@ -228,7 +225,7 @@ class MarginalizationInfo {
           fixed(false),
           isLandmark(false)
     { }
-    ParameterBlockInfo(const ParameterBlockSpec &blockspec,
+    ParameterBlockInfo(const ParameterBlockMeta &blockspec,
                        size_t orderingIdx, bool isLandmark)
         : parameterBlockId(blockspec.blockId),
           parameterBlockPtr(blockspec.blockPtr),
@@ -266,7 +263,7 @@ class MarginalizationInfo {
 
 
 // not sized, in order to be flexible.
-class MarginalizationError : public ::ceres::CostFunction, public ceres::ErrorInterface
+class MarginalizationError : public ::ceres::CostFunction
 {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -307,7 +304,6 @@ class MarginalizationError : public ::ceres::CostFunction, public ceres::ErrorIn
                                     double* residuals, double** jacobians,
                                     double** jacobiansMinimal) const;
 
-  // sizes (inherited pure virtuals from ::okvis::ceres::ErrorInterface)
   /// \brief Residual dimension.
   size_t residualDim() const
   {
@@ -342,4 +338,4 @@ class MarginalizationError : public ::ceres::CostFunction, public ceres::ErrorIn
 }  // namespace bsplines
 #include "impl/MarginalizationError.hpp"
 
-#endif /* INCLUDE_OKVIS_CERES_MARGINALIZATIONERROR_HPP_ */
+#endif /* INCLUDE_BSPLINES_CERES_MARGINALIZATIONERROR_HPP_ */

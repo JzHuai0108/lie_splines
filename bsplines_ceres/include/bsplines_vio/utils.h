@@ -1,5 +1,5 @@
-#ifndef UTILS_H
-#define UTILS_H
+#ifndef BSPLINES_VIO_UTILS_H
+#define BSPLINES_VIO_UTILS_H
 
 #include <string>
 #include <vector>
@@ -37,4 +37,4 @@ void locateSubstring(const std::string& test_str,
                      std::vector<bool>* found);
 
 }  // namespace vio
-#endif
+#endif  // BSPLINES_VIO_UTILS_H

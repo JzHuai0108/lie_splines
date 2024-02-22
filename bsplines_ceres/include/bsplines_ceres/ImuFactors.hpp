@@ -26,7 +26,7 @@ namespace ceres {
 
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy, typename TScalar = double>
-class AccelFactor : public ::ceres::DynamicCostFunction{
+class AccelFactor : public ::ceres::DynamicCostFunction {
 public:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 

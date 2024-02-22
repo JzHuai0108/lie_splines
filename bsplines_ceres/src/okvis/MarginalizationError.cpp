@@ -83,14 +83,14 @@ MarginalizationInfo::MarginalizationInfo() {
 
 // Add some residuals to this marginalisation error. This means, they will get linearised.
 bool MarginalizationInfo::addResidualBlock(
-    std::shared_ptr<ceres::ErrorInterface> errorInterfacePtr,
-    const std::vector<ParameterBlockSpec> &parameters,
-    std::shared_ptr<::ceres::LossFunction> lossFunction) {
+    std::shared_ptr<::ceres::CostFunction> errorInterfacePtr,
+    const std::vector<ParameterBlockMeta> &parameters,
+    ::ceres::LossFunction* lossFunction) {
   errorComputationValid_ = false;  // flag that the error computation is invalid
 
   // insert into parameter block ordering book-keeping
   for (size_t i = 0; i < parameters.size(); ++i) {
-    const ParameterBlockSpec &parameterBlockSpec = parameters[i];
+    const ParameterBlockMeta &parameterBlockSpec = parameters[i];
 
     // does it already exist as a parameter block connected?
     ParameterBlockInfo info;
@@ -213,7 +213,7 @@ bool MarginalizationInfo::addResidualBlock(
   // base_t::set_num_residuals(H_.cols());
 
   double** parametersRaw = new double*[parameters.size()];
-  Eigen::VectorXd residualsEigen(errorInterfacePtr->residualDim());
+  Eigen::VectorXd residualsEigen(errorInterfacePtr->num_residuals());
   double* residualsRaw = residualsEigen.data();
 
   double** jacobiansRaw = new double*[parameters.size()];
@@ -236,19 +236,22 @@ bool MarginalizationInfo::addResidualBlock(
         parameterBlockInfos_[parameterBlockId2parameterBlockInfoIdx_[parameters[i]
             .blockId]].linearizationPoint.get();  // first estimate Jacobian!!
 
-    jacobiansEigen[i].resize(errorInterfacePtr->residualDim(),
+    jacobiansEigen[i].resize(errorInterfacePtr->num_residuals(),
                              parameters[i].ambientSize);
     jacobiansRaw[i] = jacobiansEigen[i].data();
-    jacobiansMinimalEigen[i].resize(errorInterfacePtr->residualDim(),
+    jacobiansMinimalEigen[i].resize(errorInterfacePtr->num_residuals(),
                                     parameters[i].tangentSize);
     jacobiansMinimalRaw[i] = jacobiansMinimalEigen[i].data();
   }
 
   // evaluate residual block
-  errorInterfacePtr->EvaluateWithMinimalJacobians(parametersRaw, residualsRaw,
-                                                  jacobiansRaw,
-                                                  jacobiansMinimalRaw);
-
+  errorInterfacePtr->Evaluate(parametersRaw, residualsRaw, jacobiansRaw);
+  for (size_t i = 0; i < parameters.size(); ++i) {
+    Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(parameters[i].ambientSize,
+                          parameters[i].tangentSize);
+    parameters[i].manifold->PlusJacobian(parametersRaw[i], Jplus.data());
+    jacobiansMinimalEigen[i] = jacobiansEigen[i] * Jplus;
+  }
 
   // correct for loss function if applicable
   if (lossFunction) {
@@ -296,7 +299,7 @@ bool MarginalizationInfo::addResidualBlock(
 
   // add blocks to lhs and rhs
   for (size_t i = 0; i < parameters.size(); ++i) {
-    const ParameterBlockSpec &parameterBlockSpec = parameters[i];
+    const ParameterBlockMeta &parameterBlockSpec = parameters[i];
 
     const ParameterBlockInfo &parameterBlockInfo_i = parameterBlockInfos_.at(
         parameterBlockId2parameterBlockInfoIdx_[parameters[i].blockId]);

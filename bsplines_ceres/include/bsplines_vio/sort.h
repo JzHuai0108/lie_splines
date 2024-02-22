@@ -3,8 +3,8 @@
  * https://www.alecjacobson.com/weblog/?p=1527
  */
 
-#ifndef SORT_H
-#define SORT_H
+#ifndef BSPLINES_VIO_SORT_H
+#define BSPLINES_VIO_SORT_H
 
 #include <vector>
 #include <algorithm>
@@ -112,4 +112,4 @@ void reorderMatrices(
 }
 }  // namespace vio
 
-#endif // SORT_H
+#endif // BSPLINES_VIO_SORT_H
