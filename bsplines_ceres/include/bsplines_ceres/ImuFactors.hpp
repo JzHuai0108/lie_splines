@@ -340,6 +340,12 @@ public:
 
     virtual ~AccelConstBiasFactor() {}
 
+    /**
+     * @brief AccelConstBiasFactor
+     * @param measurementTime
+     * @param measured_a
+     * @param imuNoiseSigmas accel noise density, accel random walk, gyro noise density, gyro random walk in metric units.
+     */
     AccelConstBiasFactor(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a,
                 const Eigen::Matrix<TScalar,4,1>& imuNoiseSigmas,
                 const so3spline_t &spline, const rdspline_t &euspline,

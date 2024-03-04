@@ -30,8 +30,10 @@ public:
 
   RnSplinePrior(time_t measurementTime,
                 const Eigen::Matrix<TScalar, ISplineDim, 1> &measured_pW,
+                const Eigen::Matrix<TScalar, ISplineDim, 1> &sigma,
                 const spline_t &spline)
-      : measurementTime_(measurementTime), measured_pW_(measured_pW),
+      : measurementTime_(measurementTime), measured_pW_(measured_pW), 
+        inv_sigma_(sigma.cwiseInverse()),
         spline_(spline) {}
 
   void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator, 
@@ -49,13 +51,14 @@ public:
     Eigen::Matrix<TScalar, ISplineDim, 1> p = evaluator.eval();
 
     Eigen::Map<Eigen::Matrix<TScalar, ISplineDim, 1>> res(residuals);
-    res = p - measured_pW_;
+    res = (p - measured_pW_).cwiseProduct(inv_sigma_);
 
     if (jacobians) {
       int numControlVertices = usedControlPoints_;
       int firstRelevantIndex = std::distance(
           firstVertexIt_, evaluator.getFirstRelevantSegmentIterator());
       int i = 0;
+      Eigen::Matrix<TScalar, ISplineDim, ISplineDim> sqrtInfo = inv_sigma_.asDiagonal();
       for (; i < firstRelevantIndex; ++i) {
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<double, ISplineDim, ISplineDim, Eigen::RowMajor>> j(
@@ -71,7 +74,7 @@ public:
         if (jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar, ISplineDim, ISplineDim, Eigen::RowMajor>> j(
               jacobians[i]);
-          j = jacs.template block<ISplineDim, ISplineDim>(0, ISplineDim * k);
+          j = sqrtInfo * jacs.template block<ISplineDim, ISplineDim>(0, ISplineDim * k);
         }
       }
       for (; i < numControlVertices; ++i) {
@@ -95,13 +98,15 @@ public:
         clampedTime, parameters, firstVertexIt_, usedControlPoints_);
     Eigen::Matrix<JScalar, ISplineDim, 1> p = evaluator.eval();
     Eigen::Map<Eigen::Matrix<JScalar, ISplineDim, 1>> res(residuals);
-    res = p - measured_pW_.template cast<JScalar>();
+    res = (p - measured_pW_.template cast<JScalar>())
+              .cwiseProduct(inv_sigma_.template cast<JScalar>());
     return true;
   }
 
 private:
   time_t measurementTime_; // time of measurement in sensor clock.
   Eigen::Matrix<TScalar, ISplineDim, 1> measured_pW_;
+  Eigen::Matrix<TScalar, ISplineDim, 1> inv_sigma_;
   const spline_t &spline_; // shared ptr to the SO3 Bspline.
 
   typename spline_t::SegmentConstIterator
@@ -128,8 +133,9 @@ public:
 
   SO3SplinePrior(time_t measurementTime,
                 const Eigen::Matrix<double, 4, 1> &meas,
+                const Eigen::Matrix<double, 3, 1> &sigma,
                 const spline_t &spline)
-      : measurementTime_(measurementTime), meas_(meas),
+      : measurementTime_(measurementTime), meas_(meas), inv_sigma_(sigma.cwiseInverse()),
         spline_(spline) {}
 
   void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
@@ -148,15 +154,17 @@ public:
     Eigen::Matrix<JScalar, 4, 1> q = evaluator.eval();
     Eigen::Map<Eigen::Matrix<JScalar, 3, 1>> res(residuals);
     Eigen::Map<const Eigen::Quaternion<JScalar>> eq(q.data());
-    Eigen::Quaternion<JScalar> em = meas_.template cast<JScalar>();
+    Eigen::Matrix<JScalar, 4, 1> mq = meas_.template cast<JScalar>();
+    Eigen::Map<const Eigen::Quaternion<JScalar>> em(mq.data());
     Eigen::AngleAxis<JScalar> aa(em.inverse() * eq);
-    res = aa.angle() * aa.axis();
+    res = aa.angle() * aa.axis().cwiseProduct(inv_sigma_.template cast<JScalar>());
     return true;
   }
 
 private:
   time_t measurementTime_; // time of measurement in sensor clock.
   Eigen::Matrix<TScalar, 4, 1> meas_;
+  Eigen::Matrix<TScalar, 3, 1> inv_sigma_;
   const spline_t &spline_; // shared ptr to the SO3 Bspline.
 
   typename spline_t::SegmentConstIterator

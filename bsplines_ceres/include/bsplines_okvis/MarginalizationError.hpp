@@ -261,8 +261,14 @@ class MarginalizationInfo {
 
 };
 
-
-// not sized, in order to be flexible.
+/**
+ * @brief The MarginalizationError class. This is a cost function that
+ * jhuai: marg factor is a prior factor e for a list of variables
+ * e = e0 + J * (x - x0) where x0 is the linearization point, e0 the residual at linearization
+ * e0 = -J^(-T) b0
+ * J can be seen as the sqrt info matrix, J^T J = H.
+ * The resulting contribution to the least squares system is J^T J (x - x0) = J^T -e0 = b0.
+ */
 class MarginalizationError : public ::ceres::CostFunction
 {
  public:

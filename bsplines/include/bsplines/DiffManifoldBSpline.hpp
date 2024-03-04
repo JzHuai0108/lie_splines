@@ -207,7 +207,7 @@ public:
                      const time_t &t, const point_t &point)
       : _point(point),
         _basisMatrix((int)conf.getSplineOrder(), (int)conf.getSplineOrder()),
-        _t(t) {}
+        _t(t), _id(0u) {}
 
 protected:
   point_t _point;
@@ -691,6 +691,11 @@ public:
   getFirstRelevantSegmentByLast(const SegmentConstIterator &first) const;
   inline SegmentIterator
   getFirstRelevantSegmentByLast(const SegmentIterator &first);
+
+  inline SegmentConstIterator
+  getFirstRelevantSegment(const time_t &t) const;
+  inline SegmentIterator
+  getFirstRelevantSegment(const time_t &t);
 
   /**
    * @brief get the used control vertices for evaluting the spline at time interval [begin_time, end_time)

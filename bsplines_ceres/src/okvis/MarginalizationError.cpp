@@ -435,14 +435,23 @@ bool MarginalizationInfo::marginalizeOut(
   if (parameterBlockIds.size() == 0) {
     return false;
   }
-
-  // copy so we can manipulate
-  std::vector<uint64_t> parameterBlockIdsCopy = parameterBlockIds;
   if (parameterBlockIds.size() != keepParameterBlocks.size()) {
     CHECK(keepParameterBlocks.size() == 0) <<
         "input vectors must either be of same size or omit optional parameter keepParameterBlocks: "<<
         parameterBlockIds.size()<<" vs "<<keepParameterBlocks.size();
   }
+  // copy so we can manipulate
+  std::vector<uint64_t> parameterBlockIdsCopy = parameterBlockIds;
+
+  // make sure no duplications...
+  std::sort(parameterBlockIdsCopy.begin(), parameterBlockIdsCopy.end());
+  for (size_t i = 1; i < parameterBlockIdsCopy.size(); ++i) {
+    if (parameterBlockIdsCopy[i] == parameterBlockIdsCopy[i - 1]) {
+      parameterBlockIdsCopy.erase(parameterBlockIdsCopy.begin() + i);
+      --i;
+    }
+  }
+
   std::map<uint64_t, bool> keepParameterBlocksCopy;
   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
     bool keep = false;
@@ -459,14 +468,6 @@ bool MarginalizationInfo::marginalizeOut(
   size_t marginalizationParametersLandmarks = 0;
   size_t marginalizationParametersDense = 0;
 
-  // make sure no duplications...
-  std::sort(parameterBlockIdsCopy.begin(), parameterBlockIdsCopy.end());
-  for (size_t i = 1; i < parameterBlockIdsCopy.size(); ++i) {
-    if (parameterBlockIdsCopy[i] == parameterBlockIdsCopy[i - 1]) {
-      parameterBlockIdsCopy.erase(parameterBlockIdsCopy.begin() + i);
-      --i;
-    }
-  }
   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
     std::map<uint64_t, size_t>::iterator it =
         parameterBlockId2parameterBlockInfoIdx_.find(parameterBlockIdsCopy[i]);
@@ -695,25 +696,6 @@ bool MarginalizationInfo::marginalizeOut(
       parameterBlockInfos_.at(i).isLandmark = false;
     }
   }
-
-  // check if the removal is safe
-//   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
-//     Map::ResidualBlockCollection residuals = mapPtr_->residuals(
-//         parameterBlockIdsCopy[i]);
-//     if (residuals.size() != 0
-//         && keepParameterBlocksCopy.at(parameterBlockIdsCopy[i]) == false)
-//       mapPtr_->printParameterBlockInfo(parameterBlockIdsCopy[i]);
-//     CHECK(residuals.size()==0 || keepParameterBlocksCopy.at(parameterBlockIdsCopy[i]) == true) <<
-//         "trying to marginalize out a parameterBlock that is still connected to other error terms."
-//         <<" keep = "<<int(keepParameterBlocksCopy.at(parameterBlockIdsCopy[i]));
-//   }
-//   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
-//     if (keepParameterBlocksCopy.at(parameterBlockIdsCopy[i])) {
-// //      OKVIS_THROW(Exception,"unmarginalizeLandmark(parameterBlockIdsCopy[i]) not implemented.")
-//     } else {
-//       mapPtr_->removeParameterBlock(parameterBlockIdsCopy[i]);
-//     }
-//   }
 
   check();
   return true;

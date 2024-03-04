@@ -40,6 +40,7 @@
 #define INCLUDE_BSPLINES_CERES_MAP_HPP_
 
 #include <memory>
+#include <unordered_map>
 
 #include <ceres/cost_function.h>
 #include <ceres/evaluation_callback.h>
@@ -48,7 +49,7 @@
 #include <ceres/problem.h>
 #include <ceres/solver.h>
 
-#include <unordered_map>
+#include <bsplines_okvis/MarginalizationError.hpp> // for ParameterBlockMeta only.
 
 namespace bsplines {
 /// \brief ceres Namespace for ceres-related functionality implemented in okvis.
@@ -62,6 +63,8 @@ class Map {
  public:
   /// @brief Constructor.
   Map(::ceres::EvaluationCallback* evaluation_callback = nullptr);
+
+  ~Map();
 
   // definitions
   /// @brief Struct to store some infos about a residual.
@@ -78,20 +81,33 @@ class Map {
     /// @param[in] errorInterfacePtr The pointer to the error interface of the respective residual block.
     ResidualBlockSpec(::ceres::ResidualBlockId residualBlockId,
                       ::ceres::LossFunction* lossFunctionPtr,
-                      std::shared_ptr<::ceres::CostFunction> errorInterfacePtr)
+                      std::shared_ptr<::ceres::CostFunction> errorInterfacePtr, 
+                      const std::string &type_info)
         : residualBlockId(residualBlockId),
           lossFunctionPtr(lossFunctionPtr),
-          errorInterfacePtr(errorInterfacePtr) {
+          errorInterfacePtr(errorInterfacePtr), typeInfo(type_info) {
     }
 
     ::ceres::ResidualBlockId residualBlockId;           ///< ID of residual block.
     ::ceres::LossFunction* lossFunctionPtr;             ///< The m-estimator.
     std::shared_ptr<::ceres::CostFunction> errorInterfacePtr;  ///< The pointer to the error interface of the respective residual block.
+    std::string typeInfo;
   };
-  typedef std::pair<uint64_t, double *> ParameterBlockSpec;
+
+  struct ParameterBlockSpec {
+    uint64_t id;
+    double *data;
+    bool managed;
+    bool isLandmark;
+
+    ParameterBlockSpec(uint64_t _id, double *_data, bool _managed, bool _isLandmark)
+        : id(_id), data(_data), managed(_managed), isLandmark(_isLandmark) {}
+  };
+
+  typedef std::pair<uint64_t, double *> ParameterBlockData;
 
   typedef std::vector<ResidualBlockSpec> ResidualBlockCollection;
-  typedef std::vector<ParameterBlockSpec> ParameterBlockCollection;
+  typedef std::vector<ParameterBlockData> ParameterBlockCollection;
 
   /**
    * @brief Check whether a certain parameter block is part of the map.
@@ -130,10 +146,15 @@ class Map {
    * @return True if successful.
    */
   bool addParameterBlock(double *parameterBlock, int size,
-      ::ceres::Manifold *manifold, uint64_t id, const bool isLandmark = false);
+      ::ceres::Manifold *manifold, uint64_t id, bool copy, bool addToCeresProblem, 
+      bool isLandmark);
 
   bool isLandmark(uint64_t id) const {
-    return landmarkIds_.find(id) != landmarkIds_.end();
+    auto it = id2ParameterBlock_Map_.find(id);
+    if (it == id2ParameterBlock_Map_.end()) {
+      return false;
+    }
+    return it->second.isLandmark;
   }
 
   /**
@@ -153,7 +174,14 @@ class Map {
   ::ceres::ResidualBlockId addResidualBlock(
       std::shared_ptr< ::ceres::CostFunction> cost_function,
       ::ceres::LossFunction* loss_function,
-      const std::vector<double *>& parameterBlockPtrs, const std::vector<uint64_t> &ids);
+      const std::vector<double *>& parameterBlockPtrs, const std::vector<uint64_t> &ids, 
+      const std::string & type_info);
+
+  ::ceres::ResidualBlockId addResidualBlock(
+      std::shared_ptr< ::ceres::CostFunction> cost_function,
+      ::ceres::LossFunction* loss_function,
+      double *parameterBlockPtr, uint64_t id,
+      const std::string & type_info);
 
   /**
    * @brief Replace the parameters connected to a residual block ID.
@@ -251,6 +279,12 @@ class Map {
   const double *parameterBlockPtr(
       uint64_t parameterBlockId) const;  // get a vertex
 
+  void getParameterBlockData(uint64_t parameterBlockId, double **parameterBlockPtr, int *size) const;
+
+  bool isParameterBlockFixed(uint64_t parameterBlockId) const {
+    return problem_->IsParameterBlockConstant(parameterBlockPtr(parameterBlockId));
+  }
+
   /// @brief Get a shared pointer to an error term.
   std::shared_ptr<::ceres::CostFunction> errorInterfacePtr(
       ::ceres::ResidualBlockId residualBlockId);  // get a vertex
@@ -270,8 +304,18 @@ class Map {
   ParameterBlockCollection parameters(
       ::ceres::ResidualBlockId residualBlockId) const;  // get the parameter blocks connected
 
+  void parameterBlockMetas(
+      ::ceres::ResidualBlockId residualBlockId, 
+      std::shared_ptr<::ceres::CostFunction> *costFunction,
+      std::vector<ParameterBlockMeta> *blockmetas, 
+      ::ceres::LossFunction **lossFunction) const;
+
   /// @}
-  ::ceres::Problem* problemUnsafe() const {
+  const ::ceres::Problem* problem() const {
+    return problem_.get();
+  }
+
+  ::ceres::Problem* problemUnsafe() {
     return problem_.get();
   }
 
@@ -337,7 +381,7 @@ class Map {
 
   // access to the map as such
   /// \brief The actual map from Id to parameter block pointer.
-  typedef std::unordered_map<uint64_t, double *> Id2ParameterBlock_Map;
+  typedef std::unordered_map<uint64_t, ParameterBlockSpec> Id2ParameterBlock_Map;
 
   /// \brief The actual map from Id to residual block specs.
   typedef std::unordered_map< ::ceres::ResidualBlockId, ResidualBlockSpec> ResidualBlockId2ResidualBlockSpec_Map;
@@ -391,9 +435,6 @@ class Map {
 
   /// \brief Go from residual block id to its parameter blocks.
   ResidualBlockId2ParameterBlockCollection_Map residualBlockId2ParameterBlockCollection_Map_;
-
-  std::unordered_set<uint64_t> landmarkIds_; // record all the visual landmarks. This is only used for marking landmarks in the marginalization.
-
 };
 
 }  //namespace ceres

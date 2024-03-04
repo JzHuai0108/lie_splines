@@ -951,19 +951,18 @@ public:
             jTi.setZero();
       }
       i++;
-
+      Eigen::Matrix<TScalar, 3, 3> R_CB = q_CB.toRotationMatrix();
       // pointW
       if(jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar,2,4,Eigen::RowMajor>> jX(jacobians[i]);
           jX.template leftCols<3>() = leftMultiplier;
-          jX.col(3) = leftMultiplier * (-p_WB) + sqrtInfo_ * d_proj_d_p3d * q_CB * (-p_BC);
+          jX.col(3) = leftMultiplier * (-p_WB) + sqrtInfo_ * d_proj_d_p3d * R_CB * (-p_BC);
       }
       i++;
 
       // p_BC, q_BC
       if(jacobians[i]) {
           Eigen::Map<Eigen::Matrix<TScalar,2,7,Eigen::RowMajor>> jBC(jacobians[i]);
-          Eigen::Matrix<TScalar, 3, 3> R_CB = q_CB.toRotationMatrix();
           jBC.template leftCols<3>() = sqrtInfo_ * d_proj_d_p3d * (R_CB * -hpW[3]);
           jBC.template middleCols<3>(3) = sqrtInfo_ * d_proj_d_p3d * R_CB * skew_p_CX_B;
           jBC.template col(6).setZero();

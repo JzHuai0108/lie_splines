@@ -66,6 +66,16 @@ Map::Map(::ceres::EvaluationCallback* evaluation_callback)
   //options.linear_solver_ordering = new ::ceres::ParameterBlockOrdering;
 }
 
+Map::~Map() {
+  // delete all parameter blocks
+  for (auto iter = id2ParameterBlock_Map_.begin();
+       iter != id2ParameterBlock_Map_.end(); ++iter) {
+    if (iter->second.managed) {
+      delete[] iter->second.data;
+    }
+  }
+}
+
 // Check whether a certain parameter block is part of the map.
 bool Map::parameterBlockExists(uint64_t parameterBlockId) const {
   if (id2ParameterBlock_Map_.find(parameterBlockId)
@@ -83,9 +93,14 @@ void Map::printParameterBlockInfo(uint64_t parameterBlockId) const {
             << std::endl << " - #residuals (" << residualCollection.size()
             << "):";
   for (size_t i = 0; i < residualCollection.size(); ++i) {
-    auto errorPtr = errorInterfacePtr(residualCollection.at(i).residualBlockId);
+    auto residualBlockId = residualCollection.at(i).residualBlockId;
+    ResidualBlockId2ResidualBlockSpec_Map::const_iterator it =
+      residualBlockId2ResidualBlockSpec_Map_.find(residualBlockId);
+    auto errorPtr = it->second.errorInterfacePtr;
+    auto type_info = it->second.typeInfo;
     LOG(INFO) << "   - id: " << residualCollection.at(i).residualBlockId
-              << "\n   - dim: " << errorPtr->num_residuals();
+              << "\n   - type: " << type_info
+              << "   - dim: " << errorPtr->num_residuals();
   }
   LOG(INFO) << "============================";
 }
@@ -312,17 +327,20 @@ bool Map::isJacobianCorrect(::ceres::ResidualBlockId residualBlockId,
 }
 
 // Add a parameter block to the map
-bool Map::addParameterBlock(double *parameterBlock, int size, ::ceres::Manifold *manifold, uint64_t id, const bool isLandmark) {
-  // check Id availability
+bool Map::addParameterBlock(double *parameterBlock, int size, ::ceres::Manifold *manifold,
+      uint64_t id, bool copy, bool addToCeresProblem, bool isLandmark) {
   if (parameterBlockExists(id)) {
     return false;
   }
-  id2ParameterBlock_Map_.insert(std::pair<uint64_t, double *>(id, parameterBlock));
-  // also add to ceres problem
-  problem_->AddParameterBlock(parameterBlock, size, manifold);
-  if (isLandmark) {
-    landmarkIds_.insert(id);
+  double *data = parameterBlock;
+  if (copy) {
+      data = new double[size];
+      std::copy(parameterBlock, parameterBlock + size, data);
   }
+
+  id2ParameterBlock_Map_.emplace(id, ParameterBlockSpec(id, parameterBlock, copy, isLandmark));
+  if (addToCeresProblem)
+    problem_->AddParameterBlock(parameterBlock, size, manifold);
   return true;
 }
 
@@ -339,7 +357,6 @@ bool Map::removeParameterBlock(uint64_t parameterBlockId) {
   problem_->RemoveParameterBlock(
       parameterBlockPtr(parameterBlockId));  // remove parameter block
   id2ParameterBlock_Map_.erase(parameterBlockId);  // remove book-keeping
-  landmarkIds_.erase(parameterBlockId);
   return true;
 }
 
@@ -348,7 +365,8 @@ bool Map::removeParameterBlock(uint64_t parameterBlockId) {
     std::shared_ptr< ::ceres::CostFunction> cost_function,
     ::ceres::LossFunction* loss_function,
     const std::vector<double *>& parameterBlockPtrs,
-    const std::vector<uint64_t> &ids) {
+    const std::vector<uint64_t> &ids,
+    const std::string &type_info) {
 
   ::ceres::ResidualBlockId return_id;
   std::vector<double*> parameter_blocks;
@@ -356,7 +374,7 @@ bool Map::removeParameterBlock(uint64_t parameterBlockId) {
   for (size_t i = 0; i < parameterBlockPtrs.size(); ++i) {
     parameter_blocks.push_back(parameterBlockPtrs.at(i));
     parameterBlockCollection.push_back(
-        ParameterBlockSpec(ids.at(i), parameterBlockPtrs.at(i)));
+        ParameterBlockData(ids.at(i), parameterBlockPtrs.at(i)));
   }
 
   // add in ceres
@@ -368,7 +386,7 @@ bool Map::removeParameterBlock(uint64_t parameterBlockId) {
   residualBlockId2ResidualBlockSpec_Map_.insert(
       std::pair< ::ceres::ResidualBlockId, ResidualBlockSpec>(
           return_id,
-          ResidualBlockSpec(return_id, loss_function, errorInterfacePtr)));
+          ResidualBlockSpec(return_id, loss_function, errorInterfacePtr, type_info)));
 
   // update book-keeping
   std::pair<ResidualBlockId2ParameterBlockCollection_Map::iterator, bool> insertion =
@@ -384,10 +402,19 @@ bool Map::removeParameterBlock(uint64_t parameterBlockId) {
     id2ResidualBlock_Multimap_.insert(
         std::pair<uint64_t, ResidualBlockSpec>(
             parameterBlockCollection[parameter_id].first,
-            ResidualBlockSpec(return_id, loss_function, errorInterfacePtr)));
+            ResidualBlockSpec(return_id, loss_function, errorInterfacePtr, type_info)));
   }
 
   return return_id;
+}
+
+::ceres::ResidualBlockId Map::addResidualBlock(
+    std::shared_ptr< ::ceres::CostFunction> cost_function,
+    ::ceres::LossFunction* loss_function,
+    double * parameterBlockPtr, uint64_t id,
+    const std::string &type_info) {
+  return addResidualBlock(cost_function, loss_function, 
+      std::vector<double*>(1, parameterBlockPtr), std::vector<uint64_t>(1, id), type_info);
 }
 
 // Replace the parameters connected to a residual block ID.
@@ -421,7 +448,7 @@ void Map::resetResidualBlock(
   ParameterBlockCollection parameterBlockCollection;
   for (size_t i = 0; i < parameterBlockPtrs.size(); ++i) {
     parameterBlockCollection.push_back(
-        ParameterBlockSpec(ids.at(i),
+        ParameterBlockData(ids.at(i),
                            parameterBlockPtrs.at(i)));
   }
 
@@ -487,7 +514,7 @@ bool Map::setParameterBlockConstant(uint64_t parameterBlockId) {
   if (!parameterBlockExists(parameterBlockId))
     return false;
   double *parameterBlock = id2ParameterBlock_Map_.find(
-      parameterBlockId)->second;
+      parameterBlockId)->second.data;
   problem_->SetParameterBlockConstant(parameterBlock);
   return true;
 }
@@ -497,7 +524,7 @@ bool Map::setParameterBlockVariable(uint64_t parameterBlockId) {
   if (!parameterBlockExists(parameterBlockId))
     return false;
   double *parameterBlock = id2ParameterBlock_Map_.find(
-      parameterBlockId)->second;
+      parameterBlockId)->second.data;
   problem_->SetParameterBlockVariable(parameterBlock);
   return true;
 }
@@ -509,7 +536,7 @@ bool Map::setParameterization(
   if (!parameterBlockExists(parameterBlockId))
     return false;
   problem_->SetManifold(
-      id2ParameterBlock_Map_.find(parameterBlockId)->second,
+      id2ParameterBlock_Map_.find(parameterBlockId)->second.data,
       local_parameterization);
   return true;
 }
@@ -520,7 +547,7 @@ double *Map::parameterBlockPtr(
     uint64_t parameterBlockId) {
   // get a parameterBlock
   if (parameterBlockExists(parameterBlockId)) {
-    return id2ParameterBlock_Map_.find(parameterBlockId)->second;
+    return id2ParameterBlock_Map_.find(parameterBlockId)->second.data;
   }
   return nullptr;
 }
@@ -530,9 +557,21 @@ const double *Map::parameterBlockPtr(
     uint64_t parameterBlockId) const {
   // get a parameterBlock
   if (parameterBlockExists(parameterBlockId)) {
-    return id2ParameterBlock_Map_.find(parameterBlockId)->second;
+    return id2ParameterBlock_Map_.find(parameterBlockId)->second.data;
   }
   return nullptr;
+}
+
+void Map::getParameterBlockData(uint64_t parameterBlockId, double** parameterBlockPtr,
+                                int* size) const {
+  auto it = id2ParameterBlock_Map_.find(parameterBlockId);
+  if (it != id2ParameterBlock_Map_.end()) {  
+    *parameterBlockPtr = it->second.data;
+    *size = problem_->ParameterBlockSize(it->second.data);
+  } else {
+    *parameterBlockPtr = nullptr;
+    *size = 0;
+  }
 }
 
 // Get the residual blocks of a parameter block.
@@ -587,6 +626,35 @@ Map::ParameterBlockCollection Map::parameters(
   return it->second;
 }
 
+void Map::parameterBlockMetas(::ceres::ResidualBlockId residualBlockId, 
+    std::shared_ptr<::ceres::CostFunction> *costFunction,
+    std::vector<ParameterBlockMeta> *metas, 
+    ::ceres::LossFunction **lossFunction) const {
+  ResidualBlockId2ParameterBlockCollection_Map::const_iterator it =
+      residualBlockId2ParameterBlockCollection_Map_.find(residualBlockId);
+  ParameterBlockCollection blocks;
+  if (it != residualBlockId2ParameterBlockCollection_Map_.end()) {
+    blocks = it->second;
+  }
+  metas->clear();
+  metas->reserve(blocks.size());
+  for (const auto & parameter : blocks) {
+    metas->emplace_back(parameter.second, parameter.first, 
+                       problem_->GetManifold(parameter.second),
+                       problem_->IsParameterBlockConstant(parameter.second),
+                       problem_->ParameterBlockSize(parameter.second),
+                       problem_->ParameterBlockTangentSize(parameter.second),
+                       this->isLandmark(parameter.first));
+  }
+
+  ResidualBlockId2ResidualBlockSpec_Map::const_iterator itr =
+      residualBlockId2ResidualBlockSpec_Map_.find(residualBlockId);
+  if (itr != residualBlockId2ResidualBlockSpec_Map_.end()) {
+      *costFunction = itr->second.errorInterfacePtr;
+      *lossFunction = itr->second.lossFunctionPtr;
+  }
+}
+
 void Map::printMapInfo() const {
   std::stringstream ss;
   ss << "Overall parameter global dim " << problem_->NumParameters()
@@ -595,8 +663,8 @@ void Map::printMapInfo() const {
   std::vector<size_t> numberVariables(10, 0u);
   std::vector<size_t> numberConstants(10, 0u);
   for (auto iter = id2ParameterBlock_Map_.begin(); iter != id2ParameterBlock_Map_.end(); ++iter) {
-    size_t minDim = problem_->ParameterBlockTangentSize(iter->second);
-    bool fixed = problem_->IsParameterBlockConstant(iter->second);
+    size_t minDim = problem_->ParameterBlockTangentSize(iter->second.data);
+    bool fixed = problem_->IsParameterBlockConstant(iter->second.data);
     if (fixed) {
       numberConstants[minDim - 1]++;
     } else {
@@ -641,7 +709,7 @@ bool Map::getParameterBlockMinimalCovariance(
     ::ceres::CovarianceAlgorithmType covAlgorithm) const {
   if (!parameterBlockExists(parameterBlockId)) return false;
   double *parameterBlock =
-      id2ParameterBlock_Map_.find(parameterBlockId)->second;
+      id2ParameterBlock_Map_.find(parameterBlockId)->second.data;
   ::ceres::Covariance::Options covariance_options;
   //  covariance_options.sparse_linear_algebra_library_type = ::ceres::EIGEN_SPARSE;
   covariance_options.algorithm_type = covAlgorithm;
@@ -690,11 +758,11 @@ bool Map::getParameterBlockMinimalCovariance(
   for (std::vector<uint64_t>::const_iterator cit = parameterBlockIdList.begin();
        cit != parameterBlockIdList.end(); ++cit) {
     double *blocki =
-        id2ParameterBlock_Map_.find(*cit)->second;
+        id2ParameterBlock_Map_.find(*cit)->second.data;
     for (std::vector<uint64_t>::const_iterator icit = cit;
          icit != parameterBlockIdList.end(); ++icit) {
       double *blockj =
-          id2ParameterBlock_Map_.find(*icit)->second;
+          id2ParameterBlock_Map_.find(*icit)->second.data;
       covariance_blocks.push_back(
           std::make_pair(blocki, blockj));
     }
@@ -709,12 +777,12 @@ bool Map::getParameterBlockMinimalCovariance(
   for (std::vector<uint64_t>::const_iterator cit = parameterBlockIdList.begin();
        cit != parameterBlockIdList.end(); ++cit) {
     double *blocki =
-        id2ParameterBlock_Map_.find(*cit)->second;
+        id2ParameterBlock_Map_.find(*cit)->second.data;
     size_t rows = problem_->ParameterBlockTangentSize(blocki);
     for (std::vector<uint64_t>::const_iterator icit = cit;
          icit != parameterBlockIdList.end(); ++icit, ++covBlockIndex) {
       double *blockj =
-          id2ParameterBlock_Map_.find(*icit)->second;
+          id2ParameterBlock_Map_.find(*icit)->second.data;
       size_t cols = problem_->ParameterBlockTangentSize(blockj);
       Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>
           param_covariance(rows, cols);
@@ -797,7 +865,7 @@ bool Map::computeNavStateCovariance(uint64_t poseId, const std::vector<uint64_t>
 
   std::set<uint64_t> paramBlockIdSet;
   for (auto parameterBlockIdToPointer : id2ParameterBlock_Map_) {
-    if (problem_->IsParameterBlockConstant(parameterBlockIdToPointer.second)) {
+    if (problem_->IsParameterBlockConstant(parameterBlockIdToPointer.second.data)) {
       continue;
     }
     // only use parameters that have at least one residual block.

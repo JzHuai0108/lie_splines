@@ -995,6 +995,20 @@ _CLASS::getFirstRelevantSegmentByLast(const SegmentIterator &first) {
 }
 
 _TEMPLATE
+inline typename _CLASS::SegmentConstIterator
+_CLASS::getFirstRelevantSegment(const time_t &time) const {
+  return internal::getMovedIterator(getSegmentIterator(time), getAbsoluteBegin(),
+                                    -(getSplineOrder() - 1));
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentIterator
+_CLASS::getFirstRelevantSegment(const time_t &time) {
+  return internal::getMovedIterator(getSegmentIterator(time), getAbsoluteBegin(),
+                                    -(getSplineOrder() - 1));
+}
+
+_TEMPLATE
 inline std::pair<typename _CLASS::SegmentIterator, typename _CLASS::SegmentIterator>
 _CLASS::getRelevantControlVertexRange(const time_t &begin_time, const time_t &end_time) {
   SegmentIterator begin = getSegmentIterator(begin_time);
@@ -1024,7 +1038,7 @@ _CLASS::getRelevantControlVertexPointers(const time_t &begin_time,
   int d = std::distance(first, last);
   vertexPointers.reserve(vertexPointers.size() + d);
   for (SegmentIterator it = first; it != last; it++) {
-    vertexPointers.push_back(it->getControlVertex().data());
+    vertexPointers.push_back(it->getControlData());
   }
   return std::make_pair(first, last);
 }
