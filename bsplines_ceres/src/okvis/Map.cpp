@@ -168,10 +168,14 @@ void Map::getLhs(uint64_t parameterBlockId, Eigen::MatrixXd& H) {
     // evaluate residual block
     res[i].errorInterfacePtr->Evaluate(parametersRaw, residualsRaw, jacobiansRaw);
     for (size_t j = 0; j < pars.size(); ++j) {
-      Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(
-          dims[j], minDims[j]);
-      manifolds[j]->PlusJacobian(parametersRaw[j], Jplus.data());
-      jacobiansMinimalEigen[j] = jacobiansEigen[j] * Jplus;
+      if (manifolds[j]) {
+        Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(
+            dims[j], minDims[j]);
+        manifolds[j]->PlusJacobian(parametersRaw[j], Jplus.data());
+        jacobiansMinimalEigen[j] = jacobiansEigen[j] * Jplus;
+      } else {
+        jacobiansMinimalEigen[j] = jacobiansEigen[j];
+      }
     }
 
     // get block
@@ -187,8 +191,10 @@ void Map::getLhs(uint64_t parameterBlockId, Eigen::MatrixXd& H) {
 // Check a Jacobian with numeric differences.
 bool Map::isJacobianCorrect(::ceres::ResidualBlockId residualBlockId,
                             double relTol) const {
-  std::shared_ptr<const ::ceres::CostFunction> errorInterface_ptr =
-      errorInterfacePtr(residualBlockId);
+  ResidualBlockId2ResidualBlockSpec_Map::const_iterator it =
+      residualBlockId2ResidualBlockSpec_Map_.find(residualBlockId);
+  std::string type_info = it->second.typeInfo;
+  std::shared_ptr<const ::ceres::CostFunction> errorInterface_ptr = it->second.errorInterfacePtr;
   ParameterBlockCollection parametersBlocks = parameters(residualBlockId);
 
   // set up data structures for storage
@@ -262,6 +268,11 @@ bool Map::isJacobianCorrect(::ceres::ResidualBlockId residualBlockId,
     int minimalDim = problem_->ParameterBlockTangentSize(parameters[i]);
     const ::ceres::Manifold *manifold = problem_->GetManifold(parameters[i]);
     manifolds.push_back(manifold);
+    std::shared_ptr<::ceres::Manifold> euclideanManifold;
+    if (!manifold) {
+      euclideanManifold.reset(new ::ceres::EuclideanManifold<::ceres::DYNAMIC>(dim));
+      manifold = euclideanManifold.get();
+    }
     dims.push_back(dim);
     minDims.push_back(minimalDim);
     for (int j = 0; j < minimalDim; ++j) {
@@ -297,9 +308,13 @@ bool Map::isJacobianCorrect(::ceres::ResidualBlockId residualBlockId,
   for (size_t i = 0; i < parametersBlocks.size(); ++i) {
     errorInterface_ptr->Evaluate(parameters, residuals.data(), jacobians);
     for (size_t j = 0; j < parametersBlocks.size(); ++j) {
-      Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(dims[j], minDims[j]);
-      manifolds[j]->PlusJacobian(parameters[j], Jplus.data());
-      J_min[j] = J[j] * Jplus;
+      if (manifolds[j]) {
+        Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(dims[j], minDims[j]);
+        manifolds[j]->PlusJacobian(parameters[j], Jplus.data());
+        J_min[j] = J[j] * Jplus;
+      } else {
+        J_min[j] = J[j];
+      }
     }
 
     // check
@@ -307,7 +322,7 @@ bool Map::isJacobianCorrect(::ceres::ResidualBlockId residualBlockId,
     Eigen::MatrixXd J_diff = J_min_numDiff[i] - J_min[i];
     double maxDiff = std::max(-J_diff.minCoeff(), J_diff.maxCoeff());
     if (maxDiff / norm > relTol) {
-      LOG(INFO) << "Jacobian inconsistent: with residuals " << errorInterface_ptr->num_residuals();
+      LOG(INFO) << "Jacobian inconsistent: " << type_info;
       LOG(INFO) << "num diff Jacobian[" << i << "]:";
       LOG(INFO) << J_min_numDiff[i];
       LOG(INFO) << "provided Jacobian[" << i << "]:";
@@ -335,12 +350,12 @@ bool Map::addParameterBlock(double *parameterBlock, int size, ::ceres::Manifold 
   double *data = parameterBlock;
   if (copy) {
       data = new double[size];
-      std::copy(parameterBlock, parameterBlock + size, data);
+      memcpy(data, parameterBlock, size * sizeof(double));
   }
 
-  id2ParameterBlock_Map_.emplace(id, ParameterBlockSpec(id, parameterBlock, copy, isLandmark));
+  id2ParameterBlock_Map_.emplace(id, ParameterBlockSpec(id, data, copy, isLandmark));
   if (addToCeresProblem)
-    problem_->AddParameterBlock(parameterBlock, size, manifold);
+    problem_->AddParameterBlock(data, size, manifold);
   return true;
 }
 
@@ -356,6 +371,13 @@ bool Map::removeParameterBlock(uint64_t parameterBlockId) {
   }
   problem_->RemoveParameterBlock(
       parameterBlockPtr(parameterBlockId));  // remove parameter block
+  id2ParameterBlock_Map_.erase(parameterBlockId);  // remove book-keeping
+  return true;
+}
+
+bool Map::removeParameterBlockNotInCeres(uint64_t parameterBlockId) {
+  if (!parameterBlockExists(parameterBlockId))
+    return false;
   id2ParameterBlock_Map_.erase(parameterBlockId);  // remove book-keeping
   return true;
 }

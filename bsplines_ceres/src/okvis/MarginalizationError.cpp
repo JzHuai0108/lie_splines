@@ -197,7 +197,14 @@ bool MarginalizationInfo::addResidualBlock(
       if (!parameterBlockSpec.fixed) {
         size_t i = it->second;
         Eigen::VectorXd Delta_Chi_i(parameterBlockInfos_[i].minimalDimension);
-        parameterBlockInfos_[i].manifold.Minus(
+        const ::ceres::Manifold *manifold = parameterBlockInfos_[i].manifold;
+        std::shared_ptr<::ceres::Manifold> euclideanManifold;
+        if (!manifold) {
+          euclideanManifold.reset(new ::ceres::EuclideanManifold<::ceres::DYNAMIC>(
+              parameterBlockInfos_[i].dimension));
+          manifold = euclideanManifold.get();
+        }
+        manifold->Minus(
             parameterBlockSpec.blockPtr,
             parameterBlockInfos_[i].linearizationPoint.get(),
             Delta_Chi_i.data());
@@ -247,10 +254,14 @@ bool MarginalizationInfo::addResidualBlock(
   // evaluate residual block
   errorInterfacePtr->Evaluate(parametersRaw, residualsRaw, jacobiansRaw);
   for (size_t i = 0; i < parameters.size(); ++i) {
-    Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(parameters[i].ambientSize,
-                          parameters[i].tangentSize);
-    parameters[i].manifold->PlusJacobian(parametersRaw[i], Jplus.data());
-    jacobiansMinimalEigen[i] = jacobiansEigen[i] * Jplus;
+    if (parameters[i].manifold) {
+      Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(parameters[i].ambientSize,
+                            parameters[i].tangentSize);
+      parameters[i].manifold->PlusJacobian(parametersRaw[i], Jplus.data());
+      jacobiansMinimalEigen[i] = jacobiansEigen[i] * Jplus;
+    } else {
+      jacobiansMinimalEigen[i] = jacobiansEigen[i];
+    }
   }
 
   // correct for loss function if applicable
@@ -753,7 +764,14 @@ bool MarginalizationInfo::computeDeltaChi(double const* const * parameters,
     // stack Delta_Chi vector
     if (!parameterBlockInfos_[i].fixed) {
       Eigen::VectorXd Delta_Chi_i(parameterBlockInfos_[i].minimalDimension);
-      parameterBlockInfos_[i].manifold->Minus(parameters[i],
+      const ::ceres::Manifold *manifold = parameterBlockInfos_[i].manifold;
+      std::shared_ptr<::ceres::Manifold> euclideanManifold;
+      if (!manifold) {
+        euclideanManifold.reset(new ::ceres::EuclideanManifold<::ceres::DYNAMIC>(
+            parameterBlockInfos_[i].dimension));
+        manifold = euclideanManifold.get();
+      }
+      manifold->Minus(parameters[i],
           parameterBlockInfos_[i].linearizationPoint.get(), 
           Delta_Chi_i.data());
       DeltaChi.segment(parameterBlockInfos_[i].orderingIdx,
@@ -800,14 +818,17 @@ void MarginalizationInfo::computeJacobians(double** jacobians, double** jacobian
         Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> Jmin_i =
             J_.block(0, parameterBlockInfos_[i].orderingIdx, e0_.rows(),
                      parameterBlockInfos_[i].minimalDimension);
+        if (parameterBlockInfos_[i].manifold) {
+          Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> J_lift(
+              parameterBlockInfos_[i].minimalDimension,
+              parameterBlockInfos_[i].dimension);
+          parameterBlockInfos_[i].manifold->MinusJacobian(
+              parameterBlockInfos_[i].linearizationPoint.get(), J_lift.data());
 
-        Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> J_lift(
-            parameterBlockInfos_[i].minimalDimension,
-            parameterBlockInfos_[i].dimension);
-        parameterBlockInfos_[i].manifold->MinusJacobian(
-            parameterBlockInfos_[i].linearizationPoint.get(), J_lift.data());
-
-        J_i = Jmin_i * J_lift;
+          J_i = Jmin_i * J_lift;
+        } else {
+          J_i = Jmin_i;
+        }
       }
     }
   }

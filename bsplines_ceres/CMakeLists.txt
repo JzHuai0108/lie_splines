@@ -5,6 +5,7 @@ find_package(catkin_simple REQUIRED)
 
 catkin_simple(ALL_DEPS_REQUIRED)
 
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
   # deprecated-register warnings are cause by old Eigen versions

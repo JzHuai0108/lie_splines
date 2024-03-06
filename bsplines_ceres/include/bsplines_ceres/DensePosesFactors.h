@@ -106,7 +106,7 @@ private:
 
 /**
  * @brief The RotationPriorFactor class uses the right invariant error (\f$ \exp(\epsilon) \hat{R}_{WB} = R_{WB} \f$)
- *  and the RotationManifold which simplifies the liftJacobian.
+ *  and the RotationManifoldSimplified which simplifies the liftJacobian.
 */
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
@@ -320,7 +320,7 @@ private:
 };
 
 /**
- * @brief The RelativeRotationFactor class uses the right invariant error and the RotationManifold.
+ * @brief The RelativeRotationFactor class uses the right invariant error and the RotationManifoldSimplified.
 */
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,

@@ -83,6 +83,18 @@ Eigen::Matrix<Scalar, 3, 1> logAndTheta(const Eigen::Quaternion<Scalar> & other,
 
 namespace bsplines {
 namespace ceres {
+/// \brief Oplus matrix of a quaternion, i.e. q_AB*q_BC = oplus(q_BC)*q_AB.coeffs().
+/// @param[in] q_BC A Quaternion.
+inline Eigen::Matrix4d oplusQuat(const Eigen::Quaterniond & q_BC) {
+  Eigen::Vector4d q = q_BC.coeffs();
+  Eigen::Matrix4d Q;
+  Q(0,0) =  q[3]; Q(0,1) =  q[2]; Q(0,2) = -q[1]; Q(0,3) =  q[0];
+  Q(1,0) = -q[2]; Q(1,1) =  q[3]; Q(1,2) =  q[0]; Q(1,3) =  q[1];
+  Q(2,0) =  q[1]; Q(2,1) = -q[0]; Q(2,2) =  q[3]; Q(2,3) =  q[2];
+  Q(3,0) = -q[0]; Q(3,1) = -q[1]; Q(3,2) = -q[2]; Q(3,3) =  q[3];
+  return Q;
+}
+
 // This is different from PoseManifold in liftJacobian() and
 // ComputeJacobian() in that both are set to identity here.
 class PoseManifoldSimplified : public ::ceres::Manifold {

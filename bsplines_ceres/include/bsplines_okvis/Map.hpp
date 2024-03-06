@@ -164,6 +164,8 @@ class Map {
    */
   bool removeParameterBlock(uint64_t parameterBlockId);
 
+  bool removeParameterBlockNotInCeres(uint64_t parameterBlockId);
+
   /**
    * @brief Adds a residual block.
    * @param[in] cost_function The error term to be used.

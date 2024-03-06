@@ -455,8 +455,8 @@ TEST(SplineTest, DensifyPoses) {
   ::ceres::Problem problem;
 
   int count = 0;
-  bsplines::ceres::RotationManifold *so3manifold =
-      new bsplines::ceres::RotationManifold();
+  bsplines::ceres::RotationManifoldSimplified *so3manifold =
+      new bsplines::ceres::RotationManifoldSimplified();
   for (TestSplineSO3::SegmentIterator iter = splineR.firstRelevantSegment();
        iter != splineR.end(); iter++, count++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 4, so3manifold);

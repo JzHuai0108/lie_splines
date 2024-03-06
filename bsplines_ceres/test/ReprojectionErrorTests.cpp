@@ -1341,10 +1341,10 @@ public:
     ::ceres::Manifold *rotationManifold = nullptr;
     ::ceres::Manifold *poseManifold = nullptr;
     if (autodiff) {
-      rotationManifold = new ::ceres::EigenQuaternionManifold();
+      rotationManifold = new bsplines::ceres::RotationManifold();
       poseManifold = new bsplines::ceres::PoseManifold();
     } else {
-      rotationManifold = new bsplines::ceres::RotationManifold();
+      rotationManifold = new bsplines::ceres::RotationManifoldSimplified();
       poseManifold = new bsplines::ceres::PoseManifoldSimplified();
     }
 
@@ -1543,10 +1543,10 @@ public:
   void initializeManifolds(bool autodiff, ::ceres::Manifold *&rotationManifold,
                            ::ceres::Manifold *&poseManifold) {
     if (autodiff) {
-      rotationManifold = new ::ceres::EigenQuaternionManifold();
+      rotationManifold = new bsplines::ceres::RotationManifold();
       poseManifold = new bsplines::ceres::PoseManifold();
     } else {
-      rotationManifold = new bsplines::ceres::RotationManifold();
+      rotationManifold = new bsplines::ceres::RotationManifoldSimplified();
       poseManifold = new bsplines::ceres::PoseManifoldSimplified();
     }
   }

@@ -1207,6 +1207,9 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
       _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1),
       _numVertexInParameters(numVertices) {
   if (parameters) {
+    // TODO(jhuai): when the query time is outside the valid range supported by parameters, 
+    // this constructor may fall into an infinite loop. This can be solved by using 
+    // a time buffer to get more parameters from the spline.
     std::stringstream ss;
     ss << "First used parameter block has index " << _firstUsedBlock << " in parameters!";
     SM_ASSERT_GE(Exception, _firstUsedBlock, 0, ss.str());

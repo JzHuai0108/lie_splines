@@ -34,9 +34,9 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
 inline void SetQuaternionManifold(ceres::Problem* problem, double* qvec, bool autodiff) {
   if (autodiff) {
-    problem->SetManifold(qvec, new ::ceres::EigenQuaternionManifold);
-  } else {
     problem->SetManifold(qvec, new bsplines::ceres::RotationManifold);
+  } else {
+    problem->SetManifold(qvec, new bsplines::ceres::RotationManifoldSimplified);
   }
 }
 
