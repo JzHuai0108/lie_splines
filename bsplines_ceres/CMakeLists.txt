@@ -42,8 +42,12 @@ target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS} ${
 target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES} ${GLOG_LIBRARY} ${CERES_LIBRARIES})
 
 cs_add_executable(sample_imu
-  src/SampleImu.cpp)
+  src/apps/SampleImu.cpp)
 target_link_libraries(sample_imu ${PROJECT_NAME})
+
+cs_add_executable(se3_fitting
+  src/apps/se3_fitting.cpp)
+target_link_libraries(se3_fitting ${PROJECT_NAME})
 
 include(./cmake/sanitizers.cmake)
 

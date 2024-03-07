@@ -44,6 +44,7 @@ double kGravityMag = 9.80665;
 bool kinit_with_linear_interp = true; // linear interpolation for initialization will take less time than rigorous initialization with regularization.
 constexpr int MySplineOrder = 6;
 constexpr int MyBiasSplineOrder = 4;
+size_t kIterations = 5;
 
 typedef bsplines::EuclideanBSpline<MySplineOrder, 3, bsplines::NsecTimePolicy>::TYPE
     TestSpline;
@@ -1785,6 +1786,7 @@ public:
       save_name = base_name(vimapFolder) + "_inertial_nonuniform_cb.txt";
     }
     std::string fn_before = save_name.substr(0, save_name.size() - 4) + "_bef.txt";
+    std::string log_file = save_name.substr(0, save_name.size() - 4) + "_log.txt";
     saveResults(splineR, splineT, fn_before);
     std::cout << "Saved initial pose spline to " << fn_before << std::endl;
 
@@ -1882,12 +1884,12 @@ public:
     bsplines::ceres::PoseManifoldSimplified::ominus(T_CB_left.data(), ref_T_CB_left.data(), delta.data());
     EXPECT_LT(delta.norm(), 1e-3);
 
+    Eigen::Matrix<double, 6, 1> delta1;
     if (vmap->numberCameras() > 1) {
       std::cout << "Camera 1 extrinsics:\n";
       printCameraExtrinsics(T_CB_right, ref_T_CB_right, init_T_CB_right);
-      Eigen::Matrix<double, 6, 1> delta;
-      bsplines::ceres::PoseManifoldSimplified::ominus(T_CB_right.data(), ref_T_CB_right.data(), delta.data());
-      EXPECT_LT(delta.norm(), 1e-3);
+      bsplines::ceres::PoseManifoldSimplified::ominus(T_CB_right.data(), ref_T_CB_right.data(), delta1.data());
+      EXPECT_LT(delta1.norm(), 1e-3);
     }
     std::cout << "Initial gravity in world " << (init_unit_gravity * kGravityMag).transpose() << std::endl;
     std::cout << "Expected gravity in world " << (refunitgravity * kGravityMag).transpose() << std::endl;
@@ -1898,6 +1900,21 @@ public:
     EXPECT_LT((unitgravity - refunitgravity).norm(), (init_unit_gravity - refunitgravity).norm() * 0.5);
     EXPECT_LT(bgba.tail<3>().norm(), 1e-2);
     EXPECT_LT(bgba.head<3>().norm(), 2e-3);
+
+    std::ofstream log(log_file, std::ios::app);
+    // each line in log file
+    // extrinsics, time offset, gravity, bgba, extrinsic error, time offset error, gravity error
+    if (vmap->numberCameras() > 1) {
+      log << T_CB_left.transpose() << " " << T_CB_right.transpose() << " "
+          << sensorDelayBlock << " " << unitgravity.transpose() << " " << bgba.transpose() << " " 
+          << delta.transpose() << " " << delta1.transpose() << " " << (simulatedCameraDelay - sensorDelayBlock) << " "
+          << (refunitgravity - unitgravity).transpose() << std::endl;
+    } else {
+      log << T_CB_left.transpose() << " " << sensorDelayBlock << " " << unitgravity.transpose() << " " 
+          << bgba.transpose() << " " << delta.transpose() << " " << (simulatedCameraDelay - sensorDelayBlock) << " "
+          << (refunitgravity - unitgravity).transpose() << std::endl;
+    }
+    log.close();
 
     visual_loss = nullptr;
     accel_loss = nullptr;
@@ -1997,14 +2014,30 @@ TEST(StereoInertialTestSuite, KalibrStereoRadtan) {
   std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/kalibr_calib_radtan/imu.txt";
   bsplines::DistortionModel distortionModel = bsplines::DistortionModel::RadialTangential;
   int poseKnotFrequency = 100;
-  VisualInertialOptimizer optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
-  optimizer.setPoseNoise(0.0, 0.0);
-  optimizer.setExtrinsicNoise(0.03, 0.05);
-  optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
-  optimizer.setBiasKnotFrequency(50);
-  optimizer.setBiasConstraintRate(10);
-  optimizer.run(poseKnotFrequency, true, false, false);
-  optimizer.run(poseKnotFrequency, false, false, false);
+  for (size_t i = 0; i < kIterations; ++i) {
+    VisualInertialOptimizerConstBias optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
+    optimizer.setPoseNoise(0.03, 0.05);
+    optimizer.setExtrinsicNoise(0.03, 0.05);
+    optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
+    optimizer.run(poseKnotFrequency, false, false, false);
+    optimizer.run(poseKnotFrequency, true, false, false);
+  }
+}
+
+TEST(StereoInertialTestSuite, TumviCalibStereo) {
+  std::string vimapFolder = "src/lie_splines/bsplines_ceres/test/data/tumvi_calib_stereo";
+  std::string cameraParamFile = "src/lie_splines/bsplines_ceres/test/data/tumvi_calib_stereo/cameras.txt";
+  std::string imuParamFile = "src/lie_splines/bsplines_ceres/test/data/tumvi_calib_stereo/imu.txt";
+  bsplines::DistortionModel distortionModel = bsplines::DistortionModel::KannalaBrandt;
+  for (size_t i = 0; i < kIterations; ++i) {
+    VisualInertialOptimizerConstBias optimizer(vimapFolder, cameraParamFile, imuParamFile, distortionModel);
+    optimizer.setPoseNoise(0.03, 0.05);
+    optimizer.setExtrinsicNoise(0.03, 0.05);
+    optimizer.setSolverType(::ceres::LinearSolverType::CGNR);
+    int poseKnotFrequency = 100;
+    optimizer.run(poseKnotFrequency, false, false, false);
+    optimizer.run(poseKnotFrequency, true, false, false);
+  }
 }
 
 TEST(StereoInertialTestSuite, TUMVI) {

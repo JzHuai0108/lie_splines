@@ -17,7 +17,6 @@ end
 figure;
 plot3(d(:, 2), d(:, 3), d(:, 4), 'r--'); hold on;
 d2 = readmatrix(fn1);
-d2 = d2(:, 2:end);
 if floor(d2(1, 1)) == d2(1, 1) && floor(d2(2, 1)) == d2(2, 1)
     d2(:, 1) = d2(:, 1) / 1e9;
 end

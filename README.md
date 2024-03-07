@@ -95,11 +95,12 @@ catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3 \
 # The glog variables are to distinguish the system glog and those glog installed in other workspaces.
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).
-catkin build --make-args tests -- bsplines bsplines_ceres # -DUSE_SANITIZER=Address # Build tests
+catkin build --make-args tests -- bsplines bsplines_ceres -DCMAKE_BUILD_TYPE=Release # -DUSE_SANITIZER=Address # Build tests
 
 ### run some gtests.
 source devel/setup.bash
 rosrun bsplines_ceres bsplines_ceres_tests --gtest_filter="*EuclideanBSplineCeresTestSuite*:*SO3BSplineCeresTestSuite*"
+rosrun bsplines_ceres bsplines_ceres_tests --gtest_filter="*TumviCalibStereo*:*KalibrStereoRadtan*"
 
 ```
 
