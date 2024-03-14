@@ -535,8 +535,12 @@ public:
    * @param the start of orderedValidKnots is supposed to be greater than the right knot of the last valid time segment.
    * @param paddingDelta is the interval for the uniform tail
    * @param value will be assigned to control vertices since (including) the right knot of the previous last valid segment.
+   * @return SegmentIterator pointing to the first newly added knot.
+   * int for the number of newly added knots.
    */
-  time_t appendSegments(const std::vector<time_t> &orderedValidKnots, const duration_t paddingDelta, const point_t *value);
+  std::pair<SegmentIterator, int>
+  appendSegments(const std::vector<time_t> &orderedValidKnots,
+                 const duration_t paddingDelta, const point_t *value);
 
   /**
    * Appends numSegments knots to the spline, such that after that the last 2 +

@@ -444,10 +444,15 @@ TEST(DiffManifoldBSplineTestSuite, addingNonuniformSegments) {
 
     int segmentsInc = i > 4 ? 1 : 2;
     TestSpline::point_t x = controlVals[i + splineOrder - 1] * ones;
+    std::pair<TestSpline::SegmentIterator, int> result;
     if (segmentsInc == 1) {
-      rnuspline2.appendSegments({validKnots[i + 1]}, delta, &x);
+      TestSpline::SegmentIterator prevEnd = rnuspline2.getControlVertexEnd();
+      result = rnuspline2.appendSegments({validKnots[i + 1]}, delta, &x);
+      EXPECT_EQ(++prevEnd, result.first);
     } else if (segmentsInc == 2) {
-      rnuspline2.appendSegments({validKnots[i + 1], validKnots[i + 2]}, delta, &x);
+      TestSpline::SegmentIterator prevEnd = rnuspline2.getControlVertexEnd();
+      result = rnuspline2.appendSegments({validKnots[i + 1], validKnots[i + 2]}, delta, &x);
+      EXPECT_EQ(++prevEnd, result.first);
       TestSpline::point_t xp1 = controlVals[i + splineOrder] * ones;
       rnuspline2.addControlVertex(validKnots[i + 1], xp1);
     }

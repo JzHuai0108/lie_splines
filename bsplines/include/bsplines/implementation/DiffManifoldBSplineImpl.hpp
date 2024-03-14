@@ -485,7 +485,7 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
 }
 
 _TEMPLATE
-typename _CLASS::time_t
+std::pair<typename _CLASS::SegmentIterator, int>
 _CLASS::appendSegments(const std::vector<time_t> &orderedValidKnots, const duration_t paddingDelta, const point_t *value) {
   assertEvaluable();
   SegmentIterator it = getAbsoluteEnd(), absBegin = getAbsoluteBegin();
@@ -495,22 +495,30 @@ _CLASS::appendSegments(const std::vector<time_t> &orderedValidKnots, const durat
                  "Append may only be called on a tail slice.");
   time_t prevMaxTime = _end.getKnot();
   int prevValidSegments = getNumValidTimeSegments();
-  // 1. remove the last O-1 knots where O is the spline order.
+  // 1. remove the last O-1 padding knots where O is the spline order.
   for (int j = 1; j < getSplineOrder(); ++j) {
-    _segments->erase(std::prev(_segments->end()));
+    SegmentIterator last = std::prev(_segments->end());
+    _segments->erase(last);
   }
   SM_ASSERT_TRUE(Exception, std::prev(_segments->end()) == it, "Inconsistent segments!");
   // 2. add new knots
   time_t lastValidKnot = prevMaxTime;
+  time_t startKnot(0);
+  int count = 0;
+  SegmentIterator firstNewKnotIt;
   for (const time_t &newKnot : orderedValidKnots) {
     if (newKnot <= prevMaxTime)
       continue;
     addKnot(newKnot);
+    if (startKnot == time_t(0)) {
+      startKnot = newKnot;
+    }
     lastValidKnot = newKnot;
     if (value != NULL) {  // jhuai: note the first not assigned control vertex is at the _end.
       it->setControlVertex(*value);
     }
     it++;
+    ++count;
   }
   currentValidEnd = it;
   // 3. add padding uniform knots
@@ -534,7 +542,12 @@ _CLASS::appendSegments(const std::vector<time_t> &orderedValidKnots, const durat
       internal::getMovedIterator(formerLast, absBegin,
                                   -(getSplineOrder() - 1)),
       formerLast);
-  return getMaxTime();
+  if (startKnot != time_t(0)) {
+    firstNewKnotIt = _segments->find(startKnot);
+  } else {
+    firstNewKnotIt = ++prevValidEnd;
+  }
+  return {firstNewKnotIt, count};
 }
 
 _TEMPLATE
