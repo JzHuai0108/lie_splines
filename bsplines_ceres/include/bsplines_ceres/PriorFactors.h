@@ -2,9 +2,12 @@
 #define BSPLINES_CERES_PRIOR_FACTORS_H_
 
 #include <ceres/dynamic_cost_function.h>
+#include <ceres/manifold.h>
+#include <ceres/sized_cost_function.h>
 
-#include <bsplines/SO3BSpline.hpp>
 #include <bsplines/EuclideanBSpline.hpp>
+#include <bsplines/NsecTimePolicy.hpp>
+#include <bsplines/SO3BSpline.hpp>
 
 namespace bsplines {
 namespace ceres {
@@ -172,6 +175,108 @@ private:
                       // passed to cost function
   size_t usedControlPoints_; // index of the first sensor parameter in the
                                 // parameters passed to the cost function.
+};
+
+
+class SO3Prior : public ::ceres::SizedCostFunction<3, 4> {
+public:
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  typedef ::ceres::CostFunction base_t;
+
+  virtual ~SO3Prior() {}
+
+  SO3Prior(const Eigen::Quaterniond &meas,
+           const Eigen::Matrix<double, 3, 1> &sigma, ::ceres::Manifold *rotationManifold)
+      : meas_(meas), inv_sigma_(sigma.cwiseInverse()), rotation_manifold_(rotationManifold) {}
+
+  virtual bool Evaluate(double const *const *parameters, double *residuals,
+                        double **jacobians) const {    
+    Eigen::Map<const Eigen::Quaternion<double>> eq(parameters[0]);
+    Eigen::Map<const Eigen::Quaternion<double>> em(meas_.coeffs().data());
+    Eigen::AngleAxis<double> aa(em.inverse() * eq);
+    Eigen::Vector3d logdq = aa.angle() * aa.axis();
+    Eigen::Map<Eigen::Matrix<double, 3, 1>> res(residuals);
+    res = logdq.cwiseProduct(inv_sigma_);
+    if (jacobians) {
+      Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> j(jacobians[0]);
+      // jac = J_r^{-1}(R_m^{-1} * R) * R^T * minusJac(R);
+      Eigen::Matrix<double, 3, 3> invJr = hamilton::logDiffMat(-logdq);
+      Eigen::Matrix<double, 3, 4, Eigen::RowMajor> minusJac;
+      rotation_manifold_->MinusJacobian(parameters[0], minusJac.data());
+      j = inv_sigma_.asDiagonal() * invJr * eq.toRotationMatrix().transpose() * minusJac;
+    }
+    return true;
+  }
+
+  void EvaluateNumeric(double *const *parameters, double *residuals,
+                        double **jacobians) const {
+    Eigen::Vector3d res0;
+    Evaluate(parameters, res0.data(), nullptr);
+    Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> J(jacobians[0]);
+    for (int j = 0; j < 4; ++j) {
+      Eigen::Map<Eigen::Matrix<double, 4, 1>> q(parameters[0]);
+      q[j] += 1e-6;
+      Eigen::Vector3d res1;
+      Evaluate(parameters, res1.data(), nullptr);
+      J.col(j) = (res1 - res0) / 1e-6;
+      q[j] -= 1e-6;
+    }
+  }
+
+private:
+  Eigen::Quaterniond meas_;
+  Eigen::Matrix<double, 3, 1> inv_sigma_;
+  ::ceres::Manifold *rotation_manifold_;
+};
+
+template <int DIM, typename Scalar = double>
+class EuclideanPrior : public ::ceres::SizedCostFunction<DIM, DIM> {
+public:
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  EuclideanPrior(const Eigen::Matrix<Scalar, DIM, 1> &measured,
+                 const Eigen::Matrix<Scalar, DIM, 1> &sigma)
+      : measured_(measured), inv_sigma_(sigma.cwiseInverse()) {}
+
+  bool Evaluate(Scalar const *const *parameters, Scalar *residuals,
+                Scalar **jacobians) const final {
+    Eigen::Map<Eigen::Matrix<Scalar, DIM, 1>> res(residuals);
+    Eigen::Map<const Eigen::Matrix<Scalar, DIM, 1>> p(parameters[0]);
+    res = (p - measured_).cwiseProduct(inv_sigma_);
+    if (jacobians) {
+      if (jacobians[0]) {
+        Eigen::Map<Eigen::Matrix<Scalar, DIM, DIM>> Jp(jacobians[0]);
+        Jp = inv_sigma_.asDiagonal();
+      }
+    }
+    return true;
+  }
+
+  void EvaluateNumeric(Scalar *const *parameters, Scalar *residuals,
+                       Scalar **jacobians) const {
+    Eigen::Matrix<Scalar, DIM, 1> res0;
+    Evaluate(parameters, res0.data(), nullptr);
+
+    if (jacobians) {
+      if (jacobians[0]) {
+        Eigen::Map<Eigen::Matrix<Scalar, DIM, DIM>> Jp(jacobians[0]);
+        for (int i = 0; i < DIM; i++) {
+          Eigen::Matrix<Scalar, DIM, 1> delta = Eigen::Matrix<Scalar, DIM, 1>::Zero();
+          delta(i) = 1e-6;
+          Eigen::Map<Eigen::Matrix<Scalar, DIM, 1>> p(parameters[0]);
+          Eigen::Matrix<Scalar, DIM, 1> p0 = p;
+          p += delta;
+          Eigen::Matrix<Scalar, DIM, 1> res1;
+          Evaluate(parameters, res1.data(), nullptr);
+          p = p0;
+          Jp.col(i) = (res1 - res0) / 1e-6;
+        }
+      }
+    }
+  }
+
+private:
+  Eigen::Matrix<Scalar, DIM, 1> measured_;
+  Eigen::Matrix<Scalar, DIM, 1> inv_sigma_;
 };
 
 }  // namespace ceres

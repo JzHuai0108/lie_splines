@@ -13,6 +13,7 @@
 #include <bsplines_ceres/ReprojectionFactors.hpp>
 #include <bsplines_ceres/ImuFactors.hpp>
 #include <bsplines_ceres/PriorFactors.h>
+#include <bsplines_ceres/RelativeError.h>
 
 namespace bsplines {
 namespace ceres {
