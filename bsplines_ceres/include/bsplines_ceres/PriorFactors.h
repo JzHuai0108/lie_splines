@@ -210,8 +210,8 @@ public:
 
   void EvaluateNumeric(double *const *parameters, double *residuals,
                         double **jacobians) const {
-    Eigen::Vector3d res0;
-    Evaluate(parameters, res0.data(), nullptr);
+    Eigen::Map<Eigen::Matrix<double, 3, 1>> res0(residuals);
+    Evaluate(parameters, residuals, nullptr);
     Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> J(jacobians[0]);
     for (int j = 0; j < 4; ++j) {
       Eigen::Map<Eigen::Matrix<double, 4, 1>> q(parameters[0]);

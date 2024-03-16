@@ -111,6 +111,9 @@ class KannalaBrandtCamera4 {
     const Scalar r = sqrt(r2);
 
     bool is_valid = true;
+    if (z < Scalar(0.15)) {  // we require a point to be at least 15 cm away from the camera center.
+      is_valid = false;
+    }
     if (r > Scalar(1e-5)) {
       const Scalar theta = atan2(r, z);
       const Scalar theta2 = theta * theta;
@@ -175,9 +178,6 @@ class KannalaBrandtCamera4 {
     } else {
       // Check that the point is not cloze to zero norm
       // Sophus::Constants<Scalar>::eqsilonSqrt 1e-5
-      if (z < Scalar(0.15)) {  // we require a point to be at least 15 cm away from the camera center.
-        is_valid = false;
-      }
       proj[0] = fx * x / z + cx;
       proj[1] = fy * y / z + cy;
       if (d_proj_d_p3d) {
@@ -870,8 +870,14 @@ public:
     }
 
     Eigen::Map<Eigen::Matrix<TScalar, 2, 1>> res(residuals);
-    res = predicted_z - measured_z_;
-    res = sqrtInfo_ * res;
+    if (isprojectionvalid_) {
+      res = sqrtInfo_ * (predicted_z - measured_z_);
+      CHECK(!res.hasNaN()) << "residuals has NaN: " << predicted_z.transpose() 
+          << " " << measured_z_.transpose() << " sqrt " << sqrtInfo_;
+    } else {
+      res.setZero();
+    }
+
     if (jacobians) {
       if (!isprojectionvalid_) {
         setJacobiansZero(jacobians);

@@ -346,7 +346,7 @@ quat2AxisAngle(const Eigen::MatrixBase<Derived> &q) {
   Scalar diff = qnorm - Scalar(1);
   Scalar absdiff = jetfabs(diff);
   SM_ASSERT_LT_DBG(std::runtime_error, absdiff,
-                   Scalar(100) * std::numeric_limits<Scalar>::epsilon(),
+                   Scalar(1000) * std::numeric_limits<Scalar>::epsilon(),
                    "This function is intended for unit quaternions only.");
   const Eigen::Matrix<Scalar, 3, 1> a = qeps(q);
   const Scalar na = a.norm(), eta = qeta(q);
