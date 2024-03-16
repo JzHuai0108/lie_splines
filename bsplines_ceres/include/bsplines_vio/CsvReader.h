@@ -1,6 +1,6 @@
 
-#ifndef CSVREADER_H
-#define CSVREADER_H
+#ifndef BSPLINES_VIO_CSVREADER_H
+#define BSPLINES_VIO_CSVREADER_H
 
 #include <fstream>
 #include <memory>
@@ -135,4 +135,4 @@ inline std::string basename(const std::string &str) {
 
 }  // namespace vio
 
-#endif  // CSVREADER_H
+#endif  // BSPLINES_VIO_CSVREADER_H

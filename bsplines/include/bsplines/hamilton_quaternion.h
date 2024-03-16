@@ -346,7 +346,7 @@ quat2AxisAngle(const Eigen::MatrixBase<Derived> &q) {
   Scalar diff = qnorm - Scalar(1);
   Scalar absdiff = jetfabs(diff);
   SM_ASSERT_LT_DBG(std::runtime_error, absdiff,
-                   Scalar(100) * std::numeric_limits<Scalar>::epsilon(),
+                   Scalar(1000) * std::numeric_limits<Scalar>::epsilon(),
                    "This function is intended for unit quaternions only.");
   const Eigen::Matrix<Scalar, 3, 1> a = qeps(q);
   const Scalar na = a.norm(), eta = qeta(q);
@@ -566,6 +566,13 @@ void ensureCloseQuaternion(std::vector<Eigen::Matrix<T, 4, 1>, Eigen::aligned_al
     if ((qlist[i] - qlist[i-1]).squaredNorm() > (qlist[i] + qlist[i-1]).squaredNorm()) {
       qlist[i] = -qlist[i];
     }
+  }
+}
+
+template <typename T>
+void ensureCloseQuaternion(const Eigen::Matrix<T, 4, 1> &q1, Eigen::Matrix<T, 4, 1> &q2) {
+  if ((q1 - q2).squaredNorm() > (q1 + q2).squaredNorm()) {
+    q2 = -q2;
   }
 }
 

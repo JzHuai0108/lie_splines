@@ -38,19 +38,19 @@
 
 #include <functional>
 
-#include <okvis/MarginalizationError.hpp>
-// #include <okvis/ceres/LocalParamizationAdditionalInterfaces.hpp>
-#include <okvis/MatrixPseudoInverse.hpp>
-// #include <okvis/assert_macros.hpp>
+#include <bsplines_okvis/MarginalizationError.hpp>
+// #include <bsplines_okvis/ceres/LocalParamizationAdditionalInterfaces.hpp>
+#include <bsplines_okvis/MatrixPseudoInverse.hpp>
+// #include <bsplines_okvis/assert_macros.hpp>
 
-// #include <okvis/ceres/HomogeneousPointParameterBlock.hpp>
+// #include <bsplines_okvis/ceres/HomogeneousPointParameterBlock.hpp>
 // #include <swift_vio/ceres/InverseDepthPointBlock.hpp>
 #include <ceres/loss_function.h>
 
 //#define USE_NEW_LINEARIZATION_POINT
 
-/// \brief okvis Main namespace of this package.
-namespace okvis {
+namespace bsplines {
+namespace ceres {
 
 inline void conservativeResize(Eigen::MatrixXd& matrixXd, int rows, int cols) {
   Eigen::MatrixXd tmp(rows, cols);
@@ -83,14 +83,14 @@ MarginalizationInfo::MarginalizationInfo() {
 
 // Add some residuals to this marginalisation error. This means, they will get linearised.
 bool MarginalizationInfo::addResidualBlock(
-    std::shared_ptr<rao::ErrorInterface> errorInterfacePtr,
-    const std::vector<ParameterBlockSpec> &parameters,
-    std::shared_ptr<::ceres::LossFunction> lossFunction) {
+    std::shared_ptr<::ceres::CostFunction> errorInterfacePtr,
+    const std::vector<ParameterBlockMeta> &parameters,
+    ::ceres::LossFunction* lossFunction) {
   errorComputationValid_ = false;  // flag that the error computation is invalid
 
   // insert into parameter block ordering book-keeping
   for (size_t i = 0; i < parameters.size(); ++i) {
-    const ParameterBlockSpec &parameterBlockSpec = parameters[i];
+    const ParameterBlockMeta &parameterBlockSpec = parameters[i];
 
     // does it already exist as a parameter block connected?
     ParameterBlockInfo info;
@@ -99,7 +99,7 @@ bool MarginalizationInfo::addResidualBlock(
     if (it == parameterBlockId2parameterBlockInfoIdx_.end()) {  // not found. add it.
       // let's see, if it is actually a landmark, because then it will go into the sparse part
       // jhuai: we keep this variable to minimize code change since landmarks are not used in point-cloud-based sliding window smoother at all. 
-      bool isLandmark = false;
+      bool isLandmark = parameterBlockSpec.isLandmark;
 
       // resize equation system
       const size_t origSize = H_.cols();
@@ -197,7 +197,14 @@ bool MarginalizationInfo::addResidualBlock(
       if (!parameterBlockSpec.fixed) {
         size_t i = it->second;
         Eigen::VectorXd Delta_Chi_i(parameterBlockInfos_[i].minimalDimension);
-        parameterBlockInfos_[i].manifold.Minus(
+        const ::ceres::Manifold *manifold = parameterBlockInfos_[i].manifold;
+        std::shared_ptr<::ceres::Manifold> euclideanManifold;
+        if (!manifold) {
+          euclideanManifold.reset(new ::ceres::EuclideanManifold<::ceres::DYNAMIC>(
+              parameterBlockInfos_[i].dimension));
+          manifold = euclideanManifold.get();
+        }
+        manifold->Minus(
             parameterBlockSpec.blockPtr,
             parameterBlockInfos_[i].linearizationPoint.get(),
             Delta_Chi_i.data());
@@ -213,7 +220,7 @@ bool MarginalizationInfo::addResidualBlock(
   // base_t::set_num_residuals(H_.cols());
 
   double** parametersRaw = new double*[parameters.size()];
-  Eigen::VectorXd residualsEigen(errorInterfacePtr->residualDim());
+  Eigen::VectorXd residualsEigen(errorInterfacePtr->num_residuals());
   double* residualsRaw = residualsEigen.data();
 
   double** jacobiansRaw = new double*[parameters.size()];
@@ -236,19 +243,26 @@ bool MarginalizationInfo::addResidualBlock(
         parameterBlockInfos_[parameterBlockId2parameterBlockInfoIdx_[parameters[i]
             .blockId]].linearizationPoint.get();  // first estimate Jacobian!!
 
-    jacobiansEigen[i].resize(errorInterfacePtr->residualDim(),
+    jacobiansEigen[i].resize(errorInterfacePtr->num_residuals(),
                              parameters[i].ambientSize);
     jacobiansRaw[i] = jacobiansEigen[i].data();
-    jacobiansMinimalEigen[i].resize(errorInterfacePtr->residualDim(),
+    jacobiansMinimalEigen[i].resize(errorInterfacePtr->num_residuals(),
                                     parameters[i].tangentSize);
     jacobiansMinimalRaw[i] = jacobiansMinimalEigen[i].data();
   }
 
   // evaluate residual block
-  errorInterfacePtr->EvaluateWithMinimalJacobians(parametersRaw, residualsRaw,
-                                                  jacobiansRaw,
-                                                  jacobiansMinimalRaw);
-
+  errorInterfacePtr->Evaluate(parametersRaw, residualsRaw, jacobiansRaw);
+  for (size_t i = 0; i < parameters.size(); ++i) {
+    if (parameters[i].manifold) {
+      Eigen::Matrix<double, -1, -1, Eigen::RowMajor> Jplus(parameters[i].ambientSize,
+                            parameters[i].tangentSize);
+      parameters[i].manifold->PlusJacobian(parametersRaw[i], Jplus.data());
+      jacobiansMinimalEigen[i] = jacobiansEigen[i] * Jplus;
+    } else {
+      jacobiansMinimalEigen[i] = jacobiansEigen[i];
+    }
+  }
 
   // correct for loss function if applicable
   if (lossFunction) {
@@ -296,7 +310,7 @@ bool MarginalizationInfo::addResidualBlock(
 
   // add blocks to lhs and rhs
   for (size_t i = 0; i < parameters.size(); ++i) {
-    const ParameterBlockSpec &parameterBlockSpec = parameters[i];
+    const ParameterBlockMeta &parameterBlockSpec = parameters[i];
 
     const ParameterBlockInfo &parameterBlockInfo_i = parameterBlockInfos_.at(
         parameterBlockId2parameterBlockInfoIdx_[parameters[i].blockId]);
@@ -417,6 +431,14 @@ void MarginalizationInfo::getParameterBlockIds(
   }
 }
 
+void MarginalizationInfo::getParameterBlockPtrs(std::vector<double *> &parameterBlockPtrs) {
+  parameterBlockPtrs.clear();
+  parameterBlockPtrs.reserve(parameterBlockInfos_.size());
+  for (size_t i = 0; i < parameterBlockInfos_.size(); ++i) {
+    parameterBlockPtrs.push_back(parameterBlockInfos_[i].parameterBlockPtr);
+  }
+}
+
 // Marginalise out a set of parameter blocks.
 bool MarginalizationInfo::marginalizeOut(
     const std::vector<uint64_t>& parameterBlockIds,
@@ -424,14 +446,23 @@ bool MarginalizationInfo::marginalizeOut(
   if (parameterBlockIds.size() == 0) {
     return false;
   }
-
-  // copy so we can manipulate
-  std::vector<uint64_t> parameterBlockIdsCopy = parameterBlockIds;
   if (parameterBlockIds.size() != keepParameterBlocks.size()) {
     CHECK(keepParameterBlocks.size() == 0) <<
         "input vectors must either be of same size or omit optional parameter keepParameterBlocks: "<<
         parameterBlockIds.size()<<" vs "<<keepParameterBlocks.size();
   }
+  // copy so we can manipulate
+  std::vector<uint64_t> parameterBlockIdsCopy = parameterBlockIds;
+
+  // make sure no duplications...
+  std::sort(parameterBlockIdsCopy.begin(), parameterBlockIdsCopy.end());
+  for (size_t i = 1; i < parameterBlockIdsCopy.size(); ++i) {
+    if (parameterBlockIdsCopy[i] == parameterBlockIdsCopy[i - 1]) {
+      parameterBlockIdsCopy.erase(parameterBlockIdsCopy.begin() + i);
+      --i;
+    }
+  }
+
   std::map<uint64_t, bool> keepParameterBlocksCopy;
   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
     bool keep = false;
@@ -448,14 +479,6 @@ bool MarginalizationInfo::marginalizeOut(
   size_t marginalizationParametersLandmarks = 0;
   size_t marginalizationParametersDense = 0;
 
-  // make sure no duplications...
-  std::sort(parameterBlockIdsCopy.begin(), parameterBlockIdsCopy.end());
-  for (size_t i = 1; i < parameterBlockIdsCopy.size(); ++i) {
-    if (parameterBlockIdsCopy[i] == parameterBlockIdsCopy[i - 1]) {
-      parameterBlockIdsCopy.erase(parameterBlockIdsCopy.begin() + i);
-      --i;
-    }
-  }
   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
     std::map<uint64_t, size_t>::iterator it =
         parameterBlockId2parameterBlockInfoIdx_.find(parameterBlockIdsCopy[i]);
@@ -557,6 +580,7 @@ bool MarginalizationInfo::marginalizeOut(
 
 
     // invert the marginalization block
+	// Minimal dimension of the point parameter block.
     static const int sdim = 3; // HomogeneousPointParameterBlock::MinimalDimension;
     b0_.resize(b_a.rows());
     b0_ = b_a;
@@ -684,25 +708,6 @@ bool MarginalizationInfo::marginalizeOut(
     }
   }
 
-  // check if the removal is safe
-//   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
-//     Map::ResidualBlockCollection residuals = mapPtr_->residuals(
-//         parameterBlockIdsCopy[i]);
-//     if (residuals.size() != 0
-//         && keepParameterBlocksCopy.at(parameterBlockIdsCopy[i]) == false)
-//       mapPtr_->printParameterBlockInfo(parameterBlockIdsCopy[i]);
-//     CHECK(residuals.size()==0 || keepParameterBlocksCopy.at(parameterBlockIdsCopy[i]) == true) <<
-//         "trying to marginalize out a parameterBlock that is still connected to other error terms."
-//         <<" keep = "<<int(keepParameterBlocksCopy.at(parameterBlockIdsCopy[i]));
-//   }
-//   for (size_t i = 0; i < parameterBlockIdsCopy.size(); ++i) {
-//     if (keepParameterBlocksCopy.at(parameterBlockIdsCopy[i])) {
-// //      OKVIS_THROW(Exception,"unmarginalizeLandmark(parameterBlockIdsCopy[i]) not implemented.")
-//     } else {
-//       mapPtr_->removeParameterBlock(parameterBlockIdsCopy[i]);
-//     }
-//   }
-
   check();
   return true;
 }
@@ -759,7 +764,14 @@ bool MarginalizationInfo::computeDeltaChi(double const* const * parameters,
     // stack Delta_Chi vector
     if (!parameterBlockInfos_[i].fixed) {
       Eigen::VectorXd Delta_Chi_i(parameterBlockInfos_[i].minimalDimension);
-      parameterBlockInfos_[i].manifold->Minus(parameters[i],
+      const ::ceres::Manifold *manifold = parameterBlockInfos_[i].manifold;
+      std::shared_ptr<::ceres::Manifold> euclideanManifold;
+      if (!manifold) {
+        euclideanManifold.reset(new ::ceres::EuclideanManifold<::ceres::DYNAMIC>(
+            parameterBlockInfos_[i].dimension));
+        manifold = euclideanManifold.get();
+      }
+      manifold->Minus(parameters[i],
           parameterBlockInfos_[i].linearizationPoint.get(), 
           Delta_Chi_i.data());
       DeltaChi.segment(parameterBlockInfos_[i].orderingIdx,
@@ -806,14 +818,17 @@ void MarginalizationInfo::computeJacobians(double** jacobians, double** jacobian
         Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> Jmin_i =
             J_.block(0, parameterBlockInfos_[i].orderingIdx, e0_.rows(),
                      parameterBlockInfos_[i].minimalDimension);
+        if (parameterBlockInfos_[i].manifold) {
+          Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> J_lift(
+              parameterBlockInfos_[i].minimalDimension,
+              parameterBlockInfos_[i].dimension);
+          parameterBlockInfos_[i].manifold->MinusJacobian(
+              parameterBlockInfos_[i].linearizationPoint.get(), J_lift.data());
 
-        Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> J_lift(
-            parameterBlockInfos_[i].minimalDimension,
-            parameterBlockInfos_[i].dimension);
-        parameterBlockInfos_[i].manifold->MinusJacobian(
-            parameterBlockInfos_[i].linearizationPoint.get(), J_lift.data());
-
-        J_i = Jmin_i * J_lift;
+          J_i = Jmin_i * J_lift;
+        } else {
+          J_i = Jmin_i;
+        }
       }
     }
   }
@@ -844,4 +859,5 @@ MarginalizationError::MarginalizationError(std::shared_ptr<const Marginalization
       "trying to opmimize, but updateErrorComputation() was not called after adding residual blocks/marginalizing";
 }
 
-}  // namespace okvis
+}  // namespace ceres
+}  // namespace bsplines

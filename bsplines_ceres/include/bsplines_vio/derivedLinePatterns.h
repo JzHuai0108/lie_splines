@@ -1,9 +1,9 @@
-#ifndef DERIVED_LINE_PATTERNS_H
-#define DERIVED_LINE_PATTERNS_H
+#ifndef BSPLINES_VIO_DERIVED_LINE_PATTERNS_H
+#define BSPLINES_VIO_DERIVED_LINE_PATTERNS_H
 
 
-#include "vio/CsvReader.h"
-#include "vio/utils.h"
+#include "bsplines_vio/CsvReader.h"
+#include "bsplines_vio/utils.h"
 
 #include <iomanip>
 #include <vector>
@@ -429,4 +429,4 @@ void saveCsv(
 }
 }  // namespace vio
 
-#endif  // DERIVED_LINE_PATTERNS_H
+#endif  // BSPLINES_VIO_DERIVED_LINE_PATTERNS_H

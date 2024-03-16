@@ -1,9 +1,9 @@
-#ifndef VIMAP_CONTAINER_H
-#define VIMAP_CONTAINER_H
+#ifndef BSPLINES_VIO_VIMAP_CONTAINER_H
+#define BSPLINES_VIO_VIMAP_CONTAINER_H
 
 #include <Eigen/Core>
 #include <Eigen/StdVector>
-#include "vio/derivedLinePatterns.h"
+#include "bsplines_vio/derivedLinePatterns.h"
 
 namespace vio {
 struct CornersInImage {
@@ -140,4 +140,4 @@ class VimapContainer {
 };
 
 }  // namespace vio
-#endif  // VIMAP_CONTAINER_H
+#endif  // BSPLINES_VIO_VIMAP_CONTAINER_H

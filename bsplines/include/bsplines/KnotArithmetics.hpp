@@ -175,6 +175,9 @@ class DeltaFreeKnotGenerator
 public:
   typedef typename TimePolicy_::time_t time_t;
   typedef typename TimePolicy_::duration_t duration_t;
+
+  inline DeltaFreeKnotGenerator() {}
+
   inline DeltaFreeKnotGenerator(int splineOrder, time_t start,
                                 time_t beyondThisTime, duration_t delta,
                                 bool splineIsAlreadyInitialized = false)
@@ -195,11 +198,20 @@ public:
    * $[t_0, t_1), \cdots, [t_{n-1}, t_n)$ are n valid time segments.
    */
   inline DeltaFreeKnotGenerator(
-      int splineOrder, const typename std::vector<time_t> &startToEndValidKnots)
-      : _splineOrder(splineOrder) {
-    duration_t validTimeInterval =
-        startToEndValidKnots.back() - startToEndValidKnots.front();
-    _delta = validTimeInterval / (startToEndValidKnots.size() - 1u);
+      int splineOrder, const typename std::vector<time_t> &startToEndValidKnots) {
+    duration_t validTimeInterval = startToEndValidKnots.back() - startToEndValidKnots.front();
+    duration_t delta = validTimeInterval / (startToEndValidKnots.size() - 1u);
+    init(splineOrder, startToEndValidKnots, delta);
+  }
+
+  inline DeltaFreeKnotGenerator(
+      int splineOrder, const typename std::vector<time_t> &startToEndValidKnots, duration_t delta) {
+    init(splineOrder, startToEndValidKnots, delta);
+  }
+
+  inline void init(int splineOrder, const typename std::vector<time_t> &startToEndValidKnots, duration_t delta) {
+    _splineOrder = splineOrder;
+    _delta = delta;
     _lastKnot = TimePolicy_::addScaledDuration(
         startToEndValidKnots.front(), _delta,
         -(knot_arithmetics::getNumRequiredPreambleKnots(splineOrder) + 1));
@@ -218,10 +230,28 @@ public:
   }
 
   /**
+   * @brief init
+   * @param splineOrder
+   * @param startToEndKnots all knots including padding knots
+   */
+  inline void initWithAllKnots(int splineOrder, const typename std::vector<time_t> &startToEndKnots) {
+    _splineOrder = splineOrder;
+    time_t start = startToEndKnots.at(knot_arithmetics::getNumRequiredPreambleKnots(splineOrder));
+    time_t beyondThisTime = *(startToEndKnots.end() - splineOrder);
+    int numValidSegments = knot_arithmetics::getNumValidTimeSegments(startToEndKnots.size(), splineOrder);
+    _delta = (beyondThisTime - start) / numValidSegments;
+    _lastKnot = TimePolicy_::addScaledDuration(startToEndKnots.front(), _delta, -1);
+    _predefinedKnots.insert(_predefinedKnots.end(),
+                            startToEndKnots.begin(),
+                            startToEndKnots.end());
+    _beyondThisTime = _predefinedKnots.back();
+  }
+
+  /**
    * @brief DeltaFreeKnotGenerator
    * @param splineOrder
-   * @param start
-   * @param beyondThisTime
+   * @param start the start of the valid time segments
+   * @param beyondThisTime the end of the valid time segments.
    * @param numValidSegments
    * @param knotstddev: disturb internal knots of valid time segments with a Gaussian noise of std dev.
    */

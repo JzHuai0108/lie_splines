@@ -17,7 +17,7 @@
 #include <ceres/sized_cost_function.h>
 #include <Eigen/Geometry>
 #include <cstdlib>
-
+namespace bsplines {
 namespace ceres {
 class SO3RelMotion : public ::ceres::SizedCostFunction<3, 4, 4> {
 public:
@@ -39,5 +39,5 @@ private:
 };
 
 } // namespace ceres
-
+} // namespace bsplines
 #endif /* SO3_REL_MOTION_HPP */

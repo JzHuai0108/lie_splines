@@ -5,6 +5,7 @@ find_package(catkin_simple REQUIRED)
 
 catkin_simple(ALL_DEPS_REQUIRED)
 
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
   # deprecated-register warnings are cause by old Eigen versions
@@ -15,7 +16,7 @@ endif()
 if(CMAKE_VERSION VERSION_LESS "3.1")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
 else()
-  set(CMAKE_CXX_STANDARD 11)
+  set(CMAKE_CXX_STANDARD 17)
 endif()
 
 cs_add_library(${PROJECT_NAME} 
@@ -24,8 +25,12 @@ cs_add_library(${PROJECT_NAME}
 )
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../sparse_block_matrix/cmake")
+
+find_package(Eigen3 REQUIRED)
 find_package(SUITESPARSE REQUIRED)
-target_link_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS})
+
+target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS}
+                        ${EIGEN3_INCLUDE_DIR})
 target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES})
 
 if(CATKIN_ENABLE_TESTING)

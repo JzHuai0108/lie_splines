@@ -1,5 +1,5 @@
-#ifndef REMOVEFROMVECTOR_HPP
-#define REMOVEFROMVECTOR_HPP
+#ifndef BSPLINES_VIO_REMOVE_FROM_VECTOR_HPP
+#define BSPLINES_VIO_REMOVE_FROM_VECTOR_HPP
 
 #include <Eigen/Core>
 
@@ -49,4 +49,4 @@ namespace vio {
       elements->resize(keepIter - elements->begin());
     }
 } // namespace vio
-#endif // REMOVEFROMVECTOR_HPP
+#endif // BSPLINES_VIO_REMOVE_FROM_VECTOR_HPP

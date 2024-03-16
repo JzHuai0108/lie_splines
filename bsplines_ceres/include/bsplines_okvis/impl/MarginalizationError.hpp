@@ -37,8 +37,8 @@
  */
 
 #include <glog/logging.h>
-/// \brief okvis Main namespace of this package.
-namespace okvis {
+namespace bsplines {
+namespace ceres {
 
 // Split for Schur complement op.
 template<typename Derived_A, typename Derived_U, typename Derived_W,
@@ -166,4 +166,5 @@ void MarginalizationInfo::splitVector(
   }
 }
 
-}  // namespace okvis
+}  // namespace ceres
+}  // namespace bsplines

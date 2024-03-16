@@ -4,7 +4,11 @@
 #include <bsplines/SO3BSpline.hpp>
 #include <ceres/dynamic_cost_function.h>
 
+namespace bsplines {
 namespace ceres {
+/**
+ * @brief a measurement on a rotated angular velocity, with time delay.
+ */
 template <int ISplineOrder = Eigen::Dynamic,
           typename TTimePolicy = bsplines::NsecTimePolicy>
 class RotatedVec3Prior : public ::ceres::DynamicCostFunction {
@@ -23,11 +27,10 @@ public:
       : measurementTime_(measurementTime), meas_(meas),
         spline_(spline) {}
 
-  void setControlVertexRange(
-      typename spline_t::SegmentConstIterator firstVertexIter,
-      typename spline_t::SegmentConstIterator lastVertexIter) {
-    firstVertexIt_ = firstVertexIter;
-    sensorParameterIndex_ = std::distance(firstVertexIter, lastVertexIter) + 1;
+  void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+        typename spline_t::SegmentConstIterator> &rangeT) {
+    firstVertexIt_ = rangeT.first;
+    sensorParameterIndex_ = std::distance(rangeT.first, rangeT.second);
   }
 
   bool Evaluate(double const *const *parameters, double *residuals,
@@ -123,6 +126,6 @@ private:
 };
 
 } // namespace ceres    
-
+} // namespace bsplines
 
 #endif

@@ -4,16 +4,19 @@ find_package(catkin_simple REQUIRED)
 catkin_simple(ALL_DEPS_REQUIRED)
 
 # enable warnings
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wno-deprecated-register") # deprecated-register warnings are cause by old Eigen versions
 
 # enable C++11 support
 if(CMAKE_VERSION VERSION_LESS "3.1")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
 else()
-  set(CMAKE_CXX_STANDARD 11)
+  set(CMAKE_CXX_STANDARD 17)
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+find_package(Eigen3 REQUIRED)
 find_package(SUITESPARSE REQUIRED)
 
 cs_add_library(${PROJECT_NAME} 
@@ -22,7 +25,7 @@ cs_add_library(${PROJECT_NAME}
   src/marginal_covariance_cholesky.cpp
 )
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_INCLUDE_DIRS})
+target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR})
 target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES})
 
 if(CATKIN_ENABLE_TESTING)

@@ -17,7 +17,7 @@ typedef bsplines::EuclideanBSpline<4, 3, bsplines::NsecTimePolicy>::TYPE
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
 using TimedRnPriorT =
-    ceres::TimedRnPrior<TestSpline::SplineOrder, TestSpline::TimePolicy,
+    bsplines::ceres::TimedRnPrior<TestSpline::SplineOrder, TestSpline::TimePolicy,
                             TestSpline::scalar_t>;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
@@ -43,20 +43,13 @@ void addMeasurement(ceres::Problem &problem, TestSpline &spline,
 
   auto rese = spline.clampTime(measurementTime + buffer);
   spline_time_t endTime = rese.first;
-
-  TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexIt(
-      spline.getFirstRelevantSegmentByLast(ti));
-  ti = spline.getSegmentIterator(endTime);
-  pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
-
   std::vector<double *> vec;
-  auto end = ti;
-  ++end;
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeR =
+      spline.getRelevantControlVertexPointers(beginTime, endTime, vec);
+  pp->setControlVertexRange(rangeR);
+
   int totalVertices = 0;
-  for (auto it = firstRelevantControlVertexIt; it != end;
-       ++it, ++totalVertices) {
-    vec.emplace_back(it->getControlVertex().data());
+  for (auto it = rangeR.first; it != rangeR.second; ++it, ++totalVertices) {
     pp->AddParameterBlock(3);
   }
   vec.emplace_back(&sensorDelayEst);
@@ -91,21 +84,15 @@ void addMeasurementAD(ceres::Problem &problem, TestSpline &spline,
   auto rese = spline.clampTime(measurementTime + buffer);
   spline_time_t endTime = rese.first;
 
-  TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexIt(
-      spline.getFirstRelevantSegmentByLast(ti));
-  ti = spline.getSegmentIterator(endTime);
-  pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
   ceres::DynamicAutoDiffCostFunction<TimedRnPriorT>* cost_function =
       new ceres::DynamicAutoDiffCostFunction<TimedRnPriorT>(pp);
 
   std::vector<double *> vec;
-  auto end = ti;
-  ++end;
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeT = 
+      spline.getRelevantControlVertexPointers(beginTime, endTime, vec);
+  pp->setControlVertexRange(rangeT);
   int totalVertices = 0;
-  for (auto it = firstRelevantControlVertexIt; it != end;
-       ++it, ++totalVertices) {
-    vec.emplace_back(it->getControlVertex().data());
+  for (auto it = rangeT.first; it != rangeT.second; ++it, ++totalVertices) {
     cost_function->AddParameterBlock(3);
   }
   vec.emplace_back(&sensorDelayEst);
@@ -161,7 +148,7 @@ TEST(RelMotionTestSuite, SO3Evaluate) {
   Eigen::Quaterniond q_WA = Eigen::Quaterniond::UnitRandom();
   Eigen::Quaterniond q_WB = Eigen::Quaterniond::UnitRandom();
   Eigen::Quaterniond q_AB_meas = Eigen::Quaterniond::UnitRandom();
-  ceres::SO3RelMotion relMotion(q_AB_meas);
+  bsplines::ceres::SO3RelMotion relMotion(q_AB_meas);
 
   double const *const parameters[] = {q_WA.coeffs().data(), q_WB.coeffs().data()};
   Eigen::Matrix<double, 3, 4, Eigen::RowMajor> JA, JB;
@@ -250,8 +237,8 @@ void testTimeOffsetCalibration(bool autodiff) {
 
   ceres::Problem problem;
 
-  for (auto iter = rbspline.getAbsoluteBegin();
-       iter != rbspline.getAbsoluteEnd(); iter++) {
+  for (auto iter = rbspline.getControlVertexBegin();
+       iter != rbspline.getControlVertexEnd(); iter++) {
     problem.AddParameterBlock(iter->getControlVertex().data(), 3);
     problem.SetParameterBlockConstant(iter->getControlVertex().data());
   }

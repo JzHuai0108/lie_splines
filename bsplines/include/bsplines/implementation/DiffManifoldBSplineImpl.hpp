@@ -49,25 +49,47 @@ inline const typename _CLASS::segment_map_t &_CLASS::getSegmentMap() const {
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentConstIterator
+inline typename _CLASS::SegmentConstIterator
 _CLASS::getAbsoluteBegin() const {
   return _segments->begin();
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentIterator _CLASS::getAbsoluteBegin() {
+inline typename _CLASS::SegmentIterator _CLASS::getAbsoluteBegin() {
   return _segments->begin();
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentConstIterator
+inline typename _CLASS::SegmentConstIterator
 _CLASS::getAbsoluteEnd() const {
   return _segments->end();
 }
 
 _TEMPLATE
-inline const typename _CLASS::SegmentIterator _CLASS::getAbsoluteEnd() {
+inline typename _CLASS::SegmentIterator _CLASS::getAbsoluteEnd() {
   return _segments->end();
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentConstIterator
+_CLASS::getControlVertexBegin() const {
+  return _segments->begin();
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentIterator _CLASS::getControlVertexBegin() {
+  return _segments->begin();
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentConstIterator
+_CLASS::getControlVertexEnd() const {
+  return _end;
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentIterator _CLASS::getControlVertexEnd() {
+  return _end;
 }
 
 _TEMPLATE
@@ -211,8 +233,8 @@ void _CLASS::print() {
 _TEMPLATE
 std::vector<typename _CLASS::scalar_t *> _CLASS::getControlVertexPointers() {
   std::vector<scalar_t *> vertexPointers;
-  vertexPointers.reserve(_segments->size());
-  for (SegmentMapIterator it = _segments->begin(); it != _segments->end(); ++it) {
+  vertexPointers.reserve(_segments->size() - getSplineOrder());
+  for (SegmentMapIterator it = _segments->begin(); it != _end; ++it) {
     vertexPointers.push_back(it->second.getControlVertex().data());
   }
   return vertexPointers;
@@ -417,13 +439,15 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
   assertEvaluable();
   SM_ASSERT_TRUE(Exception, knotGenerator.supportsAppending(),
                  "The knot generator needs to support appending!");
-
+  // jhuai: The following uses the important property of the STL map container that
+  // the existing pointers are not invalidated with insertion or erasing except erasing the pointed element.
+  // see https://stackoverflow.com/questions/4343220/does-insertion-to-stl-map-invalidate-other-existing-iterator
   SegmentIterator it = getAbsoluteEnd(), absBegin = getAbsoluteBegin();
   SegmentIterator currentValidEnd = _end;
   internal::moveIterator(it, absBegin, -(getSplineOrder()));
   SM_ASSERT_TRUE(Exception, currentValidEnd == it,
                  "Append may only be called on a tail slice.");
-
+  int prevValidSegments = getNumValidTimeSegments();
   int j;
   for (j = 0;; j++) {
     if (numSegments >= 0) {
@@ -445,7 +469,8 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
   }
 
   if (_end != currentValidEnd) {
-    SegmentIterator formerLast = internal::getMovedIterator(_end, absBegin, -1);
+    int oldBasisMatrices = std::min(prevValidSegments, getSplineOrder() - 1);
+    SegmentIterator formerLast = internal::getMovedIterator(_end, absBegin, -oldBasisMatrices);
 
     _end = currentValidEnd;
 
@@ -457,6 +482,72 @@ _CLASS::appendSegments(KnotGenerator<time_t> &knotGenerator, int numSegments,
     }
   }
   return getMaxTime();
+}
+
+_TEMPLATE
+std::pair<typename _CLASS::SegmentIterator, int>
+_CLASS::appendSegments(const std::vector<time_t> &orderedValidKnots, const duration_t paddingDelta, const point_t *value) {
+  assertEvaluable();
+  SegmentIterator it = getAbsoluteEnd(), absBegin = getAbsoluteBegin();
+  SegmentIterator currentValidEnd = _end;
+  internal::moveIterator(it, absBegin, -(getSplineOrder()));
+  SM_ASSERT_TRUE(Exception, currentValidEnd == it,
+                 "Append may only be called on a tail slice.");
+  time_t prevMaxTime = _end.getKnot();
+  int prevValidSegments = getNumValidTimeSegments();
+  // 1. remove the last O-1 padding knots where O is the spline order.
+  for (int j = 1; j < getSplineOrder(); ++j) {
+    SegmentIterator last = std::prev(_segments->end());
+    _segments->erase(last);
+  }
+  SM_ASSERT_TRUE(Exception, std::prev(_segments->end()) == it, "Inconsistent segments!");
+  // 2. add new knots
+  time_t lastValidKnot = prevMaxTime;
+  time_t startKnot(0);
+  int count = 0;
+  SegmentIterator firstNewKnotIt;
+  for (const time_t &newKnot : orderedValidKnots) {
+    if (newKnot <= prevMaxTime)
+      continue;
+    addKnot(newKnot);
+    if (startKnot == time_t(0)) {
+      startKnot = newKnot;
+    }
+    lastValidKnot = newKnot;
+    if (value != NULL) {  // jhuai: note the first not assigned control vertex is at the _end.
+      it->setControlVertex(*value);
+    }
+    it++;
+    ++count;
+  }
+  currentValidEnd = it;
+  // 3. add padding uniform knots
+  time_t extraKnot = lastValidKnot;
+  for (int j = 1; j < getSplineOrder(); ++j) {
+    extraKnot += paddingDelta;
+    addKnot(extraKnot);
+  }
+  // 4. update the affected basis matrices
+  int oldBasisMatrices = std::min(prevValidSegments, getSplineOrder() - 1);
+  SegmentIterator prevValidEnd = _segments->find(prevMaxTime);
+  SegmentIterator formerLast = internal::getMovedIterator(prevValidEnd, absBegin, -oldBasisMatrices);
+  _end = currentValidEnd;
+  // SegmentIterator checkEnd;
+  // internal::moveIterator(checkEnd = _segments->end(),
+  //                        SegmentIterator(_segments->begin()),
+  //                        -getSplineOrder());
+  // SM_ASSERT_TRUE(Exception, checkEnd == _end, "Inconsistent segments!");
+
+  initializeBasisMatrices(
+      internal::getMovedIterator(formerLast, absBegin,
+                                  -(getSplineOrder() - 1)),
+      formerLast);
+  if (startKnot != time_t(0)) {
+    firstNewKnotIt = _segments->find(startKnot);
+  } else {
+    firstNewKnotIt = ++prevValidEnd;
+  }
+  return {firstNewKnotIt, count};
 }
 
 _TEMPLATE
@@ -476,6 +567,29 @@ _CLASS::appendSegmentsUniformly(unsigned int numSegments, const point_t *value,
       computeDuration(beforeAbsEndKnot, atEndKnot), true);
   knotGenerator.jumpOverNextKnots(2);
   return getDerived().appendSegments(knotGenerator, numSegments, value);
+}
+
+_TEMPLATE
+int _CLASS::popSegments(const time_t validStart) {
+  if (validStart >= getMaxTime()) {
+    std::cout << "Destructing the B spline with max valid time " << getMaxTime()
+              << ", required min valid time " << validStart << std::endl;
+    int validSegments = getNumValidTimeSegments();
+    _segments->clear();
+    _state = internal::state::CONSTRUCTING;
+    return validSegments;
+  }
+  if (validStart < getMinTime())
+    return 0;
+  SegmentConstIterator ti = getSegmentIterator(validStart);
+  SegmentConstIterator firstRelevantControlVertexIt(getFirstRelevantSegmentByLast(ti));
+  int removed = 0;
+  while (_segments->begin() != firstRelevantControlVertexIt) {
+    _segments->erase(_segments->begin());
+    ++removed;
+  }
+  initIterators();
+  return removed;
 }
 
 _TEMPLATE
@@ -894,6 +1008,113 @@ _CLASS::getFirstRelevantSegmentByLast(const SegmentIterator &first) {
 }
 
 _TEMPLATE
+inline typename _CLASS::SegmentConstIterator
+_CLASS::getFirstRelevantSegment(const time_t &time) const {
+  return internal::getMovedIterator(getSegmentIterator(time), getAbsoluteBegin(),
+                                    -(getSplineOrder() - 1));
+}
+
+_TEMPLATE
+inline typename _CLASS::SegmentIterator
+_CLASS::getFirstRelevantSegment(const time_t &time) {
+  return internal::getMovedIterator(getSegmentIterator(time), getAbsoluteBegin(),
+                                    -(getSplineOrder() - 1));
+}
+
+_TEMPLATE
+inline std::pair<typename _CLASS::SegmentIterator, typename _CLASS::SegmentIterator>
+_CLASS::getRelevantControlVertexRange(const time_t &begin_time, const time_t &end_time) {
+  SegmentIterator begin = getSegmentIterator(begin_time);
+  SegmentIterator last = getSegmentIterator(end_time);
+  ++last;
+  return std::make_pair(getFirstRelevantSegmentByLast(begin), last);
+}
+
+_TEMPLATE
+inline std::pair<typename _CLASS::SegmentIterator, typename _CLASS::SegmentIterator>
+_CLASS::getRelevantControlVertexRange(const time_t &time) {
+  SegmentIterator begin = getSegmentIterator(time);
+  SegmentIterator last = begin;
+  ++last;
+  return std::make_pair(getFirstRelevantSegmentByLast(begin), last);
+}
+
+_TEMPLATE
+inline std::pair<typename _CLASS::SegmentConstIterator, typename _CLASS::SegmentConstIterator>
+_CLASS::getRelevantControlVertexPointers(const time_t &begin_time,
+                                         const time_t &end_time,
+                                         std::vector<scalar_t *> &vertexPointers) {
+  SegmentIterator begin = getSegmentIterator(begin_time);
+  SegmentIterator last = getSegmentIterator(end_time);
+  ++last;
+  SegmentIterator first = getFirstRelevantSegmentByLast(begin);
+  int d = std::distance(first, last);
+  vertexPointers.reserve(vertexPointers.size() + d);
+  for (SegmentIterator it = first; it != last; it++) {
+    vertexPointers.push_back(it->getControlData());
+  }
+  return std::make_pair(first, last);
+}
+
+_TEMPLATE
+inline std::pair<typename _CLASS::SegmentConstIterator, typename _CLASS::SegmentConstIterator>
+_CLASS::getRelevantControlVertexPointers(const time_t &time,
+                                         std::vector<scalar_t *> &vertexPointers) {
+  SegmentIterator begin = getSegmentIterator(time);
+  SegmentIterator last = begin;
+  ++last;
+  SegmentIterator first = getFirstRelevantSegmentByLast(begin);
+  int d = std::distance(first, last);
+  vertexPointers.reserve(vertexPointers.size() + d);
+  for (SegmentIterator it = first; it != last; it++) {
+    vertexPointers.push_back(it->getControlVertex().data());
+  }
+  return std::make_pair(first, last);
+}
+
+_TEMPLATE
+inline int _CLASS::getRelevantControlVertexPointers(
+    const std::pair<SegmentIterator, SegmentIterator> range,
+    std::vector<scalar_t *> &vertexPointers) {
+  int d = std::distance(range.first, range.second);
+  vertexPointers.reserve(vertexPointers.size() + d);
+  for (SegmentIterator it = range.first; it != range.second; it++) {
+    vertexPointers.push_back(it->getControlVertex().data());
+  }
+  return d;
+}
+
+_TEMPLATE
+inline int _CLASS::getRelevantControlVertexPointers(
+    const std::pair<SegmentIterator, SegmentIterator> range1,
+    const std::pair<SegmentIterator, SegmentIterator> range2,
+    std::vector<scalar_t *> &controlVertices) {
+  int gap = std::distance(range1.second, range2.first);
+  int secondBlockArrayStartId = -1;
+  controlVertices.reserve(controlVertices.size() +
+                          std::distance(range1.first, range1.second) +
+                          std::distance(range2.first, range2.second));
+  if (gap < 0) {  // overlap
+    secondBlockArrayStartId = std::distance(range1.first, range2.first);
+    SegmentIterator end = range2.second;
+    for (SegmentIterator it = range1.first; it != end; ++it) {
+      controlVertices.push_back(it->getControlVertex().data());
+    }
+  } else { // no overlap
+    secondBlockArrayStartId = std::distance(range1.first, range1.second);
+    SegmentIterator end = range1.second;
+    for (SegmentIterator it = range1.first; it != end; ++it) {
+      controlVertices.push_back(it->getControlVertex().data());
+    }
+    end = range2.second;
+    for (SegmentIterator it = range2.first; it != end; ++it) {
+      controlVertices.push_back(it->getControlVertex().data());
+    }
+  }
+  return secondBlockArrayStartId;
+}
+
+_TEMPLATE
 inline void _CLASS::setLocalCoefficientVector(
     const time_t &t, const Eigen::VectorXd &coefficients, int pointSize) {
   SegmentIterator it = getSegmentIterator(t);
@@ -999,6 +1220,9 @@ _CLASS::Evaluator<IMaximalDerivativeOrder>::Evaluator(const spline_t &spline,
       _lastUsedBlock(parameters ? std::distance(firstUsedSegment, _ti) : -1),
       _numVertexInParameters(numVertices) {
   if (parameters) {
+    // TODO(jhuai): when the query time is outside the valid range supported by parameters, 
+    // this constructor may fall into an infinite loop. This can be solved by using 
+    // a time buffer to get more parameters from the spline.
     std::stringstream ss;
     ss << "First used parameter block has index " << _firstUsedBlock << " in parameters!";
     SM_ASSERT_GE(Exception, _firstUsedBlock, 0, ss.str());

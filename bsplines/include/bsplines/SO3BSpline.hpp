@@ -361,6 +361,10 @@ template <typename ScalarJet, int IMaximalDerivativeOrder>
               typename parent_t::SegmentConstIterator firstUsedSegment =
                   typename parent_t::SegmentConstIterator(),
               int numVertices = 0);
+    
+    /**
+     * eval() is implemented in parent::EvaluatorJet.
+     */
 
     /**
      * @brief evaluate angular velocity in the local frame.

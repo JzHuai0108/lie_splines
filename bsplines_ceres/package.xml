@@ -10,8 +10,6 @@
   <buildtool_depend>catkin_simple</buildtool_depend>
 
   <build_depend>bsplines</build_depend>
-  <build_depend>ceres_catkin</build_depend>
-  <!-- <build_depend>eigen_catkin</build_depend> -->
   <build_depend>sm_common</build_depend>
   <build_depend>sm_kinematics</build_depend>
   <build_depend>sm_timing</build_depend>

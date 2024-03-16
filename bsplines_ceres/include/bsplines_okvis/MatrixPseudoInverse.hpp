@@ -4,15 +4,15 @@
  * @author  Jianzhu Huai
  */
 
-#ifndef OKVIS_MATRIX_PSEUDO_INVERSE_HPP
-#define OKVIS_MATRIX_PSEUDO_INVERSE_HPP
+#ifndef BSPLINES_CERES_MATRIX_PSEUDO_INVERSE_HPP
+#define BSPLINES_CERES_MATRIX_PSEUDO_INVERSE_HPP
 
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
 
-// #include <okvis/assert_macros.hpp>
-
-namespace okvis {
+// #include <bsplines_okvis/assert_macros.hpp>
+namespace bsplines {
+namespace ceres {
 
 /**
  * \brief Compute the square root of a matrix using the LDLt decomposition for
@@ -373,5 +373,6 @@ void MatrixPseudoInverse::blockPinverseSqrt(
   }
 }
 
-} // namespace okvis
-#endif // INCLUDE_OKVIS_MATRIX_PSEUDO_INVERSE_HPP
+} // namespace ceres
+} // namespace bsplines
+#endif // INCLUDE_BSPLINES_CERES_MATRIX_PSEUDO_INVERSE_HPP

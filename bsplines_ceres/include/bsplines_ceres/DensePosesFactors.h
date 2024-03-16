@@ -20,7 +20,8 @@
 #include <Eigen/Geometry>
 #include <cstdlib>
 
-namespace bsplines{
+namespace bsplines {
+namespace ceres {
 
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
@@ -41,10 +42,10 @@ public:
       : measurementTime_(measurementTime), measured_pW_(measured_pW),
         splinet_(splinet) {}
 
-  void setControlVertexRange(
-      typename spline_t::SegmentConstIterator firstVertexIterEu) {
-      firstVertexItEu_ = firstVertexIterEu;
-      numPositionControlVertices_ = splinet_.getSplineOrder();
+  void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+        typename spline_t::SegmentConstIterator> &rangeT) {
+      firstVertexItEu_ = rangeT.first;
+      numPositionControlVertices_ = std::distance(rangeT.first, rangeT.second);
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
@@ -105,7 +106,7 @@ private:
 
 /**
  * @brief The RotationPriorFactor class uses the right invariant error (\f$ \exp(\epsilon) \hat{R}_{WB} = R_{WB} \f$)
- *  and the RotationManifold which simplifies the liftJacobian.
+ *  and the RotationManifoldSimplified which simplifies the liftJacobian.
 */
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
@@ -115,28 +116,28 @@ public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
   typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy>
-      spline_r;
+      SplineSO3;
   typedef typename TTimePolicy::time_t time_t;
 
   virtual ~RotationPriorFactor() {}
   // TODO(jhuai): the weight is missing.
   RotationPriorFactor(time_t measurementTime,
                 const Eigen::Quaternion<TScalar> &measured_qW,
-                const spline_r &spliner)
+                const SplineSO3 &spliner)
       : measurementTime_(measurementTime), measured_qW_(measured_qW),
         spliner_(spliner) {}
 
-  void setControlVertexRange(
-      typename spline_r::SegmentConstIterator firstVertexIterSO3) {
-      firstVertexItSO3_ = firstVertexIterSO3;
-      numRotationControlPoints_ = ISplineOrder;
+  void setControlVertexRange(const std::pair<typename SplineSO3::SegmentConstIterator,
+        typename SplineSO3::SegmentConstIterator> &rangeR) {
+      firstVertexItSO3_ = rangeR.first;
+      numRotationControlPoints_ = std::distance(rangeR.first, rangeR.second);
   }
 
   bool Evaluate(TScalar const *const *parameters, TScalar *residuals,
                 TScalar **jacobians) const final {
     auto evaluatorR = spliner_.template getEvaluatorAt<1>(
         measurementTime_, parameters,firstVertexItSO3_, numRotationControlPoints_);
-    typename spline_r::point_t q = evaluatorR.evalGeneric();
+    typename SplineSO3::point_t q = evaluatorR.evalGeneric();
     Eigen::Quaterniond qW(q);
 
     Eigen::AngleAxisd aa(qW.conjugate() * measured_qW_);
@@ -188,9 +189,9 @@ public:
 private:
   time_t measurementTime_;
   Eigen::Quaternion<TScalar> measured_qW_;
-  const spline_r &spliner_;
+  const SplineSO3 &spliner_;
 
-  typename spline_r::SegmentConstIterator
+  typename SplineSO3::SegmentConstIterator
       firstVertexItSO3_;
   size_t numRotationControlPoints_;
 };
@@ -206,24 +207,25 @@ public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
   typedef bsplines::EuclideanBSpline<ISplineOrder, 6, TTimePolicy, TScalar>
-      spline_b;
+      SplineBias;
   typedef typename TTimePolicy::time_t time_t;
 
   virtual ~RelativeMotionFactor() {}
   // TODO(jhuai): the weight is missing.
   RelativeMotionFactor(time_t measurementTimeCur,time_t measurementTimeNext,
                        const Eigen::Matrix<TScalar, 6, 1> &measured_bias,
-                       const spline_b &splineb)
+                       const SplineBias &splineb)
       : measurementTimeCur_(measurementTimeCur),measurementTimeNext_(measurementTimeNext),
         measured_bias_(measured_bias),
         splineb_(splineb) {}
 
-  void setControlVertexRange(
-      typename spline_b::SegmentConstIterator firstVertexIterCur,
-      typename spline_b::SegmentConstIterator firstVertexIterNext,
+  void setControlVertexRange(const std::pair<typename SplineBias::SegmentConstIterator,
+          typename SplineBias::SegmentConstIterator> &rangeBCur,
+      const std::pair<typename SplineBias::SegmentConstIterator,
+          typename SplineBias::SegmentConstIterator> &rangeBNext,
       size_t paramIndexNext, size_t id, size_t totalBlocks) {
-      firstVertexItCur_ = firstVertexIterCur;
-      firstVertexItNext_ = firstVertexIterNext;
+      firstVertexItCur_ = rangeBCur.first;
+      firstVertexItNext_ = rangeBNext.first;
       paramIndexNext_ = paramIndexNext;
       id_ = id;
       totalParamBlocks_ = totalBlocks;
@@ -306,11 +308,11 @@ public:
 private:
   time_t measurementTimeCur_;
   time_t measurementTimeNext_;
-  Eigen::Matrix<TScalar, 6, 1> measured_bias_;
-  const spline_b &splineb_;
-  typename spline_b::SegmentConstIterator
+  Eigen::Matrix<TScalar, 6, 1> measured_bias_; // bg ba
+  const SplineBias &splineb_; // bg ba
+  typename SplineBias::SegmentConstIterator
       firstVertexItCur_;
-  typename spline_b::SegmentConstIterator
+  typename SplineBias::SegmentConstIterator
       firstVertexItNext_;
   size_t paramIndexNext_;
   size_t id_;
@@ -318,7 +320,7 @@ private:
 };
 
 /**
- * @brief The RelativeRotationFactor class uses the right invariant error and the RotationManifold.
+ * @brief The RelativeRotationFactor class uses the right invariant error and the RotationManifoldSimplified.
 */
 template <int ISplineOrder,
           typename TTimePolicy = bsplines::NsecTimePolicy,
@@ -340,12 +342,13 @@ public:
         measured_relrot_(measured_relrot),
         spliner_(spliner) {}
 
-  void setControlVertexRange(
-      typename splineR::SegmentConstIterator firstVertexIterCur,
-      typename splineR::SegmentConstIterator firstVertexIterNext,
+  void setControlVertexRange(const std::pair<typename splineR::SegmentConstIterator,
+          typename splineR::SegmentConstIterator> &rangeRCur,
+      const std::pair<typename splineR::SegmentConstIterator,
+          typename splineR::SegmentConstIterator> &rangeRNext,
       size_t sensorParameterIndex, size_t id, size_t totalBlocks) {
-      firstVertexItCur_ = firstVertexIterCur;
-      firstVertexItNext_ = firstVertexIterNext;
+      firstVertexItCur_ = rangeRCur.first;
+      firstVertexItNext_ = rangeRNext.first;
       paramIndexNext_ = sensorParameterIndex;
       id_ = id;
       totalParamBlocks_ = totalBlocks;
@@ -473,14 +476,16 @@ public:
         measured_relpos_(measured_relpos),
         spliner_(spliner),splinet_(splinet) {}
 
-  void setControlVertexRange(
-      typename splineR::SegmentConstIterator firstVertexIterR,
-      typename splineT::SegmentConstIterator firstVertexIterTCur,
-      typename splineT::SegmentConstIterator firstVertexIterTNext,
+  void setControlVertexRange(const std::pair<typename splineR::SegmentConstIterator,
+          typename splineR::SegmentConstIterator> &rangeR,
+      const std::pair<typename splineT::SegmentConstIterator,
+          typename splineT::SegmentConstIterator> &rangeTCur,
+      const std::pair<typename splineT::SegmentConstIterator,
+          typename splineT::SegmentConstIterator> &rangeTNext,
       size_t nextTranslationParamIndex, size_t id, size_t totalBlocks) {
-      firstVertexItR_ = firstVertexIterR;
-      firstVertexItTCur_ = firstVertexIterTCur;
-      firstVertexItTNext_ = firstVertexIterTNext;
+      firstVertexItR_ = rangeR.first;
+      firstVertexItTCur_ = rangeTCur.first;
+      firstVertexItTNext_ = rangeTNext.first;
       paramIndexNext_ = nextTranslationParamIndex;
       id_ = id;
       totalParamBlocks_ = totalBlocks;
@@ -635,15 +640,18 @@ public:
     AccelFactorOld(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_a, const spline_t &spline, const Euspline_t &euspline,
                 const biaspline &bspline):
         measurementTime_(measurementTime),measured_a(measured_a), spline_(spline),euspline_(euspline),biaspline_(bspline){}
-    void setControlVertexRange(
-            typename spline_t::SegmentConstIterator firstVertexIter,
-            typename Euspline_t::SegmentConstIterator firstVertexIterEu,
-            typename biaspline::SegmentConstIterator firstVertexIterBias,
-        size_t id, size_t totalBlocks){
-        firstVertexItSO3_ = firstVertexIter; firstVertexItEu_ = firstVertexIterEu;
-        firstVertexItBias_ = firstVertexIterBias;
-        numRotationControlPoints_ = ISplineOrder;
-        numTranslationControlPoints_ = ISplineOrder;
+    void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+          typename spline_t::SegmentConstIterator> &rangeR,
+      const std::pair<typename Euspline_t::SegmentConstIterator,
+          typename Euspline_t::SegmentConstIterator> &rangeT,
+      const std::pair<typename biaspline::SegmentConstIterator,
+          typename biaspline::SegmentConstIterator> &rangeB,
+      size_t id, size_t totalBlocks){
+        firstVertexItSO3_ = rangeR.first; 
+        firstVertexItEu_ = rangeT.first;
+        firstVertexItBias_ = rangeB.first;
+        numRotationControlPoints_ = std::distance(rangeR.first, rangeR.second);
+        numTranslationControlPoints_ = std::distance(rangeT.first, rangeT.second);
         id_ = id;
         totalParamBlocks_ = totalBlocks;
     }
@@ -661,7 +669,7 @@ public:
         auto evaluatorT = euspline_.template getEvaluatorAt<2>(measurementTime_,parameters+ISplineOrder,firstVertexItEu_,ISplineOrder);
         auto evaluatorB = biaspline_.template getEvaluatorAt<1>(measurementTime_,parameters+2*ISplineOrder,firstVertexItBias_,ISplineOrder);
         typename biaspline::point_t bias = evaluatorB.eval();
-        Eigen::Matrix<TScalar,3,1> accbias = bias.template head<3>();
+        Eigen::Matrix<TScalar,3,1> accbias = bias.template tail<3>();
         typename spline_t::point_t R = evaluatorR.eval();
         typename Euspline_t::point_t a_wb = evaluatorT.evalD(2);
 
@@ -752,7 +760,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = jacsB.template block<3,6>(0,6*k);
+                    jB = jacsB.template block<3,6>(3,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 3, "Inconsistent number of parameters!");
@@ -765,7 +773,7 @@ private:
     Eigen::Matrix<TScalar,3,1> measured_a;
     const spline_t & spline_;
     const Euspline_t & euspline_;
-    const biaspline & biaspline_;
+    const biaspline & biaspline_; // bg ba
 
     typename spline_t::SegmentConstIterator firstVertexItSO3_;
     size_t numRotationControlPoints_;
@@ -793,13 +801,14 @@ public:
     GyroFactorOld(time_t measurementTime, const Eigen::Matrix<TScalar,3,1> & measured_w, const spline_t &spline,
                const biaspline &splineb):
         measurementTime_(measurementTime),measured_w(measured_w), spline_(spline),biaspline_(splineb){}
-    void setControlVertexRange(
-            typename spline_t::SegmentConstIterator firstVertexIter,
-            typename biaspline::SegmentConstIterator firstVertexIterB,
-        size_t id, size_t totalBlocks){
-        firstVertexItSO3_ = firstVertexIter;
-        firstVertexItBias_ = firstVertexIterB;
-        numRotationControlPoints_ = ISplineOrder;
+    void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+            typename spline_t::SegmentConstIterator> &rangeR,
+        const std::pair<typename biaspline::SegmentConstIterator,
+            typename biaspline::SegmentConstIterator> &rangeB,
+        size_t id, size_t totalBlocks) {
+        firstVertexItSO3_ = rangeR.first;
+        firstVertexItBias_ = rangeB.first;
+        numRotationControlPoints_ = std::distance(rangeR.first, rangeR.second);
         id_ = id;
         totalParamBlocks_ = totalBlocks;
     }
@@ -818,7 +827,7 @@ public:
         typename biaspline::point_t bias = evaluatorB.eval();
         Eigen::Matrix<TScalar,3,1> w_body = evaluatorR.evalAngularVelocityLocal();
 
-        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template tail<3>();
+        Eigen::Matrix<TScalar,3,1> predicted_w = w_body + bias.template head<3>();
 //        std::cout<<"predicted_w:"<<predicted_w.transpose() << " measured_w:"<<measured_w.transpose() <<std::endl;
         Eigen::Map<Eigen::Vector3d> res(residuals);
         res = predicted_w - measured_w;
@@ -863,7 +872,7 @@ public:
                 if(jacobians[i]) {
                     Eigen::Map<Eigen::Matrix<TScalar,3,6,Eigen::RowMajor>> jB(
                                 jacobians[i]);
-                    jB = jacsB.template block<3,6>(3,6*k);
+                    jB = jacsB.template block<3,6>(0,6*k);
                 }
             }
             SM_ASSERT_EQ(std::runtime_error, i, ISplineOrder * 2, "wrong i in gyrofactor ");
@@ -875,7 +884,7 @@ private:
     time_t measurementTime_;
     Eigen::Matrix<TScalar,3,1> measured_w;
     const spline_t & spline_;
-    const biaspline & biaspline_;
+    const biaspline & biaspline_; // bg ba
 
     size_t numRotationControlPoints_;
     typename spline_t::SegmentConstIterator firstVertexItSO3_;
@@ -884,5 +893,6 @@ private:
     size_t totalParamBlocks_;
 };
 
+} // namespace ceres
 } // namespace bsplines
 #endif // DENSEPOSESFACTORS_H

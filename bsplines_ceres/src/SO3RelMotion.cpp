@@ -1,7 +1,7 @@
 #include <bsplines_ceres/SO3RelMotion.hpp>
 #include <bsplines/hamilton_quaternion.h>
 #include <sm/assert_macros.hpp>
-
+namespace bsplines {
 namespace ceres {
 SO3RelMotion::SO3RelMotion() {}
 
@@ -24,7 +24,7 @@ bool SO3RelMotion::Evaluate(double const* const * parameters, double* residuals,
         if (jacobians[0]) {
             Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> j(jacobians[0]);
             j.leftCols(3) = leftInvJ * R_BW;
-            j.col(3).setZero();  // This is because we are using RotationManifold with a dummy identity PlusJacobian.
+            j.col(3).setZero();  // This is because we are using RotationManifoldSimplified with a dummy identity PlusJacobian.
         }
         if (jacobians[1]) {
             Eigen::Map<Eigen::Matrix<double, 3, 4, Eigen::RowMajor>> j(jacobians[1]);
@@ -36,3 +36,4 @@ bool SO3RelMotion::Evaluate(double const* const * parameters, double* residuals,
 }
 
 } // namespace ceres
+} // namespace bsplines

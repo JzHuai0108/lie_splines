@@ -17,7 +17,7 @@ typedef bsplines::SO3BSpline<4, bsplines::NsecTimePolicy>::TYPE TestSpline;
 
 typedef TestSpline::TimePolicy::time_t spline_time_t;
 typedef TestSpline::TimePolicy::duration_t spline_duration_t;
-using RotatedVec3PriorT = ceres::RotatedVec3Prior<TestSpline::SplineOrder, TestSpline::TimePolicy>;
+using RotatedVec3PriorT = bsplines::ceres::RotatedVec3Prior<TestSpline::SplineOrder, TestSpline::TimePolicy>;
 
 ceres::Solver::Summary optimize(ceres::Problem &problem) {
   ceres::Solver::Options options;
@@ -34,9 +34,9 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 
 inline void SetQuaternionManifold(ceres::Problem* problem, double* qvec, bool autodiff) {
   if (autodiff) {
-    problem->SetManifold(qvec, new ceres::EigenQuaternionManifold);
+    problem->SetManifold(qvec, new bsplines::ceres::RotationManifold);
   } else {
-    problem->SetManifold(qvec, new ceres::RotationManifold);
+    problem->SetManifold(qvec, new bsplines::ceres::RotationManifoldSimplified);
   }
 }
 
@@ -51,21 +51,15 @@ void addMeasurement(ceres::Problem &problem, TestSpline &spline,
   auto rese = spline.clampTime(measurementTime + buffer);
   spline_time_t endTime = rese.first;
 
-  TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
-  TestSpline::SegmentIterator firstRelevantControlVertexIt(
-      spline.getFirstRelevantSegmentByLast(ti));
-  ti = spline.getSegmentIterator(endTime);
-  pp->setControlVertexRange(firstRelevantControlVertexIt, ti);
-
   std::vector<double *> vec;
-  auto end = ti;
-  ++end;
-  int totalVertices = 0;
-  for (auto it = firstRelevantControlVertexIt; it != end;
-       ++it, ++totalVertices) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeT =
+      spline.getRelevantControlVertexPointers(beginTime, endTime, vec);
+  for (auto it = rangeT.first; it != rangeT.second; ++it) {
     pp->AddParameterBlock(TestSpline::PointSize);
   }
+  pp->setControlVertexRange(rangeT);
+
+  int totalVertices = vec.size();
   vec.emplace_back(q_BC_est);
   pp->AddParameterBlock(4);
   ++totalVertices;
@@ -97,33 +91,24 @@ void addMeasurementAD(ceres::Problem &problem, TestSpline &spline, double *q_BC_
                        const Eigen::Vector3d &pW) {
   RotatedVec3PriorT *pp(new RotatedVec3PriorT(measurementTime, pW, spline));
 
-  std::pair<TestSpline::SegmentIterator, TestSpline::SegmentIterator> firstAndLastIt;
-  { // getControlVertexRange(measurementTime, buffer), also update the implementation so that the last vertex is one beyond the valid.
-    spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
-    auto resb = spline.clampTime(measurementTime - buffer);
-    spline_time_t beginTime = resb.first;
-    auto rese = spline.clampTime(measurementTime + buffer);
-    spline_time_t endTime = rese.first;
-    TestSpline::SegmentIterator ti = spline.getSegmentIterator(beginTime);
-    TestSpline::SegmentIterator firstRelevantControlVertexIt(
-        spline.getFirstRelevantSegmentByLast(ti));
-    ti = spline.getSegmentIterator(endTime);
-    firstAndLastIt.first = firstRelevantControlVertexIt;
-    firstAndLastIt.second = ti;
-  }
-  pp->setControlVertexRange(firstAndLastIt.first, firstAndLastIt.second);
-  ceres::DynamicAutoDiffCostFunction<RotatedVec3PriorT>* cost_function =
-      new ceres::DynamicAutoDiffCostFunction<RotatedVec3PriorT>(pp);
+  spline_duration_t buffer = TestSpline::TimePolicy::getOne() / 20;
+  auto resb = spline.clampTime(measurementTime - buffer);
+  spline_time_t beginTime = resb.first;
+  auto rese = spline.clampTime(measurementTime + buffer);
+  spline_time_t endTime = rese.first;
 
   std::vector<double *> vec;
-  auto end = firstAndLastIt.second;
-  ++end;
-  int totalVertices = 0;
-  for (auto it = firstAndLastIt.first; it != end;
-       ++it, ++totalVertices) {
-    vec.emplace_back(it->getControlVertex().data());
+  std::pair<TestSpline::SegmentConstIterator, TestSpline::SegmentConstIterator> rangeT =
+      spline.getRelevantControlVertexPointers(beginTime, endTime, vec);
+
+  pp->setControlVertexRange(rangeT);
+  ceres::DynamicAutoDiffCostFunction<RotatedVec3PriorT>* cost_function =
+      new ceres::DynamicAutoDiffCostFunction<RotatedVec3PriorT>(pp);
+  for (auto it = rangeT.first; it != rangeT.second; ++it) {
     cost_function->AddParameterBlock(TestSpline::PointSize);
   }
+
+  int totalVertices = vec.size();
   vec.emplace_back(q_BC_est);
   cost_function->AddParameterBlock(4);
   ++totalVertices;
@@ -241,8 +226,8 @@ void testSO3SpatialTemporalCalibration(bool autodiff) {
 
   ceres::Problem problem;
   std::cout << "Adding param blocks" << std::endl;
-  for (auto iter = so3bspline.getAbsoluteBegin();
-       iter != so3bspline.getAbsoluteEnd(); iter++) {
+  for (auto iter = so3bspline.getControlVertexBegin();
+       iter != so3bspline.getControlVertexEnd(); iter++) {
     auto ptr = iter->getControlVertex().data();
     problem.AddParameterBlock(ptr, TestSpline::PointSize);
     SetQuaternionManifold(&problem, ptr, autodiff);

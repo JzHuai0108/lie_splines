@@ -194,9 +194,12 @@ public:
   inline void setControlVertex(const point_t &point) { _point = point; }
 
   inline const point_t &getControlVertex() const { return _point; }
+  inline typename Manifold::scalar_t *getControlData() { return _point.data(); }
   inline const basis_matrix_t &getBasisMatrix() const { return _basisMatrix; }
   inline time_t getKnot() const { return _t; }
   inline time_t getTime() const { return getKnot(); }
+  inline uint64_t getId() const { return _id; }
+  inline void setId(uint64_t id) { _id = id; }
 
   inline SegmentData(const TDiffManifoldBSplineConfiguration &conf,
                      const typename TDiffManifoldBSplineConfiguration::Manifold
@@ -204,12 +207,13 @@ public:
                      const time_t &t, const point_t &point)
       : _point(point),
         _basisMatrix((int)conf.getSplineOrder(), (int)conf.getSplineOrder()),
-        _t(t) {}
+        _t(t), _id(0u) {}
 
 protected:
   point_t _point;
   basis_matrix_t _basisMatrix;
   time_t _t;
+  uint64_t _id;
 };
 
 template <typename TDiffManifoldBSplineConfiguration>
@@ -389,13 +393,26 @@ public:
 
   inline const manifold_t &getManifold() const;
 
-  inline const SegmentConstIterator getAbsoluteBegin() const;
+  inline SegmentConstIterator getAbsoluteBegin() const;
 
-  inline const SegmentIterator getAbsoluteBegin();
+  inline SegmentIterator getAbsoluteBegin();
 
-  inline const SegmentConstIterator getAbsoluteEnd() const;
+  inline SegmentConstIterator getAbsoluteEnd() const;
 
-  inline const SegmentIterator getAbsoluteEnd();
+  inline SegmentIterator getAbsoluteEnd();
+  /**
+   * @brief get the first knot / control vertex contributing to the first valid time segment.
+   */
+  inline SegmentIterator getControlVertexBegin();
+
+  inline SegmentConstIterator getControlVertexBegin() const;
+
+  /**
+   * @brief get the knot / control vertex beyond the last one contributing to the last valid time segment.
+   */
+  inline SegmentIterator getControlVertexEnd();
+
+  inline SegmentConstIterator getControlVertexEnd() const;
 
   int getNumKnotsRequired(int validSegments) const;
   int getMinimumKnotsRequired() const { return getNumKnotsRequired(1); };
@@ -513,6 +530,17 @@ public:
                                          const time_t &beyondThisTime,
                                          const duration_t knotDelta,
                                          const point_t &constant);
+  /**
+   * @brief Append a segment at ordered valid knots to the spline. Works for both nonuniform and uniform splines.
+   * @param the start of orderedValidKnots is supposed to be greater than the right knot of the last valid time segment.
+   * @param paddingDelta is the interval for the uniform tail
+   * @param value will be assigned to control vertices since (including) the right knot of the previous last valid segment.
+   * @return SegmentIterator pointing to the first newly added knot.
+   * int for the number of newly added knots.
+   */
+  std::pair<SegmentIterator, int>
+  appendSegments(const std::vector<time_t> &orderedValidKnots,
+                 const duration_t paddingDelta, const point_t *value);
 
   /**
    * Appends numSegments knots to the spline, such that after that the last 2 +
@@ -537,7 +565,8 @@ public:
                                  const time_t beyondThisTime = time_t());
 
   /**
-   * Appends numSegments knots to the spline, according to given KnotGenerator.
+   * @deprecated This function does not work with nonuniform knots. Use @appendSegments with ordered knots instead.
+   * @brief Appends numSegments knots to the spline, according to given KnotGenerator.
    *
    * This is only allowed on slices up to the splines end. Then it extends the
    * slice as well.
@@ -552,6 +581,15 @@ public:
    */
   time_t appendSegments(KnotGenerator<time_t> &knotGenerator,
                         int numSegments = 1, const point_t *value = nullptr);
+
+  /**
+   * @brief remove spline segments from the front until time
+   * @param validStart the valid start time in the new spline after the popping.
+   * control points that do not contribute to [stamp, _end.getKnot()) will be removed.
+   * If stamp >= _end.getKnot(), the spline will be set to the CONSTRUCTING state.
+   * @return the number of removed segments.
+   */
+  int popSegments(const time_t validStart);
 
   /**
    * Get the number of valid time segments in the slice. Valid is a time
@@ -657,6 +695,61 @@ public:
   getFirstRelevantSegmentByLast(const SegmentConstIterator &first) const;
   inline SegmentIterator
   getFirstRelevantSegmentByLast(const SegmentIterator &first);
+
+  inline SegmentConstIterator
+  getFirstRelevantSegment(const time_t &t) const;
+  inline SegmentIterator
+  getFirstRelevantSegment(const time_t &t);
+
+  /**
+   * @brief get the used control vertices for evaluting the spline at time interval [begin_time, end_time)
+   * @param begin_time
+   * @param end_time end_time can be the same as begin_time.
+   * @return the first used control vertex, and the one beyond the last used control vertex (exclusive).
+   */
+  inline std::pair<SegmentIterator, SegmentIterator>
+  getRelevantControlVertexRange(const time_t &begin_time, const time_t &end_time);
+
+  inline std::pair<SegmentIterator, SegmentIterator>
+  getRelevantControlVertexRange(const time_t &time);
+
+  /**
+   * @brief get the used control vertices for evaluting the spline at time interval [begin_time, end_time)
+   * @param begin_time
+   * @param end_time end_time can be the same as begin_time.
+   * @param controlVertices may be not empty. The vertex pointers will be appended.
+   * @return the first used control vertex, and the one beyond the last used control vertex (exclusive).
+   */
+  inline std::pair<SegmentConstIterator, SegmentConstIterator> getRelevantControlVertexPointers(
+      const time_t &begin_time, const time_t &end_time,
+      std::vector<scalar_t *> &controlVertices);
+
+  inline std::pair<SegmentConstIterator, SegmentConstIterator> getRelevantControlVertexPointers(
+      const time_t &time, std::vector<scalar_t *> &controlVertices);
+
+  /**
+   * @brief get the control vertices in range.
+   * @param range [beg, end)
+   * @param controlVertices may be not empty. The vertex pointers will be appended.
+   * @return the number of control vertices from the first range.
+   */
+  inline int getRelevantControlVertexPointers(
+      const std::pair<SegmentIterator, SegmentIterator> range,
+      std::vector<scalar_t *> &controlVertices);
+
+  /**
+   * @brief get the control vertices in range1 and range2.
+   * range1 and range2 may overlap.
+   * @param range1 [beg1, end1)
+   * @param range2 [beg2, end2)
+   * @param controlVertices may be not empty. The vertex pointers will be appended.
+   * @return the number of nonoverlap control vertices from the first range.
+   * In other words, the index of the first control vertex from the second range. 
+   */
+  inline int getRelevantControlVertexPointers(
+      const std::pair<SegmentIterator, SegmentIterator> range1,
+      const std::pair<SegmentIterator, SegmentIterator> range2,
+      std::vector<scalar_t *> &controlVertices);
 
   inline void setLocalCoefficientVector(const time_t &t,
                                         const Eigen::VectorXd &coefficients,
@@ -1018,7 +1111,9 @@ protected:
       _segments; //! Time segments, i.e., an ordered sequence of knots with
                  //! attributes like basis matrices.
   SegmentIterator _begin; //! The left knot of the first valid time segment
-  SegmentIterator _end;   //! The right knot of the last valid time segment
+  //! The right knot of the last valid time segment.
+  //! Its control point does not contribute to the spline in the valid time interval.
+  SegmentIterator _end;
   SegmentIterator _firstRelevantSegment; //! The first time segment
 
   inline const spline_t &getDerived() const {
