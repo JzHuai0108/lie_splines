@@ -38,7 +38,7 @@ find_package(Glog REQUIRED)
 find_package(SUITESPARSE REQUIRED)
 find_package(Ceres 2.0 REQUIRED)
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS} ${EIGEN3_INCLUDE_DIR} ${CERES_LIBRARY_DIRS})
+target_include_directories(${PROJECT_NAME} PUBLIC ${SUITESPARSE_LIBRARY_DIRS} ${EIGEN3_INCLUDE_DIR})
 target_link_libraries(${PROJECT_NAME} ${SUITESPARSE_LIBRARIES} ${GLOG_LIBRARY} ${CERES_LIBRARIES})
 
 cs_add_executable(sample_imu
@@ -48,6 +48,10 @@ target_link_libraries(sample_imu ${PROJECT_NAME})
 cs_add_executable(se3_fitting
   src/apps/se3_fitting.cpp)
 target_link_libraries(se3_fitting ${PROJECT_NAME})
+
+cs_add_executable(calib_radar_extrinsics
+  src/apps/calib_radar_extrinsics.cpp)
+target_link_libraries(calib_radar_extrinsics ${PROJECT_NAME})
 
 include(./cmake/sanitizers.cmake)
 

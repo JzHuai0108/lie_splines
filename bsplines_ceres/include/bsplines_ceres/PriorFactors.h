@@ -112,11 +112,9 @@ private:
   Eigen::Matrix<TScalar, ISplineDim, 1> inv_sigma_;
   const spline_t &spline_; // shared ptr to the SO3 Bspline.
 
-  typename spline_t::SegmentConstIterator
-      firstVertexIt_; // time of the first control vertex in the parameters
-                      // passed to cost function
-  size_t usedControlPoints_; // index of the first sensor parameter in the
-                                // parameters passed to the cost function.
+  // the first control vertex in the parameters passed to cost function
+  typename spline_t::SegmentConstIterator firstVertexIt_;
+  size_t usedControlPoints_;
 };
 
 /**
@@ -170,11 +168,8 @@ private:
   Eigen::Matrix<TScalar, 3, 1> inv_sigma_;
   const spline_t &spline_; // shared ptr to the SO3 Bspline.
 
-  typename spline_t::SegmentConstIterator
-      firstVertexIt_; // time of the first control vertex in the parameters
-                      // passed to cost function
-  size_t usedControlPoints_; // index of the first sensor parameter in the
-                                // parameters passed to the cost function.
+  typename spline_t::SegmentConstIterator firstVertexIt_;
+  size_t usedControlPoints_;
 };
 
 

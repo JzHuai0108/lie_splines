@@ -89,6 +89,7 @@ wstool merge lie_splines/dependencies.rosinstall
 wstool update -j 8
 
 cd ..
+
 catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3 \
   -DCeres_DIR=/home/$USER/Documents/slam_devel/lib/cmake/Ceres \
   -DGLOG_INCLUDE_DIR_HINTS=/usr/include -DGLOG_LIBRARY_DIR_HINTS=/usr/lib
