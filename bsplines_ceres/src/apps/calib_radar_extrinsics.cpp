@@ -90,6 +90,9 @@ size_t loadPoseData(const std::string& poseFile, PoseDataMap& poses) {
 
     std::string line;
     while (std::getline(ifs, line)) {
+        if (line[0] == '#') {
+            continue;
+        }
         PoseData data;
         parsePoseLine(line, data);
         poses.emplace(data.time_, data.pose_);
@@ -146,6 +149,9 @@ size_t loadEgoVelocityData(const std::string& velocityFile, VelocityDataMap& vel
 
     std::string line;
     while (std::getline(ifs, line)) {
+        if (line[0] == '#') {
+            continue;
+        }
         EgoVelocityData data;
         parseVelocityLine(line, data);
         Eigen::Matrix<double, 6, 1> v;
@@ -274,12 +280,12 @@ void filterPoseOutliers(PoseDataMap &poses, duration_t window, double sigmaratio
 class RadarExtrinsicOptimizer {
 public:
     RadarExtrinsicOptimizer(const std::string& poseFile, const std::string& velocityFile, 
-            const std::string& iniCalibFile) {
+            const std::string& iniCalibFile, double startTime, double duration) {
         loadPoseData(poseFile, poses_);
         ensureCloseQuaternion(poses_);
 
         loadEgoVelocityData(velocityFile, egoVelocities_);
-        clampPoseAndVelocity();
+        clampPoseAndVelocity(startTime, duration);
         loadInitialCalibParams(iniCalibFile, q_BR_ini_, p_BR_ini_, sensorDelayIni_);
         rotationManifold_ = new bsplines::ceres::RotationManifold();
         velocityLoss_ = new ::ceres::HuberLoss(1.0);
@@ -362,20 +368,30 @@ public:
     }
 
 private:
-    void clampPoseAndVelocity() {
+    void clampPoseAndVelocity(double startTime, double duration) {
         time_t min_time = std::max(poses_.begin()->first, egoVelocities_.begin()->first);
         time_t max_time = std::min(poses_.rbegin()->first, egoVelocities_.rbegin()->first);
+        if (startTime > 0) {
+            min_time = std::max(min_time, time_t(startTime * kSecToNanosec));
+        }
+        if (duration > 0) {
+            max_time = std::min(max_time, min_time + duration_t(duration * kSecToNanosec));
+        }
         minvalidtime_ = min_time;
         maxvalidtime_ = max_time;
+        std::cout << "Min valid time " << minvalidtime_ / kSecToNanosec << "." 
+                  << std::setw(9) << std::setfill('0') << minvalidtime_ % kSecToNanosec << ", ";
+        std::cout << "Max valid time " << maxvalidtime_ / kSecToNanosec << "."
+                  << std::setw(9) << std::setfill('0') << maxvalidtime_ % kSecToNanosec << std::endl;
         for (auto it = poses_.begin(); it != poses_.end();) {
-            if (it->first < min_time || it->first > max_time) {
+            if (it->first < min_time || it->first >= max_time) {
                 it = poses_.erase(it);
             } else {
                 ++it;
             }
         }
         for (auto it = egoVelocities_.begin(); it != egoVelocities_.end();) {
-            if (it->first < min_time || it->first > max_time) {
+            if (it->first < min_time || it->first >= max_time) {
                 it = egoVelocities_.erase(it);
             } else {
                 ++it;
@@ -412,15 +428,15 @@ private:
         int count = 0;
         for (auto iter = splineR.getControlVertexBegin(); iter != splineR.getControlVertexEnd();
             iter++, count++) {
-            problem.AddParameterBlock(iter->getControlVertex().data(), 4, rotmanifold);
+            problem.AddParameterBlock(iter->getControlData(), 4, rotmanifold);
             if (fixed)
-                problem.SetParameterBlockConstant(iter->getControlVertex().data());
+                problem.SetParameterBlockConstant(iter->getControlData());
         }
         for (auto iter = splineT.getControlVertexBegin(); iter != splineT.getControlVertexEnd();
             iter++, count++) {
-            problem.AddParameterBlock(iter->getControlVertex().data(), 3);
+            problem.AddParameterBlock(iter->getControlData(), 3);
             if (fixed)
-                problem.SetParameterBlockConstant(iter->getControlVertex().data());
+                problem.SetParameterBlockConstant(iter->getControlData());
         }
 
         q_BR_est_ = q_BR_ini_.coeffs();
@@ -546,21 +562,31 @@ private:
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cerr << "Usage: " << argv[0] << " <pose_file> <velocity_file> <ini_calib_file>" << std::endl;
+        std::cerr << "Usage: " << argv[0] << " <pose_file> <velocity_file> <ini_calib_file> [start_time=0] [duration=-1]" << std::endl;
         std::cout << "pose file contains the lidar pose relative to the world frame.\n"
                   << "Each line contains a pose in the format of t x y z qx qy qz qw." << std::endl;
         std::cout << "velocity file contains the estimated radar ego velocity R_v_{WR}.\n"
                   << "Each line contains a velocity in the format of t vx vy vz sigma_vx sigma_vy sigma_vz." << std::endl;
         std::cout << "ini_calib_file contains the initial calibration parameters of body_T_radar in format:\n"
                   << "x(m) y(m) z(m) qx qy qz qw sensor_delay(sec)" << std::endl;
+        std::cout << "start_time is the start unix time in seconds.\n";
+        std::cout << "duration is the calib data length in seconds." << std::endl;
         return -1;
     }
 
     std::string posefile = argv[1];
     std::string velocityfile = argv[2];
     std::string inicalibfile = argv[3];
+    double start_time = 0;
+    if (argc > 4) {
+        start_time = std::stod(argv[4]);
+    }
+    double duration = -1;
+    if (argc > 5) {
+        duration = std::stod(argv[5]);
+    }
 
-    RadarExtrinsicOptimizer optimizer(posefile, velocityfile, inicalibfile);
+    RadarExtrinsicOptimizer optimizer(posefile, velocityfile, inicalibfile, start_time, duration);
     optimizer.filterOutliers();
     optimizer.buildProblem();
     optimizer.solveProblem();

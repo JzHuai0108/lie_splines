@@ -264,7 +264,8 @@ axisAngle2quat(const Eigen::MatrixBase<Derived> &omega) {
  */
 template <typename Scalar> inline Scalar arcSinXOverX(Scalar x) {
   if (isLessThenEpsilons4thRoot(jetfabs(x))) {
-    return Scalar(1.0) + x * x * Scalar(1 / 6);
+    // return Scalar(1.0) + x * x * Scalar(1.0 / 6); // This line will cause infinite derivatives when x == 0.
+    return Scalar(1.0);
   }
   return asin(x) / x;
 }
@@ -349,7 +350,8 @@ quat2AxisAngle(const Eigen::MatrixBase<Derived> &q) {
                    Scalar(1000) * std::numeric_limits<Scalar>::epsilon(),
                    "This function is intended for unit quaternions only.");
   const Eigen::Matrix<Scalar, 3, 1> a = qeps(q);
-  const Scalar na = a.norm(), eta = qeta(q);
+  const Scalar na = a.norm(); // This will cause infinity derivatives if na is 0.
+  const Scalar eta = qeta(q);
   Scalar scale;
   if (jetfabs(eta) < na) { // use eta because it is more precise than na to
                            // calculate the scale. No singularities here.

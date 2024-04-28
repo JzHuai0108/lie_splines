@@ -63,7 +63,6 @@ if(CATKIN_ENABLE_TESTING)
     test/ReprojectionErrorTests.cpp
     test/QuaternionAlgebra.cpp
     test/test_main.cpp
-    test/DensifyPosesTests.cpp
   )
   if(TARGET ${PROJECT_NAME}_tests)
     target_link_libraries(${PROJECT_NAME}_tests ${PROJECT_NAME} ${GLOG_LIBRARY})

@@ -1769,15 +1769,13 @@ _CLASS::EvaluatorJet<ScalarJet, IMaximalDerivativeOrder>::evalGeneric() const {
   const ScalarJet *lastControlVertex_t = range->front();
 
   PointJet p = Eigen::Map<const PointJet>(lastControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
-  TangentVectorJet vec;
-
   auto manifold = _spline.getManifold().template cast<ScalarJet>();
-
   for (int i = 1, n = _spline.getSplineOrder(); i < n; i++) {
     const ScalarJet *nextControlVertex_t = range->next();
 
     Eigen::Map<const PointJet> last(lastControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
     Eigen::Map<const PointJet> next(nextControlVertex_t, range->kPointSize, 1);  // Note point_t may be Eigen::VectorXd.
+    TangentVectorJet vec;
     manifold.logInto(last, next, vec);
 
     lastControlVertex_t = nextControlVertex_t;
