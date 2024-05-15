@@ -53,6 +53,10 @@ cs_add_executable(calib_radar_extrinsics
   src/apps/calib_radar_extrinsics.cpp)
 target_link_libraries(calib_radar_extrinsics ${PROJECT_NAME})
 
+cs_add_executable(basalt_eval_lie_spline
+  src/apps/basalt_eval_lie_spline.cpp)
+target_link_libraries(basalt_eval_lie_spline ${PROJECT_NAME})
+
 include(./cmake/sanitizers.cmake)
 
 if(CATKIN_ENABLE_TESTING)

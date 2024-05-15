@@ -172,7 +172,108 @@ private:
   size_t usedControlPoints_;
 };
 
+template <int ISplineOrder = Eigen::Dynamic,
+          typename TTimePolicy = bsplines::NsecTimePolicy>
+class SO3SplineLocalVelocityPrior {
+public:
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  typedef double TScalar;
+  typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy, TScalar>
+      spline_t;
+  typedef ::ceres::CostFunction base_t;
 
+  virtual ~SO3SplineLocalVelocityPrior() {}
+
+  SO3SplineLocalVelocityPrior(time_t measurementTime,
+                const Eigen::Matrix<double, 3, 1> &meas,
+                const Eigen::Matrix<double, 3, 1> &sigma,
+                const spline_t &spline)
+      : measurementTime_(measurementTime), meas_(meas), inv_sigma_(sigma.cwiseInverse()),
+        spline_(spline) {}
+
+  void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+      typename spline_t::SegmentConstIterator> &rangeSO3) {
+    firstVertexIt_ = rangeSO3.first;
+    usedControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
+  }
+
+  template <typename JScalar>
+  bool operator() (JScalar const *const *parameters, JScalar *residuals) const {
+    JScalar mtime(TTimePolicy::getTimeAsDouble(measurementTime_));
+    auto result = spline_.template clampTimeJet(mtime);
+    JScalar clampedTime = result.first;
+    auto evaluator = spline_.template getEvaluatorJetAt<JScalar, 1>(
+        clampedTime, parameters, firstVertexIt_, usedControlPoints_);
+    Eigen::Matrix<JScalar, 3, 1> omegaB = evaluator.evalAngularVelocityLocal();
+    Eigen::Map<Eigen::Matrix<JScalar, 3, 1>> res(residuals);
+    Eigen::Matrix<JScalar, 3, 1> meas = meas_.template cast<JScalar>();
+    res = (omegaB - meas).cwiseProduct(inv_sigma_.template cast<JScalar>());
+    return true;
+  }
+
+private:
+  time_t measurementTime_; // time of measurement in sensor clock.
+  Eigen::Matrix<TScalar, 3, 1> meas_;
+  Eigen::Matrix<TScalar, 3, 1> inv_sigma_;
+  const spline_t &spline_; // shared ptr to the SO3 Bspline.
+
+  typename spline_t::SegmentConstIterator firstVertexIt_;
+  size_t usedControlPoints_;
+};
+
+
+template <int ISplineOrder = Eigen::Dynamic,
+          typename TTimePolicy = bsplines::NsecTimePolicy>
+class SO3SplineLocalAccelerationPrior {
+public:
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  typedef double TScalar;
+  typedef bsplines::SO3BSpline<ISplineOrder, TTimePolicy, TScalar>
+      spline_t;
+  typedef ::ceres::CostFunction base_t;
+
+  virtual ~SO3SplineLocalAccelerationPrior() {}
+
+  SO3SplineLocalAccelerationPrior(time_t measurementTime,
+                const Eigen::Matrix<double, 3, 1> &meas,
+                const Eigen::Matrix<double, 3, 1> &sigma,
+                const spline_t &spline)
+      : measurementTime_(measurementTime), meas_(meas), inv_sigma_(sigma.cwiseInverse()),
+        spline_(spline) {}
+
+  void setControlVertexRange(const std::pair<typename spline_t::SegmentConstIterator,
+      typename spline_t::SegmentConstIterator> &rangeSO3) {
+    firstVertexIt_ = rangeSO3.first;
+    usedControlPoints_ = std::distance(rangeSO3.first, rangeSO3.second);
+  }
+
+  template <typename JScalar>
+  bool operator() (JScalar const *const *parameters, JScalar *residuals) const {
+    JScalar mtime(TTimePolicy::getTimeAsDouble(measurementTime_));
+    auto result = spline_.template clampTimeJet(mtime);
+    JScalar clampedTime = result.first;
+    auto evaluator = spline_.template getEvaluatorJetAt<JScalar, 2>(
+        clampedTime, parameters, firstVertexIt_, usedControlPoints_);
+    Eigen::Matrix<JScalar, 3, 1> domegaB = evaluator.evalAngularAccelerationLocal();
+    Eigen::Map<Eigen::Matrix<JScalar, 3, 1>> res(residuals);
+    Eigen::Matrix<JScalar, 3, 1> meas = meas_.template cast<JScalar>();
+    res = (domegaB - meas).cwiseProduct(inv_sigma_.template cast<JScalar>());
+    return true;
+  }
+
+private:
+  time_t measurementTime_; // time of measurement in sensor clock.
+  Eigen::Matrix<TScalar, 3, 1> meas_;
+  Eigen::Matrix<TScalar, 3, 1> inv_sigma_;
+  const spline_t &spline_; // shared ptr to the SO3 Bspline.
+
+  typename spline_t::SegmentConstIterator firstVertexIt_;
+  size_t usedControlPoints_;
+};
+
+/**
+ * @brief A measurement of a rotation state variable.
+ */
 class SO3Prior : public ::ceres::SizedCostFunction<3, 4> {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
