@@ -28,6 +28,38 @@
 #include <bsplines_ceres/RotationManifold.h>
 
 
+Eigen::Vector3d rotm2eul(Eigen::Matrix3d &R)
+{ 
+    double roll = atan2(R(2,1), R(2,2));
+    double pitch = asin(-R(2,0));
+    double yaw = atan2(R(1,0), R(0,0));
+    return Eigen::Vector3d(roll, pitch, yaw);
+}
+
+Eigen::Matrix3d eul2rotm(const Eigen::Vector3d &eul) {
+    double cr, sr, cp, sp, ch, sh;
+    cr = cos(eul(0)); sr = sin(eul(0)); // roll
+    cp = cos(eul(1)); sp = sin(eul(1)); // pitch
+    ch = cos(eul(2)); sh = sin(eul(2)); // yaw
+    Eigen::Matrix3d R;
+    R << cp*ch, (sp*sr*ch)-(cr*sh), (cr*sp*ch)+(sh*sr),
+         cp*sh, (sr*sp*sh)+(cr*ch), (cr*sp*sh)-(sr*ch),
+         -sp, sr*cp, cr*cp;
+    return R;
+}
+
+void testRotm2Eul() {
+    Eigen::Matrix3d R;
+    R << 0.994829447880333,       0.0523359562429438,       -0.0870362988312832,
+       -0.0521368021287822,         0.998629534754574,       0.00456137913876271,
+        0.0871557427476582,                         0,         0.996194698091746;
+    Eigen::Vector3d eul = rotm2eul(R);
+    Eigen::Matrix3d R2 = eul2rotm(eul);
+    std::cout << "rpy: " << eul.transpose() * 180 / M_PI << std::endl;
+    std::cout << "R2: " << R2 << std::endl;
+    assert((R - R2).norm() < 1e-8);
+}
+
 static constexpr int MySplineOrder = 5;
 typedef bsplines::SO3BSpline<MySplineOrder, bsplines::NsecTimePolicy>::TYPE SO3Spline;
 typedef bsplines::EuclideanBSpline<MySplineOrder, 3, bsplines::NsecTimePolicy>::TYPE R3Spline;
@@ -334,10 +366,15 @@ public:
         }
 
         ofs << "q_BR_est: " << std::fixed << std::setprecision(9) << q_BR_est_.transpose() << std::endl;
+        Eigen::Map<const Eigen::Quaterniond> q(q_BR_est_.data());
+        Eigen::Matrix3d R = q.toRotationMatrix();
+        ofs << "eulRPY(deg): " << rotm2eul(R).transpose() * 180 / M_PI << std::endl;
         ofs << "p_BR_est: " << std::setprecision(6) << p_BR_est_.transpose() << std::endl;
         ofs << "sensor_delay_est: " << sensorDelayEst_ << std::endl;
 
         ofs << "q_BR_ini: " << q_BR_ini_.coeffs().transpose() << std::endl;
+        Eigen::Matrix3d Rini = q_BR_ini_.toRotationMatrix();
+        ofs << "eulRPY_ini(deg): " << rotm2eul(Rini).transpose() * 180 / M_PI << std::endl;
         ofs << "p_BR_ini: " << std::setprecision(6) << p_BR_ini_.transpose() << std::endl;
         ofs << "sensor_delay_ini: " << sensorDelayIni_ << std::endl;
 

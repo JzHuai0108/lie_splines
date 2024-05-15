@@ -13,7 +13,7 @@ namespace bsplines {
 namespace ceres {
 
 /**
- * @brief A measurement of the bspline at a time.
+ * @brief A measurement of the R^n bspline at a time.
 */
 template <int ISplineOrder = Eigen::Dynamic,
           int ISplineDim = 3,
@@ -224,6 +224,9 @@ private:
   ::ceres::Manifold *rotation_manifold_;
 };
 
+/**
+ * @brief A measurement of a N-dim Euclidean state variable.
+*/
 template <int DIM, typename Scalar = double>
 class EuclideanPrior : public ::ceres::SizedCostFunction<DIM, DIM> {
 public:

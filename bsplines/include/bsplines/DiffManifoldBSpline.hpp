@@ -516,8 +516,8 @@ public:
 
   /**
    * @brief initRandomSpline
-   * @param tMin
-   * @param tMax
+   * @param tMin the min time at the left end of the spline's valid time zone.
+   * @param tMax the max time at the right end of the spline's valid time zone.
    * @param numSegments number of valid time segments.
    * @param staticInit start from stationary mode?
    * @param uniform initialize a uniform spline?

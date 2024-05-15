@@ -9,7 +9,7 @@ namespace bsplines {
 namespace ceres {
 
 /**
- * @brief Prior factor on Rn. 
+ * @brief Prior factor on a N-dim Euclidean state variable.
  */
 template <int Dim>
 class RnPrior : public ::ceres::SizedCostFunction<Dim, Dim> {
