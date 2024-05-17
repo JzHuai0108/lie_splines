@@ -32,7 +32,7 @@ ceres::Solver::Summary optimize(ceres::Problem &problem) {
 template <int N>
 void test_optimization_so3(
     const std::string& group_name, bool use_accel,
-    std::map<std::string, std::pair<double, double>>& res_map) {
+    std::map<std::string, std::pair<double, double>>& res_map, int validSegments) {
   using SO3SplinePriorT = bsplines::ceres::SO3SplinePrior<N, bsplines::NsecTimePolicy>;
   using SO3SplineLocalVelPriorT = bsplines::ceres::SO3SplineLocalVelocityPrior<N, bsplines::NsecTimePolicy>;
   using SO3SplineLocalAccelPriorT = bsplines::ceres::SO3SplineLocalAccelerationPrior<N, bsplines::NsecTimePolicy>;
@@ -48,8 +48,7 @@ void test_optimization_so3(
   int num_deriv_meas = 0;
 
   bsplines::SO3BSpline<N, bsplines::NsecTimePolicy> gt_spline;
-  int64_t minTime = 100 * 1e9;
-  int validSegments = 100;
+  int64_t minTime = validSegments * 1e9;
   int64_t maxTime = minTime + dt * validSegments;
   gt_spline.initRandomSpline(minTime, maxTime, validSegments, false, true);
 
@@ -67,10 +66,12 @@ void test_optimization_so3(
   ::ceres::Problem problem;
   ::ceres::Manifold *manifold = new bsplines::ceres::RotationManifold();
   // add state variables for the problem
-    for (auto iter = spline_new.getControlVertexBegin(); iter != spline_new.getControlVertexEnd();
-         iter++) {
-        problem.AddParameterBlock(iter->getControlData(), 4, manifold);
-    }
+  int blockcount = 0;
+  for (auto iter = spline_new.getControlVertexBegin(); iter != spline_new.getControlVertexEnd();
+        iter++) {
+    problem.AddParameterBlock(iter->getControlData(), 4, manifold);
+    blockcount++;
+  }
 
   for (int64_t t_ns = minTime + pose_meas_t_ns / 2; t_ns < gt_spline.getMaxTime();
        t_ns += pose_meas_t_ns) {
@@ -134,7 +135,7 @@ void test_optimization_so3(
   }
 
   std::cout << "===============================================" << std::endl;
-  std::cout << "Optimizing " << group_name << " splines of order " << N
+  std::cout << "Optimizing " << group_name << " splines of order " << N << " of blocks " << blockcount
             << " with " << num_pose_meas << " value measurements and "
             << num_deriv_meas << " "
             << (use_accel ? "acceleration" : "velocity") << " measurements"
@@ -150,16 +151,21 @@ void test_optimization_so3(
   std::cout << "===============================================" << std::endl;
 }
 
-int main(int, char**) {
+int main(int argc, char** argv) {
+  if (argc < 2) {
+    std::cerr << "Usage: " << argv[0] << " <num_segments>" << std::endl;
+    return 1;
+  }
+  int num_segments = std::stoi(argv[1]);
   std::map<std::string, std::pair<double, double>> results;
-  test_optimization_so3<4>("SO3", false, results);
-  test_optimization_so3<4>("SO3", true, results);
+  test_optimization_so3<4>("SO3", false, results, num_segments);
+  test_optimization_so3<4>("SO3", true, results, num_segments);
 
-  test_optimization_so3<5>("SO3", false, results);
-  test_optimization_so3<5>("SO3", true, results);
+  test_optimization_so3<5>("SO3", false, results, num_segments);
+  test_optimization_so3<5>("SO3", true, results, num_segments);
 
-  test_optimization_so3<6>("SO3", false, results);
-  test_optimization_so3<6>("SO3", true, results);
+  test_optimization_so3<6>("SO3", false, results, num_segments);
+  test_optimization_so3<6>("SO3", true, results, num_segments);
 
   std::cout << "Overall Summary" << std::endl;
 
