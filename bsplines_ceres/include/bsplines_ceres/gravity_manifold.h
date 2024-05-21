@@ -230,7 +230,7 @@ class UnitVec3Manifold : public ::ceres::Manifold {
       return plusJacobian(x, jacobian);
     }
     /**
-     * @brief PlusJacobian
+     * @brief MinusJacobian
      * @param x
      * @param jacobian 2x3 row major matrix
      */

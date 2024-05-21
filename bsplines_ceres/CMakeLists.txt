@@ -69,7 +69,7 @@ if(CATKIN_ENABLE_TESTING)
     test/test_main.cpp
   )
   if(TARGET ${PROJECT_NAME}_tests)
-    target_link_libraries(${PROJECT_NAME}_tests ${PROJECT_NAME} ${GLOG_LIBRARY})
+    target_link_libraries(${PROJECT_NAME}_tests ${catkin_LIBRARIES} ${PROJECT_NAME} ${GLOG_LIBRARY})
   endif()
 endif()
 cs_install()
