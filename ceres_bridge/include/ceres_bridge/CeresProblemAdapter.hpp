@@ -1,9 +1,9 @@
 #ifndef ASLAM_BACKEND_CERES_PROBLEM_ADAPTER_HPP
 #define ASLAM_BACKEND_CERES_PROBLEM_ADAPTER_HPP
 
-#include <aslam/backend/OptimizationProblem.hpp>
-#include <bsplines_aslam_opt/CeresDesignVariableAdapter.hpp>
-#include <bsplines_aslam_opt/CeresErrorTermAdapter.hpp>
+#include <aslam/calibration/core/OptimizationProblem.h>
+#include <ceres_bridge/CeresDesignVariableAdapter.hpp>
+#include <ceres_bridge/CeresErrorTermAdapter.hpp>
 
 #include <ceres/problem.h>
 
@@ -11,13 +11,14 @@
 
 namespace aslam {
   namespace backend {
-    class CeresProblemAdapter : public aslam::backend::OptimizationProblem {
+    class CeresProblemAdapter : public aslam::calibration::OptimizationProblem {
         // given a ceres problem, convert its parameter block by adapters,
         // convert its cost functions by adapters, 
         // and build a problem usable by aslam::backend::Optimizer2
     public:
-        CeresProblemAdapter(::ceres::Problem &problem) : problem_(problem) {
-            adaptParameterBlocks();
+        CeresProblemAdapter(::ceres::Problem &problem, const std::vector<double *> &calib_params) : 
+                problem_(problem) {
+            adaptParameterBlocks(calib_params);
             adaptCostFunctions();
         }
 
@@ -27,7 +28,7 @@ namespace aslam {
             }
         }
 
-        void adaptParameterBlocks() {
+        void adaptParameterBlocks(const std::vector<double *> &calib_params) {
             std::vector<double *> parameter_blocks;
             problem_.GetParameterBlocks(&parameter_blocks);
             int blockBase = 0;
@@ -42,8 +43,8 @@ namespace aslam {
                     proxy_manifold = new ::ceres::EuclideanManifold<ceres::DYNAMIC>(dim);
                     added_manifolds_.push_back(proxy_manifold);
                 }
-                aslam::backend::CeresDesignVariableAdapter *dv = new aslam::backend::CeresDesignVariableAdapter(block, dim, min_dim, 
-                        manifold == nullptr ? proxy_manifold : manifold);
+                boost::shared_ptr<aslam::backend::CeresDesignVariableAdapter> dv(new aslam::backend::CeresDesignVariableAdapter(block, dim, min_dim, 
+                        manifold == nullptr ? proxy_manifold : manifold));
                 if (fixed) {
                     dv->setActive(false);
                 } else {
@@ -52,8 +53,12 @@ namespace aslam {
                 dv->setBlockIndex(i);
                 dv->setColumnBase(blockBase);
                 blockBase += dv->minimalDimensions();
-                design_vars_.insert(std::make_pair(block, dv));
-                addDesignVariable(dv, true);
+                design_vars_.insert(std::make_pair(block, dv.get()));
+                int groupid = 1;
+                if (std::find(calib_params.begin(), calib_params.end(), block) != calib_params.end()) {
+                    groupid = 0;
+                }
+                addDesignVariable(dv, groupid);
             }
         }
 
@@ -67,7 +72,7 @@ namespace aslam {
                 std::vector<double *> parameter_blocks;
                 problem_.GetParameterBlocksForResidualBlock(residual_block, &parameter_blocks);
 
-                CeresErrorTermAdapter *et = new CeresErrorTermAdapter(cost_function);
+                boost::shared_ptr<CeresErrorTermAdapter> et(new CeresErrorTermAdapter(cost_function));
                 std::vector<aslam::backend::CeresDesignVariableAdapter *> design_vars;
                 design_vars.reserve(parameter_blocks.size());
                 for (size_t j = 0; j < parameter_blocks.size(); ++j) {
@@ -98,7 +103,7 @@ namespace aslam {
                 }
                 et->setRowBase(rows);
                 rows += et->dimension();
-                addErrorTerm(et, true);
+                addErrorTerm(et);
             }
         }
 

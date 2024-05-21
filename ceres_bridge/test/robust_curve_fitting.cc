@@ -39,15 +39,12 @@
 #include <aslam/backend/SparseCholeskyLinearSystemSolver.hpp>
 #include <aslam/backend/BlockCholeskyLinearSystemSolver.hpp>
 #include <aslam/backend/DenseQrLinearSystemSolver.hpp>
-#include <aslam/backend/LineSearchTrustRegionPolicy.hpp>
 #include <aslam/backend/SparseQrLinearSystemSolver.hpp>
 #include <boost/ptr_container/ptr_vector.hpp>
-#include <aslam/backend/test/ErrorTermTester.hpp>
-#include <aslam/backend/test/SampleDvAndError.hpp>
 
-#include "bsplines_aslam_opt/CeresDesignVariableAdapter.hpp"
-#include "bsplines_aslam_opt/CeresErrorTermAdapter.hpp"
-#include "bsplines_aslam_opt/CeresProblemAdapter.hpp"
+#include "ceres_bridge/CeresDesignVariableAdapter.hpp"
+#include "ceres_bridge/CeresErrorTermAdapter.hpp"
+#include "ceres_bridge/CeresProblemAdapter.hpp"
 
 #include "glog/logging.h"
 #include "gtest/gtest.h"
@@ -184,12 +181,14 @@ TEST(AslamOpt, robustCurveFitting) {
   using namespace aslam::backend;
   boost::shared_ptr<LinearSystemSolver> baseline_solver(new BlockCholeskyLinearSystemSolver());
   boost::shared_ptr<TrustRegionPolicy> baseline_policy(new LevenbergMarquardtTrustRegionPolicy());
-  boost::shared_ptr<CeresProblemAdapter> pb(new CeresProblemAdapter(problem));
+  boost::shared_ptr<CeresProblemAdapter> pb(new CeresProblemAdapter(problem, std::vector<double *>()));
   m = 0.0;
   c = 0.0;
   std::cout << "Aslam optimizer initial variables:";
   for (size_t i = 0; i < pb->numDesignVariables(); ++i) {
-    std::cout << " " << i << ": " << pb->designVariable(i)->getParameters().transpose();
+    Eigen::MatrixXd params;
+    pb->designVariable(i)->getParameters(params);
+    std::cout << " " << i << ": " << params.transpose();
   }
   std::cout << std::endl;
 
@@ -211,7 +210,9 @@ TEST(AslamOpt, robustCurveFitting) {
 
   std::cout << "Aslam optimizer final variables:";
   for (size_t i = 0; i < pb->numDesignVariables(); ++i) {
-    std::cout << " " << i << ": " << pb->designVariable(i)->getParameters().transpose();
+    Eigen::MatrixXd params;
+    pb->designVariable(i)->getParameters(params);
+    std::cout << " " << i << ": " << params.transpose();
   }
   std::cout << std::endl;
   e2 = optimizer.evaluateError(false);
