@@ -1,0 +1,18 @@
+<package>
+<name>bsplines_aslam_opt</name>
+  <description>
+     bsplines_aslam_opt optimize bsplines with the aslam optimizer
+  </description>
+  <maintainer email="huai.3@osu.edu">Jianzhu Huai</maintainer>
+  <version>0.0.1</version>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <buildtool_depend>catkin_simple</buildtool_depend>
+
+  <build_depend>bsplines</build_depend>
+  <build_depend>aslam_backend</build_depend>
+  <build_depend>sm_common</build_depend>
+  <build_depend>sm_kinematics</build_depend>
+  <build_depend>sm_timing</build_depend>
+  <build_depend>sparse_block_matrix</build_depend>
+</package>
