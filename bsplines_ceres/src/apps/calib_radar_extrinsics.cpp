@@ -117,7 +117,7 @@ size_t loadPoseData(const std::string& poseFile, PoseDataMap& poses) {
     std::ifstream ifs(poseFile);
     if (!ifs.is_open()) {
         std::cerr << "Failed to open file: " << poseFile << std::endl;
-        return -1;
+        return 0;
     }
 
     std::string line;
@@ -129,6 +129,22 @@ size_t loadPoseData(const std::string& poseFile, PoseDataMap& poses) {
         parsePoseLine(line, data);
         poses.emplace(data.time_, data.pose_);
     }
+    return poses.size();
+}
+
+size_t cullEndFunc(PoseDataMap& poses, double cullEndSecs) {
+    if (cullEndSecs <= 0) {
+        return poses.size();
+    }
+    time_t cullEnd = poses.rbegin()->first - cullEndSecs * kSecToNanosec;
+    auto it = poses.lower_bound(cullEnd);
+    if (it != poses.end()) {
+        std::cout << "Culling " << std::distance(it, poses.end()) << " poses after " 
+                  << cullEnd / kSecToNanosec << "." << std::setw(9) << std::setfill('0')
+                  << cullEnd % kSecToNanosec << " out of " << poses.size() << std::endl;
+        poses.erase(it, poses.end());
+    }
+
     return poses.size();
 }
 
@@ -176,7 +192,7 @@ size_t loadEgoVelocityData(const std::string& velocityFile, VelocityDataMap& vel
     std::ifstream ifs(velocityFile);
     if (!ifs.is_open()) {
         std::cerr << "Failed to open file: " << velocityFile << std::endl;
-        return -1;
+        return 0;
     }
 
     std::string line;
@@ -189,6 +205,37 @@ size_t loadEgoVelocityData(const std::string& velocityFile, VelocityDataMap& vel
         Eigen::Matrix<double, 6, 1> v;
         v << data.velocity_, data.sigmas_;
         velocities.emplace(data.time_, v);
+    }
+    return velocities.size();
+}
+
+size_t removeStaticStart(VelocityDataMap& velocities, int check_winsize) {
+    // we will decide the platform moved when the check_winsize consecutive velocities are not zero.
+    auto it = velocities.begin();
+    std::vector<bool> status_window(check_winsize, false); // false for static, true for moving.
+    while (it != velocities.end()) {
+        auto it2 = it;
+        for (int i = 0; i < check_winsize; ++i) {
+            if (it2 == velocities.end()) {
+                break;
+            }
+            Eigen::Matrix<double, 3, 1> v = it2->second.head<3>();
+            if (v.norm() == 0.0) {
+                status_window[i] = false;
+            } else {
+                status_window[i] = true;
+            }
+            ++it2;
+        }
+        if (std::all_of(status_window.begin(), status_window.end(), [](bool b) { return b; })) {
+            break;
+        }
+        ++it;
+    }
+    if (it != velocities.begin()) {
+        std::cout << "Removing " << std::distance(velocities.begin(), it) 
+                << " static velocity data out of " << velocities.size() << std::endl;
+        velocities.erase(velocities.begin(), it);
     }
     return velocities.size();
 }
@@ -312,11 +359,15 @@ void filterPoseOutliers(PoseDataMap &poses, duration_t window, double sigmaratio
 class RadarExtrinsicOptimizer {
 public:
     RadarExtrinsicOptimizer(const std::string& poseFile, const std::string& velocityFile, 
-            const std::string& iniCalibFile, double startTime, double duration) {
+            const std::string& iniCalibFile, double startTime, double duration, double cullEndSecs) {
         loadPoseData(poseFile, poses_);
         ensureCloseQuaternion(poses_);
+        cullEndFunc(poses_, cullEndSecs);
 
         loadEgoVelocityData(velocityFile, egoVelocities_);
+        int check_winsize = 10;
+        removeStaticStart(egoVelocities_, check_winsize);
+
         clampPoseAndVelocity(startTime, duration);
         loadInitialCalibParams(iniCalibFile, q_BR_ini_, p_BR_ini_, sensorDelayIni_);
         rotationManifold_ = new bsplines::ceres::RotationManifold();
@@ -326,6 +377,10 @@ public:
 
         prior_ori_sigmas_ = Eigen::Vector3d::Ones() * 10 * M_PI / 180;
         prior_pos_sigmas_ = Eigen::Vector3d::Ones() * 0.1;
+    }
+
+    bool initialStatus() const {
+        return poses_.size() > 0 && egoVelocities_.size() > 0;
     }
 
     ~RadarExtrinsicOptimizer() {
@@ -349,6 +404,7 @@ public:
     }
 
     void solveProblem() {
+        std::cout << "Solving the bspline opt problem..." << std::endl;
         ceres::Solver::Options options;
         options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
         options.max_num_iterations = 50;
@@ -370,13 +426,13 @@ public:
         Eigen::Matrix3d R = q.toRotationMatrix();
         ofs << "eulRPY(deg): " << rotm2eul(R).transpose() * 180 / M_PI << std::endl;
         ofs << "p_BR_est: " << std::setprecision(6) << p_BR_est_.transpose() << std::endl;
-        ofs << "sensor_delay_est: " << sensorDelayEst_ << std::endl;
+        ofs << "radar sensor_delay_est: " << sensorDelayEst_ << std::endl;
 
         ofs << "q_BR_ini: " << q_BR_ini_.coeffs().transpose() << std::endl;
         Eigen::Matrix3d Rini = q_BR_ini_.toRotationMatrix();
         ofs << "eulRPY_ini(deg): " << rotm2eul(Rini).transpose() * 180 / M_PI << std::endl;
         ofs << "p_BR_ini: " << std::setprecision(6) << p_BR_ini_.transpose() << std::endl;
-        ofs << "sensor_delay_ini: " << sensorDelayIni_ << std::endl;
+        ofs << "radar sensor_delay_ini: " << sensorDelayIni_ << std::endl;
 
         ofs << "ori_sigmas: " << std::setprecision(6) << ori_sigmas_.transpose() << std::endl;
         ofs << "pos_sigmas: " << pos_sigmas_.transpose() << std::endl;
@@ -398,8 +454,8 @@ public:
             uint32_t nsec = itR->getTime() % kSecToNanosec;
 
             ofs << sec << "." << std::setw(9) << std::setfill('0') << nsec
-                << " " << itR->getControlVertex().transpose() << " "
-                << std::setprecision(6) << itT->getControlVertex().transpose() << std::endl;
+                << " " << std::fixed << std::setprecision(6) << itT->getControlVertex().transpose()
+                << " " << std::setprecision(9) << itR->getControlVertex().transpose() << std::endl;
         }
         ofs.close();
     }
@@ -453,11 +509,27 @@ private:
             rlist.emplace_back(pose(0), pose(1), pose(2));
             qlist.emplace_back(pose(3), pose(4), pose(5), pose(6));
         }
+        if (0) {
+            std::vector<time_t> starttoendValidKnots;
+            starttoendValidKnots.reserve(numberOfSegments + 1);
+            duration_t dt = SO3Spline::TimePolicy::getOne() / knotFrequency_;
+            for (time_t s = minvalidtime_; s <= maxvalidtime_ - dt; s += dt) {
+                starttoendValidKnots.push_back(s);
+            }
+            starttoendValidKnots.push_back(maxvalidtime_);
 
-        bsplines::BSplineFitter<SO3Spline>::initUniformSpline(
-            splineR, minvalidtime_, maxvalidtime_, times, qlist, numberOfSegments, lambda);
-        bsplines::BSplineFitter<R3Spline>::initUniformSpline(
-            splineT, minvalidtime_, maxvalidtime_, times, rlist, numberOfSegments, lambda);
+            bsplines::DeltaFreeKnotGenerator<SO3Spline::TimePolicy> knotGeneratorR(MySplineOrder, starttoendValidKnots);
+            bsplines::BSplineFitter<SO3Spline>::initSplineWithInterpolation(
+                splineR, knotGeneratorR, times, qlist);
+            bsplines::DeltaFreeKnotGenerator<R3Spline::TimePolicy> knotGeneratorT(MySplineOrder, starttoendValidKnots);
+            bsplines::BSplineFitter<R3Spline>::initSplineWithInterpolation(
+                splineT, knotGeneratorT, times, rlist);
+        } else {
+            bsplines::BSplineFitter<SO3Spline>::initUniformSpline(
+                splineR, minvalidtime_, maxvalidtime_, times, qlist, numberOfSegments, lambda);
+            bsplines::BSplineFitter<R3Spline>::initUniformSpline(
+                splineT, minvalidtime_, maxvalidtime_, times, rlist, numberOfSegments, lambda);
+        }
     }
 
     void addSplineVariables(ceres::Problem &problem, SO3Spline &splineR, ceres::Manifold *rotmanifold,
@@ -572,6 +644,7 @@ private:
     int knotFrequency_ = 20;
     SO3Spline so3spline_;
     R3Spline r3spline_;
+    bool remove_static_start_ = true;
 
     /// @measurements
     // each row time, vx, vy, vz, sigma_vx, sigma_vy, sigma_vz
@@ -599,39 +672,60 @@ private:
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cerr << "Usage: " << argv[0] << " <pose_file> <velocity_file> <ini_calib_file> [start_time=0] [duration=-1]" << std::endl;
-        std::cout << "pose file contains the lidar pose relative to the world frame.\n"
+        std::cerr << "Usage: " << argv[0] << " <pose_file> <velocity_file> <ini_calib_file>\n"
+                  << "[outputfile=""] [start_time=0] [duration=-1] [cull_end_secs=0]" << std::endl;
+        std::cout << "pose file contains the body pose relative to the world frame.\n"
                   << "Each line contains a pose in the format of t x y z qx qy qz qw." << std::endl;
         std::cout << "velocity file contains the estimated radar ego velocity R_v_{WR}.\n"
                   << "Each line contains a velocity in the format of t vx vy vz sigma_vx sigma_vy sigma_vz." << std::endl;
         std::cout << "ini_calib_file contains the initial calibration parameters of body_T_radar in format:\n"
                   << "x(m) y(m) z(m) qx qy qz qw sensor_delay(sec)" << std::endl;
+        std::cout << "outputfile default to a file in the folder of pose_file if not specified." << std::endl;
         std::cout << "start_time is the start unix time in seconds.\n";
         std::cout << "duration is the calib data length in seconds." << std::endl;
+        std::cout << "cull_end_secs: remove the end of pose data by cull_end_secs." << std::endl;
         return -1;
     }
 
     std::string posefile = argv[1];
     std::string velocityfile = argv[2];
     std::string inicalibfile = argv[3];
-    double start_time = 0;
+    std::string outputfile = "";
     if (argc > 4) {
-        start_time = std::stod(argv[4]);
+        outputfile = argv[4];
+    }
+    double start_time = 0;
+    if (argc > 5) {
+        start_time = std::stod(argv[5]);
     }
     double duration = -1;
-    if (argc > 5) {
-        duration = std::stod(argv[5]);
+    if (argc > 6) {
+        duration = std::stod(argv[6]);
+    }
+    double cull_end_secs = 0;
+    if (argc > 7) {
+        cull_end_secs = std::stod(argv[7]);
+    }
+    if (outputfile.empty()) {
+        size_t n = posefile.find_last_of("/\\");
+        outputfile = posefile.substr(0, n) + "/radar_extrinsics.txt";
     }
 
-    RadarExtrinsicOptimizer optimizer(posefile, velocityfile, inicalibfile, start_time, duration);
+    RadarExtrinsicOptimizer optimizer(posefile, velocityfile, inicalibfile, start_time, duration, cull_end_secs);
+    std::cout << "Estimate radar extrinsics with posefile " << posefile << ",\n"
+         << "and velocityfile " << velocityfile << ",\n" << "and inicalibfile " << inicalibfile << ",\n"
+         << "outputfile " << outputfile << ",\n"
+         << "start_time " << start_time << ", duration " << duration << ", cull_end_secs " << cull_end_secs << std::endl;
+    if (!optimizer.initialStatus()) {
+        return -1;
+    }
     optimizer.filterOutliers();
     optimizer.buildProblem();
     optimizer.solveProblem();
-    size_t n = posefile.find_last_of("/\\");
-    std::string outputdir = posefile.substr(0, n);
-    std::string calibresult = outputdir + "/calib_results.txt";
-    std::string trajresult = outputdir + "/traj_results.txt";
-    optimizer.saveResults(calibresult, trajresult);
 
+    std::string calibresult = outputfile;
+    std::string outputdir = calibresult.substr(0, calibresult.find_last_of("/\\"));
+    std::string trajresult = outputdir + "/est_traj_control_points.txt";
+    optimizer.saveResults(calibresult, trajresult);
     return 0;
 }
