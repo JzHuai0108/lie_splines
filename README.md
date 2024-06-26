@@ -53,18 +53,31 @@ For such cases, we may use a DynamicAutoDiffCostFunction.
 
 ```
 sudo apt-get install libgoogle-glog-dev libgflags-dev libeigen3-dev libsuitesparse-dev
+
+```
+if glog cannot be installed due to libunwind version issues,
+follow instructions [here](https://google.github.io/glog/stable/build/#cmake) to install it from source.
+
+```
+cd $HOME/Documents/slam_src
+git clone https://github.com/google/glog.git
+cd glog
+git checkout v0.6.0 # to avoid [deprecated method problem](https://github.com/ceres-solver/ceres-solver/issues/1055)
+cmake -S . -B build -G "Unix Makefiles" -DCMAKE_INSTALL_PREFIX=$HOME/Documents/slam_devel
+cmake --build build
+cmake --build build --target install
+
 ```
 
 ### ceres solver
 ```
-cd /home/$USER/Documents/slam_src
+cd $HOME/Documents/slam_src
 git clone --recursive https://github.com/ceres-solver/ceres-solver.git
 cd ceres-solver
 git checkout 2.1.0
 mkdir -p build && cd build
-cmake .. -DCMAKE_INSTALL_PREFIX=/home/$USER/Documents/slam_devel -DBUILD_SHARED_LIBS=ON \
-    -DCMAKE_BUILD_TYPE:STRING=Release -DBUILD_EXAMPLES:BOOL=OFF -DBUILD_TESTING:BOOL=OFF \
-    -DGLOG_INCLUDE_DIR_HINTS=/usr/include -DGLOG_LIBRARY_DIR_HINTS=/usr/lib
+cmake .. -DCMAKE_INSTALL_PREFIX=$HOME/Documents/slam_devel -DBUILD_SHARED_LIBS=ON \
+    -DCMAKE_BUILD_TYPE:STRING=Release -DBUILD_EXAMPLES:BOOL=OFF -DBUILD_TESTING:BOOL=OFF
 
 make install
 ```
@@ -91,8 +104,9 @@ wstool update -j 8
 cd ..
 
 catkin build bsplines bsplines_ceres -DPYTHON_EXECUTABLE=/usr/bin/python3 \
-  -DCeres_DIR=/home/$USER/Documents/slam_devel/lib/cmake/Ceres \
-  -DGLOG_INCLUDE_DIR_HINTS=/usr/include -DGLOG_LIBRARY_DIR_HINTS=/usr/lib
+  -DCeres_DIR=$HOME/Documents/slam_devel/lib/cmake/Ceres \
+  -Dglog_DIR=$HOME/Documents/slam_devel/lib/cmake/glog 
+
 # The glog variables are to distinguish the system glog and those glog installed in other workspaces.
 
 # Test following instructions [here](https://personalrobotics.cs.washington.edu/software/unit-testing/).

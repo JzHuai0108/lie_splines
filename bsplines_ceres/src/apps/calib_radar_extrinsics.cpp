@@ -240,12 +240,12 @@ size_t removeStaticStart(VelocityDataMap& velocities, int check_winsize) {
     return velocities.size();
 }
 
-void loadInitialCalibParams(const std::string& iniCalibFile, Eigen::Quaterniond& q_BR_ini,
+bool loadInitialCalibParams(const std::string& iniCalibFile, Eigen::Quaterniond& q_BR_ini,
                             Eigen::Matrix<double, 3, 1>& p_BR_ini, double& sensorDelayIni) {
     std::ifstream ifs(iniCalibFile);
     if (!ifs.is_open()) {
         std::cerr << "Failed to open file: " << iniCalibFile << std::endl;
-        return;
+        return false;
     }
 
     double x, y, z, qx, qy, qz, qw, sensor_delay;
@@ -253,6 +253,7 @@ void loadInitialCalibParams(const std::string& iniCalibFile, Eigen::Quaterniond&
     q_BR_ini = Eigen::Quaterniond(qw, qx, qy, qz);
     p_BR_ini = Eigen::Matrix<double, 3, 1>(x, y, z);
     sensorDelayIni = sensor_delay;
+    return true;
 }
 
 void ensureCloseQuaternion(PoseDataMap& poses) {
@@ -358,18 +359,26 @@ void filterPoseOutliers(PoseDataMap &poses, duration_t window, double sigmaratio
 
 class RadarExtrinsicOptimizer {
 public:
-    RadarExtrinsicOptimizer(const std::string& poseFile, const std::string& velocityFile, 
+    RadarExtrinsicOptimizer() {}
+
+    bool initialize(const std::string& poseFile, const std::string& velocityFile, 
             const std::string& iniCalibFile, double startTime, double duration, double cullEndSecs) {
-        loadPoseData(poseFile, poses_);
+        size_t numPoses = loadPoseData(poseFile, poses_);
+        if (numPoses == 0) {
+            return false;
+        }
         ensureCloseQuaternion(poses_);
         cullEndFunc(poses_, cullEndSecs);
 
-        loadEgoVelocityData(velocityFile, egoVelocities_);
+        size_t numVels = loadEgoVelocityData(velocityFile, egoVelocities_);
+        if (numVels == 0) {
+            return false;
+        }
         int check_winsize = 10;
         removeStaticStart(egoVelocities_, check_winsize);
 
         clampPoseAndVelocity(startTime, duration);
-        loadInitialCalibParams(iniCalibFile, q_BR_ini_, p_BR_ini_, sensorDelayIni_);
+        bool calibOk = loadInitialCalibParams(iniCalibFile, q_BR_ini_, p_BR_ini_, sensorDelayIni_);
         rotationManifold_ = new bsplines::ceres::RotationManifold();
         velocityLoss_ = new ::ceres::HuberLoss(1.0);
         ori_sigmas_ = Eigen::Vector3d::Ones() * 3 * M_PI / 180;
@@ -377,10 +386,7 @@ public:
 
         prior_ori_sigmas_ = Eigen::Vector3d::Ones() * 10 * M_PI / 180;
         prior_pos_sigmas_ = Eigen::Vector3d::Ones() * 0.1;
-    }
-
-    bool initialStatus() const {
-        return poses_.size() > 0 && egoVelocities_.size() > 0;
+        return calibOk;
     }
 
     ~RadarExtrinsicOptimizer() {
@@ -711,12 +717,12 @@ int main(int argc, char** argv) {
         outputfile = posefile.substr(0, n) + "/radar_extrinsics.txt";
     }
 
-    RadarExtrinsicOptimizer optimizer(posefile, velocityfile, inicalibfile, start_time, duration, cull_end_secs);
+    RadarExtrinsicOptimizer optimizer;
     std::cout << "Estimate radar extrinsics with posefile " << posefile << ",\n"
          << "and velocityfile " << velocityfile << ",\n" << "and inicalibfile " << inicalibfile << ",\n"
          << "outputfile " << outputfile << ",\n"
          << "start_time " << start_time << ", duration " << duration << ", cull_end_secs " << cull_end_secs << std::endl;
-    if (!optimizer.initialStatus()) {
+    if (!optimizer.initialize(posefile, velocityfile, inicalibfile, start_time, duration, cull_end_secs)) {
         return -1;
     }
     optimizer.filterOutliers();
