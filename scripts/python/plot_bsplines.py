@@ -96,7 +96,70 @@ def saveallfigurestopdf(allfigures, pdfname, tightfirstbbox=False):
   pdf.close()
   print('Saved #figures {0} to {1}'.format(len(allfigures), pdfname))
 
+
+def plot_b_spline(knots, points, splineorder=4):
+    spline = BSpline(knots)
+    xs = np.linspace(knots[splineorder-1], knots[-splineorder], 300)
+
+    pts = []
+    for t in xs:
+        pt = np.zeros(2)  # Assuming points is a 2D array
+        for i in range(0, len(knots) - splineorder):
+            v = spline.realBS(i, splineorder, t)
+            pt += points[i, :] * v
+        pts.append(pt)
+
+    pts = np.array(pts)
+
+    # Plotting the spline curve
+    fig1 = plt.figure()
+    plt.plot(pts[:, 0], pts[:, 1], label="B-Spline")
+    plt.scatter(points[:, 0], points[:, 1], color='red', label="Control Points", zorder=5)
+    plt.plot(points[:, 0], points[:, 1], '--', color='black')
+    plt.grid(True)
+    plt.title(f"2D Clamped B-Spline with Order {splineorder}")
+    plt.xlabel("X")
+    plt.ylabel("Y")
+    plt.legend()
+    plt.axis('equal')
+    plt.show()
+    return fig1
+
+
 if __name__ == '__main__':
+    import sys
+    import numpy as np
+
+    # The below shows that the B splines can be adjusted to reduce the gap between the bspline and the convex cull.
+    # Clamped B-spline: first and last knots repeated to ensure the curve passes through the control points
+    knots = np.array([-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9])  # Clamped B-spline
+    splineorder = 4
+    minpoints = len(knots) - splineorder
+    points = np.array([[1, 1], [1, 1], [1, 1], [1, 5], [5, 6], [9, 5], [9, 1], [9, 1], [9, 1]])
+    plot_b_spline(knots, points, splineorder)
+
+    knots = np.array([-3, -2, -1, 0, 0.01, 0.02, 0.03, 4, 5, 6, 7, 8, 9])  # Clamped B-spline close to the second point.
+    splineorder = 4
+    minpoints = len(knots) - splineorder
+    points = np.array([[1, 1], [1, 1], [1, 1], [1, 5], [5, 6], [9, 5], [9, 1], [9, 1], [9, 1]])
+    plot_b_spline(knots, points, splineorder)
+
+    knots = np.array([-3, -2, -1, 0, 1, 2, 2.03, 2.04, 5, 6, 7, 8, 9])  # Clamped B-spline close to the third point.
+    splineorder = 4
+    minpoints = len(knots) - splineorder
+    points = np.array([[1, 1], [1, 1], [1, 1], [1, 5], [5, 6], [9, 5], [9, 1], [9, 1], [9, 1]])
+    plot_b_spline(knots, points, splineorder)
+
+    knots = np.array([-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])  # Clamped B-spline close to the turning points.
+    splineorder = 4
+    minpoints = len(knots) - splineorder
+    points = np.array([[1, 1], [1, 1], [1, 1],
+                       [0.9, 4.9], [1.1, 5.1],
+                       [4.9, 6.0], [5.1, 6.0],
+                       [8.9, 5.1], [9.1, 4.9],
+                       [9, 1], [9, 1], [9, 1]])  # 5 control points
+    plot_b_spline(knots, points, splineorder)
+
     uniknots = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     splineorder = 4
     xlabels = [r'$t_{i-3}$', r'$t_{i-2}$', r'$t_{i-1}$', r'$t_i$', r'$t_{i+1}$', r'$t_{i+2}$', r'$t_{i+3}$', r'$t_{i+4}$']
